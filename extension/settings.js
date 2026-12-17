@@ -71,10 +71,14 @@ async function listAction(action,name) {
       const active=r.enabled.includes(n);
       const row=el('div','',$('sources'));row.className='row';
       const title=el('div','',row);el('b',names[n]||n,title);
-      el('small',active?'Updated '+new Date(r.dates[n]).toLocaleDateString():'Off',title);
+      const state=active?'Updated '+new Date(r.dates[n]).toLocaleDateString():'Off';
+      el('small',r.failures[n]?'Inactive · update or remove':state,title);
       const buttons=el('div','',row);
       el('button',active?'Update':'Enable',buttons).onclick=()=>listAction('fetchList',n);
       if(active) el('button','Remove',buttons).onclick=()=>listAction('drop',n);
+    }
+    for(const [name,reason] of Object.entries(r.failures)) {
+      el('p',name+' is inactive. '+reason+'. The saved text has been retained.', $('report'));
     }
     if(Object.keys(r.stats).length) el('h3','Filter report',$('report'));
     for(const [label,s] of Object.entries(r.stats)) {

@@ -97,7 +97,7 @@
     }
     if(local.config) config={...config,...local.config};
     if(local.filters) {
-      try {rules=Feeds.build(local.filters);saved=local.filters;}
+      try {rules=Feeds.restore(local.filters);saved=local.filters;}
       catch(e) {console.error('Could not restore extra lists',e.message);}
     }
     compile();
@@ -165,7 +165,7 @@
     if(writing) throw Error('Another filter update is running');
     writing=true;
     try {
-      const {index,next}=await Feeds.edit(saved,m);
+      const {index,next}=await Feeds.edit(saved,m,rules);
       await db.set({filters:next});
       saved=next;rules=index;compile();
       return Feeds.report(saved,rules);

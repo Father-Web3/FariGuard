@@ -97,6 +97,7 @@ def with_lists(xpi, target, port):
     }
     const regional = await send({action:'rules',custom:'',ge:true});
     result.failed = status.enabled.length !== 4 || !regional.ge || !regional.stats.Georgian;
+    if (!result.failed && regional.stats.Georgian.skipped) result.failed = true;
     if (!result.failed) result.counts.Georgian = {
       network:regional.stats.Georgian.network, cosmetic:regional.stats.Georgian.cosmetic
     };
@@ -118,7 +119,14 @@ def probe(driver, url, selector):
             and len(d.find_elements('css selector', 'a[href]')) >= 10)
         return 'visible'
     except TimeoutException:
-        return phase
+        if phase == 'navigation timeout':
+            return phase
+        try:
+            links = len(driver.find_elements('css selector','a[href]'))
+            markers = len(driver.find_elements('css selector',selector))
+            return f'inconclusive ({links} links, {markers} matching elements)'
+        except WebDriverException:
+            return phase
     except WebDriverException as exc:
         return type(exc).__name__
 

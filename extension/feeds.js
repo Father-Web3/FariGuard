@@ -21,9 +21,9 @@ const Feeds=(()=>{
     'ge##.ad-place-holder',
     'ge##[id^="reklama_"]',
     'ge##[class^="reklama-"]',
-    '/reklama/banners/$image,domain=ge',
+    '/reklama/banners/*$image,domain=ge',
     '/reklama/ads.js$script,domain=ge',
-    '/reklama/popup/$popup,domain=ge'
+    '/reklama/popup/*$popup,domain=ge'
   ].join('\n');
   async function readText(url,limit) {
     const r=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',
@@ -55,18 +55,40 @@ const Feeds=(()=>{
     if(!expected || total<15000 || /<html\b/i.test(header)) throw Error('Unexpected list format for '+name);
     return body;
   }
-  function build(saved) {
+  function sources(saved) {
     const input={};
     if(saved.custom) input.Personal=saved.custom;
     if(saved.ge) input.Georgian=georgian;
     for(const n of Object.keys(catalog)) if(saved.lists[n]) input[n]=saved.lists[n];
-    return Filters.compile(input);
+    return input;
+  }
+  function build(saved) {
+    return Filters.compile(sources(saved));
+  }
+  // An older build may have stored syntax that is no longer accepted.
+  // Keep the source text for repair, and isolate errors only during startup.
+  function restore(saved) {
+    const input=sources(saved);
+    try {return Filters.compile(input);}
+    catch {
+      const active={},failures={};
+      let index=Filters.compile({});
+      for(const [name,body] of Object.entries(input)) {
+        try {
+          const candidate=Filters.compile({...active,[name]:body});
+          active[name]=body;
+          index=candidate;
+        } catch(error) {failures[name]=error.message;}
+      }
+      index.failures=failures;
+      return index;
+    }
   }
   function report(saved,index) {
     return {custom:saved.custom,ge:saved.ge,enabled:Object.keys(saved.lists),
-      available:Object.keys(catalog),stats:index.stats,dates:saved.dates};
+      available:Object.keys(catalog),stats:index.stats,dates:saved.dates,failures:index.failures||{}};
   }
-  async function edit(saved,m) {
+  async function edit(saved,m,previous) {
     const next={...saved,lists:{...saved.lists},dates:{...saved.dates}};
     if(m.action==='rules') {
       if(typeof m.custom!=='string' || m.custom.length>200000) throw Error('Personal filters exceed 200,000 characters');
@@ -81,13 +103,23 @@ const Feeds=(()=>{
         next.lists[m.name]=body;next.dates[m.name]=Date.now();
       }
     }
-    const index=build(next);
+    // A repair must pass normal validation. Never drop the stored text of
+    // an unrelated disabled list when updating another subscription.
+    const failures={...previous?.failures};
+    if(m.action==='rules') {
+      delete failures.Personal;
+      delete failures.Georgian;
+    } else delete failures[m.name];
+    const input=sources(next);
+    for(const name of Object.keys(failures)) delete input[name];
+    const index=Filters.compile(input);
+    index.failures=failures;
     if(m.action==='fetchList') {
       const s=index.stats[m.name];
       if(!s || s.network+s.cosmetic+s.duplicates<100) throw Error('Too few usable rules');
     }
     return {index,next};
   }
-  return {build,report,edit,readBase};
+  return {build,restore,report,edit,readBase};
 })();
 if(typeof module!=='undefined') module.exports=Feeds;

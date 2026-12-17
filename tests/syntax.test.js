@@ -139,5 +139,37 @@ test('Georgian label checks require explicit opt-in and stay on .ge domains',()=
   assert.equal(Feeds.build(settings).styles('paper.ge').tasks,undefined);
   const enabled=Feeds.build({...settings,ge:true});
   assert.equal(enabled.styles('paper.ge').tasks.length,2);
+  assert.equal(enabled.stats.Georgian.network,3);
+  assert.equal(enabled.stats.Georgian.skipped,0);
+  for(const [path,type] of [['banners/tile.jpg','image'],['popup/deal','popup'],['ads.js','script']]) {
+    const url='https://other.test/reklama/'+path;
+    assert.equal(query(enabled,url,type,'paper.ge'),false);
+    assert.equal(query(enabled,url,'font','paper.ge'),undefined);
+    assert.equal(query(enabled,url,type,'paper.ge.com'),undefined);
+  }
   assert.equal(enabled.styles('paper.ge.com').tasks,undefined);
+});
+
+test('upgrade isolates unsupported saved filters and never overwrites the failing text',async()=>{
+  global.Filters=Filters;
+  const Feeds=require('../extension/feeds.js');
+  const invalid='!#if env_firefox\n||broken.test^';
+  const saved={ge:true,custom:invalid,lists:{EasyList:'||ads.test^',Turkish:'!#else'},dates:{}};
+  const before=structuredClone(saved);
+  const index=Feeds.restore(saved);
+  assert.deepEqual(Object.keys(index.failures),['Personal','Turkish']);
+  assert.ok(index.stats.Georgian);
+  assert.equal(query(index,'https://ads.test/'),false);
+  assert.equal(query(index,'https://broken.test/'),undefined);
+  assert.equal(Feeds.report(saved,index).custom,invalid);
+  assert.deepEqual(saved,before);
+  await assert.rejects(Feeds.edit(saved,{action:'rules',custom:invalid,ge:true},index),/Unclosed/);
+  const repaired=await Feeds.edit(saved,{action:'rules',ge:true,custom:'||fixed.test^'},index);
+  assert.deepEqual(Object.keys(repaired.index.failures),['Turkish']);
+  assert.equal(repaired.next.lists.Turkish,'!#else');
+  assert.equal(query(repaired.index,'https://fixed.test/'),false);
+  const clean=await Feeds.edit(repaired.next,{action:'drop',name:'Turkish'},repaired.index);
+  assert.deepEqual(clean.index.failures,{});
+  assert.equal(query(clean.index,'https://ads.test/'),false);
+  assert.deepEqual(saved,before);
 });
