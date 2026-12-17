@@ -63,20 +63,37 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.Temporar
                     manifest = json.loads(data)
                     manifest['background']['scripts'].append('open-settings.js')
                     data = json.dumps(manifest)
+                if name == 'settings.html':
+                    data = data.replace(b'</body>',b'<script src="check-settings.js"></script></body>')
                 out.writestr(name,data)
             out.writestr('open-settings.js',
                          'browser.runtime.onInstalled.addListener(() => browser.runtime.openOptionsPage());')
-        previous = set(driver.window_handles)
+            # Firefox isolates extension documents from WebDriver. A packaged test
+            # fixture in this disposable copy exercises the extension's own UI.
+            out.writestr('check-settings.js', 'const callbackURL='+json.dumps(url)+';\n'+r'''
+(async()=>{
+  const until=async check=>{
+    for(let i=0;i<200;i++) {
+      if(check()) return;
+      await new Promise(resolve=>setTimeout(resolve,40));
+    }
+    throw Error('Settings did not reach the expected state');
+  };
+  const id=k=>document.getElementById(k);
+  await until(()=>document.querySelectorAll('#sources .row').length===4);
+  id('advanced').open=true;
+  id('customRules').value='/fixture-tracker.js$script\n127.0.0.1##.sponsor-box\n127.0.0.1#@#.ad-banner';
+  id('saveRules').click();
+  await until(()=>id('report').textContent.includes('3 active'));
+  await fetch(callbackURL+'settings-passed');
+})().catch(()=>fetch(callbackURL+'settings-failed'));
+''')
+        original = driver.current_window_handle
         driver.install_addon(str(test_copy), temporary=True)
-        wait = WebDriverWait(driver, 15)
-        opened = wait.until(lambda d: set(d.window_handles) - previous)
-        driver.switch_to.window(opened.pop())
-        wait.until(lambda d: len(d.find_elements('css selector', '#sources .row')) == 4)
-        driver.find_element('css selector','#advanced summary').click()
-        driver.find_element('id','customRules').send_keys(
-            '/fixture-tracker.js$script\n127.0.0.1##.sponsor-box\n127.0.0.1#@#.ad-banner')
-        driver.find_element('id','saveRules').click()
-        wait.until(lambda d: '3 active' in d.find_element('id','report').text)
+        wait = WebDriverWait(driver, 20)
+        wait.until(lambda _: '/settings-passed' in hits or '/settings-failed' in hits)
+        assert '/settings-passed' in hits, hits
+        driver.switch_to.window(original)
         hits.clear()
         driver.get(url)
         wait.until(lambda d: not d.find_element('css selector','.sponsor-box').is_displayed())
