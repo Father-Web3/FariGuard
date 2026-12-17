@@ -1,0 +1,32 @@
+name: Firefox quality
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  measure:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[quality]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Compare engines on identical live lists
+        run: |
+          export BASELINE_DIR="$RUNNER_TEMP/baseline"
+          mkdir "$BASELINE_DIR"
+          for file in rules.js engine.js; do
+            git show 32a0bba8748c202259941487b07bfd419319eda2:extension/"$file" > "$BASELINE_DIR/$file"
+          done
+          node --expose-gc tests/benchmark.cjs --live
+      - name: Compare public pages with clean, default and four-list profiles
+        if: always() && !cancelled()
+        run: |
+          python3 build.py
+          python3 -m venv .venv
+          .venv/bin/pip install selenium==4.35.0
+          .venv/bin/python tests/live.py
