@@ -2,7 +2,37 @@
 
 Feature work is on hold while we check filter behavior, site compatibility and runtime cost. Fari Guard uses its own parser. The numbers below compare two versions of that parser.
 
-## Filter compatibility
+## Stage 3 preview · 0.3.0
+
+Stage 2 finished with a [navigation and download safety pass](https://github.com/Father-Web3/FariGuard/actions/runs/50141799205). Ordinary resource rules no longer close tabs or block top-level redirects. Base-list updates enforce the transfer size limit as the response is read, including when the server omits a length header.
+
+The [first Stage 3 build](https://github.com/Father-Web3/FariGuard/commit/eb270662912f7c8330ea1f6a0b760feb3af41aeb) adds site-scoped destination exclusions, selective domain cancellation, and additional Firefox-native hiding rules and exceptions. The permission set and add-on ID are unchanged. This is an unsigned development build.
+
+The [controlled Firefox comparison](https://github.com/Father-Web3/FariGuard/actions/runs/50142861904) ran Stage 2 (`7634c19`) and Stage 3 against the same four lists in Firefox 161.0. Both versions applied Firefox's native selector checks. Active counts include exceptions and describe parser acceptance. They cannot establish the percentage of ads blocked.
+
+| List | Stage 2 active | Stage 3 active | Stage 2 skipped | Stage 3 skipped |
+| --- | ---: | ---: | ---: | ---: |
+| EasyList | 80,764 | 80,996 | 1,727 | 1,495 |
+| EasyPrivacy | 56,889 | 56,889 | 191 | 191 |
+| Turkish | 4,777 | 5,167 | 1,822 | 1,432 |
+| Russian | 14,102 | 15,238 | 4,985 | 3,848 |
+| Combined | 156,532 | 158,290 | 8,725 | 6,966 |
+
+All 15 public-page checks passed. Both versions made the same decisions on all 201 subresource requests observed across five sites and blocked 11 of them. Median processing time was 27.36 µs per request for both engines. The 95th percentile of batch averages fell from 29.85 to 29.35 µs. Run-to-run timings vary. The page checks and timing method are described below.
+
+The [first comparison](https://github.com/Father-Web3/FariGuard/actions/runs/50142470757) found higher Node heap use for the optional index (66.86 to 68.63 MiB) and a slower single Node compilation (688 to 754 ms). Firefox compilation took 776 and 756 ms respectively. The second comparison measured the same heap increase, with Node compilation rising from 607 to 627 ms and Firefox compilation falling from 607 to 575 ms. Track these costs as rule coverage grows.
+
+The [41 automated tests](https://github.com/Father-Web3/FariGuard/actions/runs/50142861810) cover a matrix of 7,200 decisions across four-site scopes, resource types, rule orders, blocks and exceptions. The disposable Firefox test checks native selectors, exceptions, allowed content, and rejection of extra CSS declarations. Neither the test scripts nor downloaded subscriptions are bundled.
+
+### Remaining Stage 3 work
+
+- Audit unsupported exceptions and site breakage before adding broader matching. The benchmark groups skipped lines by approximate syntax family. Conditional sections, scriptlets and arbitrary styling remain substantial gaps.
+- Keep unsupported filters inactive. Design bounded pattern matching and explicitly reviewed local operations before expanding regular expression or procedural support. Never execute downloaded code.
+- Extend regional fixtures and measure on a larger set of sites. Playback, sign-in, checkout and head-to-head comparisons with other blockers are still outstanding.
+
+## Historical Stage 2 measurements
+
+### Filter compatibility
 
 Firefox 161 on Linux compiled all four optional lists together in each run. The [baseline](https://github.com/Father-Web3/FariGuard/actions/runs/50139406044) used the engine from `32a0bba`. The [updated engine](https://github.com/Father-Web3/FariGuard/actions/runs/50140137947) is in `81fed44`. Both runs reported the same input hashes in their Node steps. Firefox fetched the lists independently and applied its own selector validation.
 
@@ -17,10 +47,10 @@ Firefox 161 on Linux compiled all four optional lists together in each run. The 
 Active counts include network, cosmetic and exception rules. The updated engine also classified 174 duplicates, three cancellation directives and two disabled rules. The counts measure what the parser accepts. They cannot tell us how many ads were blocked or whether a page works.
 
 - Covered by regression tests are request types, origin and destination restrictions, literal hostname boundaries, single-label wildcards, separators, case, priority, exact cancellation, generic hiding exceptions, token collisions, malformed rules and list replacement failures.
-- Significant gaps remain in the Turkish and Russian lists. Raw regular expressions, extended CSS, scriptlets, conditional blocks and redirects to replacement resources remain unsupported. Partial domain cancellation and wildcard top-level domains need separate compatibility work. Unknown options cause the entire line to be skipped.
+- Significant gaps remain in the Turkish and Russian lists. Raw regular expressions, extended CSS, scriptlets, conditional blocks and redirects to replacement resources remain unsupported. This Stage 2 snapshot predates the positive domain cancellation support described above. Wildcard top-level domains remain unsupported. Unknown options cause the entire line to be skipped.
 - Prioritize unsupported exceptions and false positives. Add a minimal failing example and a negative control before changing how the engine interprets any unfamiliar syntax. Never execute list-supplied code.
 
-## Public pages
+### Public pages
 
 Firefox visited five public pages in fresh profiles with no extension, the unmodified default ZIP, and a disposable test copy with four lists enabled. All 15 checks found their expected visible element and at least ten links.
 
@@ -34,7 +64,7 @@ Firefox visited five public pages in fresh profiles with no extension, the unmod
 
 These are smoke tests. They do not establish ad removal rates, accessibility, playback, consent behavior or successful account and checkout flows. A missing control is inconclusive. The live job fails if fewer than three controls work or a working control loses its marker with protection enabled. Recheck timeouts and site changes before attributing them to blocking.
 
-## Performance
+### Performance
 
 The [same-run Node comparison](https://github.com/Father-Web3/FariGuard/actions/runs/50140137947) used Node 24 on an x64 Linux runner. Both engines saw the same four lists and bundled domain data. The synthetic workload mixes ordinary traffic, sampled filter domains, near misses, tracker requests and different resource types. Both engines blocked the same 300 of 1,000 requests, verified by a hash of all decisions.
 
@@ -47,7 +77,7 @@ The [same-run Node comparison](https://github.com/Father-Web3/FariGuard/actions/
 
 The benchmark records 41 warmed batches and divides each duration by 1,000. Percentiles describe batch averages. Heap estimates use the difference after garbage collection and exclude the loaded text and bundled pack. Compilation is a single observation. Shared runners vary. Recheck representative samples before treating small changes as meaningful.
 
-### In-browser request replay
+### Historical in-browser request replay
 
 In a [separate Firefox 161 run](https://github.com/Father-Web3/FariGuard/actions/runs/50140451434), the disposable four-list profile observed 197 subresource requests across all five public pages. Both engines blocked the same 11 requests. All 197 decisions agreed.
 
