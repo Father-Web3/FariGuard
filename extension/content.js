@@ -8,10 +8,17 @@
     '.ad-unit','.ad-slot','.ad-leaderboard','.ad-placeholder','aside[aria-label="Advertisement"]',
     'ytd-ad-slot-renderer','ytd-display-ad-renderer','ytd-promoted-sparkles-web-renderer'
   ];
-  function hide(selectors) {
+  // The background sends operation names only. Declarations always come
+  // from this local table, never from a subscription or a page.
+  const styles=new Map([
+    ['invisible','visibility:hidden'],['clearBackground','background:none'],
+    ['clearImage','background-image:none'],['resetMargin','margin-top:0'],
+    ['resetPadding','padding-top:0']
+  ]);
+  function applyStyles(selectors,declaration='display:none') {
     if(!selectors.length) return;
     const style=document.createElement('style');
-    style.textContent=selectors.map(s=>s+'{display:none!important}').join('\n');
+    style.textContent=selectors.map(s=>s+'{'+declaration+'!important}').join('\n');
     (document.head||document.documentElement).append(style);
   }
   // Only pages with matching opt-in filters need a DOM observer.
@@ -20,7 +27,7 @@
     const removePing=tasks.some(t=>t.removePing);
     const marker='data-fari-'+crypto.getRandomValues(new Uint32Array(2)).join('-');
     let previous=new Set(), timer;
-    if(textRules.length) hide(['['+marker+']']);
+    if(textRules.length) applyStyles(['['+marker+']']);
     function scan() {
       timer=undefined;
       const next=new Set();
@@ -65,7 +72,13 @@
     if(!p || p.error) return;
     const exceptions=new Set(p.extra.show);
     const selectors=new Set([...adSelectors.filter(s=>!p.extra.skipGeneric && !exceptions.has(s)),...p.extra.hide]);
-    hide([...(p.ads?selectors:[]),...p.hidden]);
+    applyStyles([...(p.ads?selectors:[]),...p.hidden]);
+    if(p.ads) {
+      for(const group of p.extra.adjustments||[]) {
+        const declaration=styles.get(group.effect);
+        if(declaration) applyStyles(group.selectors,declaration);
+      }
+    }
     if(p.ads && p.extra.tasks?.length) watch(p.extra.tasks);
   }).catch(()=>{});
   let active=false;
@@ -108,7 +121,7 @@
       stop();
       if(!s || document.querySelector(s)!==e.target) return;
       const reply=await send({action:'hide',selector:s});
-      if(reply?.ok) hide([s]);
+      if(reply?.ok) applyStyles([s]);
     };
     const key=e=>{if(e.key==='Escape'){e.preventDefault();stop();}};
     const handlers=[['mousemove',move],['click',click],['keydown',key],['pagehide',stop]];

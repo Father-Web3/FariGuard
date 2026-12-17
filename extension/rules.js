@@ -26,11 +26,14 @@ const Filters = (() => {
   // Only native selectors enter the stylesheet. Text checks and ping removal
   // are separate, fixed local operations.
   function validSelector(s) {
-    if(!s || s.length>320 || /[{}@\\\x00-\x1f]|\/\*|\*\/|\+js\(|:style\(|:has-text\(|:matches-|:-abp-|:xpath\(|:contains\(|:remove\(|url\(/i.test(s)) return false;
+    if(!s || s.length>320 || /[{}\x00-\x1f]|\/\*|\*\/|\+js\(|:style\(|:has-text\(|:matches-|:-abp-|:xpath\(|:contains\(|:remove\(|url\(/i.test(s)) return false;
     // Style attribute values frequently contain semicolons. Outside quoted
     // attribute values they must never enter a generated stylesheet.
-    const unquoted=s.includes(';') ? s.replace(/\[\s*[\w-]+\s*[*^$|~]?=\s*(?:"[^"]*"|'[^']*')\s*[is]?\s*\]/gi,'[]') : s;
-    if(unquoted.includes(';') || !/^[.#[:a-zA-Z_*]/.test(s) ||
+    // Accept escaped punctuation used by utility classes. No hex escapes,
+    // escaped quotes, comment delimiters or escaped line breaks.
+    if(s.includes('\\') && /\\(?![:.\[\]\/!%])/.test(s)) return false;
+    const unquoted=/[;@]/.test(s) ? s.replace(/\[\s*[\w-]+\s*[*^$|~]?=\s*(?:"[^"]*"|'[^']*')\s*[is]?\s*\]/gi,'[]') : s;
+    if(/[;@]/.test(unquoted) || !/^[.#[:a-zA-Z_*]/.test(s) ||
        /(?:^|,)\s*(?:\*|body|html|:root)\s*(?:,|$)/i.test(unquoted)) return false;
     if(/\[-(?:ext|abp)-/i.test(s)) return false;
     if(typeof CSS!=='undefined') return CSS.supports('selector('+s+')');
@@ -55,6 +58,11 @@ const Filters = (() => {
     if(!sites?.yes.length || !sites.yes.every(host=>host.includes('.'))) return;
     return {selector:'a[ping]',kind:'#%#',sites,allow:!!match[2],task:{removePing:true}};
   }
+  const effects=new Map([
+    ['display:none','hide'],['visibility:hidden','invisible'],
+    ['background:none','clearBackground'],['background-image:none','clearImage'],
+    ['padding-top:0','resetPadding'],['margin-top:0','resetMargin']
+  ]);
   function parse(raw) {
     const allow=raw.startsWith('@@');
     if(allow) raw=raw.slice(2);
@@ -66,16 +74,19 @@ const Filters = (() => {
       const sites=domains?scope(domains,','):null;
       if(sites===undefined) return;
       let selector=payload.trim();
-      const kind=operator.replace('@','');
+      let kind=operator.replace('@','');
       if(kind!=='##' && !sites?.yes.length) return;
       if(kind==='#$#') {
-        // Recognize exactly the operation we already generate locally. No
-        // publisher-provided declaration text is retained or injected.
-        const hide=selector.match(/^([^{}]+)\{\s*display\s*:\s*none\s*!\s*important\s*;?\s*\}$/i);
-        if(!hide) return;
-        selector=hide[1].trim();
-      }
-      if(sites?.yes.length && kind!=='#$#' && selector.endsWith(')')) {
+        const declaration=selector.match(/^([^{}]+)\{\s*([a-z-]+)\s*:\s*([a-z0-9]+)\s*!\s*important\s*;?\s*\}$/i);
+        if(!declaration) return;
+        const property=declaration[2].toLowerCase();
+        const value=declaration[3].toLowerCase().replace(/^0px$/,'0');
+        const effect=effects.get(property+':'+value);
+        if(!effect) return;
+        // Exceptions apply to one operation, even when a selector is reused.
+        kind='#$#'+effect;
+        selector=declaration[1].trim();
+      } else if(sites?.yes.length && selector.endsWith(')')) {
         const task=textTask(selector);
         if(task) return {selector,sites,kind,allow:operator.includes('@'),task};
       }
@@ -185,7 +196,23 @@ const Filters = (() => {
     }
     return -1;
   }
+  // A plain host match only depends on the suffix lookup and the party.
+  // Share immutable decisions within each list, preserving list attribution.
+  function indexHost(hosts,shared,r) {
+    let value=r;
+    if(!r.wildcard && !r.end && !r.sites && !r.targets && !r.yes.length && !r.no.length &&
+       (r.parts===separator || !r.parts.length)) {
+      const key=r.priority+(r.party===undefined?0:r.party?4:8);
+      value=shared[key] ??= Object.freeze({simple:true,name:r.name,priority:r.priority,
+        party:r.party,allow:r.allow});
+    }
+    const existing=hosts.get(r.host);
+    if(!existing) hosts.set(r.host,value);
+    else if(Array.isArray(existing)) existing.push(value);
+    else hosts.set(r.host,[existing,value]);
+  }
   function matches(rule,ctx) {
+    if(rule.simple) return ctx.type!=='popup' && (rule.party===undefined || rule.party===ctx.third);
     if(ctx.type==='popup' && !rule.yes.includes('popup')) return false;
     if(rule.party!==undefined && rule.party!==ctx.third) return false;
     if((rule.yes.length && !rule.yes.includes(ctx.type)) || rule.no.includes(ctx.type)) return false;
@@ -230,12 +257,18 @@ const Filters = (() => {
   }
   // Every matching URL must contain every trigram of this literal. Choose
   // a small bucket and steer clear of common scheme, path and suffix tokens.
-  const common=new Set('htt ttp tps ps: p:/ s:/ :// //w /ww www ww. .co com .or org .ne net .js /ad ads /im ima age .pn png .jp jpg .cs css /as ass set'.split(' '));
+  // Pack three ASCII bytes without creating a substring for each URL offset.
+  // Non-ASCII trigrams remain strings and cannot collide with numeric keys.
+  function trigram(s,i) {
+    const a=s.charCodeAt(i),b=s.charCodeAt(i+1),c=s.charCodeAt(i+2);
+    return (a|b|c)>127 ? s.slice(i,i+3) : (a<<16)|(b<<8)|c;
+  }
+  const common=new Set('htt ttp tps ps: p:/ s:/ :// //w /ww www ww. .co com .or org .ne net .js /ad ads /im ima age .pn png .jp jpg .cs css /as ass set'.split(' ').map(s=>trigram(s,0)));
   function tokenFor(literal,tokens) {
     if(literal.length<3) return '';
     let best='',score=Infinity;
     for(let i=0;i+2<literal.length;i++) {
-      const key=literal.slice(i,i+3);
+      const key=trigram(literal,i);
       const cost=(tokens.get(key)?.length||0)+(common.has(key)?1000:0);
       if(cost<score) {best=key;score=cost;}
       if(!score) break;
@@ -320,7 +353,7 @@ const Filters = (() => {
     let regexCount=0;
     const hosts=new Map(),tokens=new Map(),cosmetics=new Map(),seen=new Map(),stats={};
     for(const [name,body] of Object.entries(lists)) {
-      const local=protectedList(name);
+      const local=protectedList(name),shared=[];
       const count=stats[name]={network:0,cosmetic:0,duplicates:0,conflicts:0,
         directives:0,disabled:0,inactive:0,skipped:0,examples:[]};
       for(const {s,eligible,inactive} of linesOf(body)) {
@@ -356,7 +389,7 @@ const Filters = (() => {
         } else {
           if(r.compiled && ++regexCount>256) throw Error('Too many regular expression filters');
           count.network++;
-          if(r.host) add(hosts,r.host,r);
+          if(r.host) indexHost(hosts,shared,r);
           else {
             r.token=tokenFor(r.token,tokens);
             add(tokens,r.token,r);
@@ -369,13 +402,14 @@ const Filters = (() => {
       const url=d.url;
       const ctx={site,host,type:d.type==='beacon'?'ping':d.type,third:d.thirdParty,url,lower:url.toLowerCase()};
       let result=null;
+      const consider=rule=>{
+        if((result && result.priority>=rule.priority) || !matches(rule,ctx)) return false;
+        result=rule;
+        return rule.priority===3;
+      };
       const check=rules=>{
-        if(!rules) return false;
-        for(const rule of rules) {
-          if(!matches(rule,ctx)) continue;
-          if(!result || rule.priority>result.priority) result=rule;
-          if(result.priority===3) return true;
-        }
+        if(!Array.isArray(rules)) return consider(rules);
+        for(const rule of rules) if(consider(rule)) return true;
         return false;
       };
       for(const h of suffixes(host)) {
@@ -383,13 +417,18 @@ const Filters = (() => {
         if(!bucket) continue;
         if(check(bucket)) return result;
       }
-      if(!tokens.size || check(tokens.get(''))) return result;
-      const used=new Set();
+      if(!tokens.size) return result;
+      const fallback=tokens.get('');
+      if(fallback && check(fallback)) return result;
+      let used;
       for(let i=0;i+2<ctx.lower.length;i++) {
-        const k=ctx.lower.slice(i,i+3);
-        if(!tokens.has(k) || used.has(k)) continue;
+        const k=trigram(ctx.lower,i);
+        const bucket=tokens.get(k);
+        if(!bucket) continue;
+        used ??= new Set();
+        if(used.has(k)) continue;
         used.add(k);
-        if(check(tokens.get(k))) break;
+        if(check(bucket)) break;
       }
       return result;
     }
@@ -417,10 +456,16 @@ const Filters = (() => {
         }
       }
       for(const s of show) hide.delete(s);
-      for(const group of extra.values()) {
-        for(const s of group.hide) if(!group.show.has(s)) hide.add(s);
+      const adjustments=[];
+      for(const [kind,group] of extra) {
+        const selectors=[...group.hide].filter(s=>!group.show.has(s));
+        if(!selectors.length) continue;
+        if(kind==='#?#' || kind==='#$#hide') {
+          for(const s of selectors) hide.add(s);
+        } else adjustments.push({effect:kind.slice(3),selectors});
       }
       const result={hide:[...hide],show:[...show]};
+      if(adjustments.length) result.adjustments=adjustments;
       if(skipGeneric) result.skipGeneric=true;
       for(const key of except) tasks.delete(key);
       if(tasks.size) result.tasks=[...tasks.values()].slice(0,24);

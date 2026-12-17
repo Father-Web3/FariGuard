@@ -1,11 +1,14 @@
-# Fari Guard
+<p align="center"><img src="extension/shield.svg" width="108" height="108" alt=""></p>
+<h1 align="center">Fari Guard</h1>
 
 **A Firefox content blocker with per-site profiles and reversible exceptions.** Fari means shield in Georgian (ფარი). Independent, original JavaScript engine. No other extension, account, or build framework required.
 
-**0.3.1 · Stage 3 development preview · Firefox desktop 140+**  
+**0.3.2 · Stage 3 development preview · Firefox desktop 140+**  
 The development build is unsigned. Mozilla submissions and GitHub development builds have separate lifecycles. The previous 0.1.0 tag is unchanged.
 
 [Firefox quality report](QUALITY.md) · [Automated checks](https://github.com/Father-Web3/FariGuard/actions/workflows/check.yml)
+
+[Fari Guard logo](extension/shield.svg) · [Small toolbar icon](extension/toolbar.svg)
 
 ## Try it
 
@@ -57,7 +60,7 @@ The parser supports a **subset** of EasyList, EasyPrivacy and AdGuard syntax. Th
 - The one supported scriptlet form is `news.example#%#//scriptlet("remove-attr", "ping", "a[ping]")`. Local code removes link auditing attributes and leaves link destinations intact. Scope it to a specific site. Use `#@%#` to cancel it. No script text from a list is executed.
 - Use `*$script,domain=news.example,denyallow=player.example|cdn.example` to restrict scripts on a source site while excluding particular destinations from that rule. Other protections still apply. Use a positive source scope and no `to=` or anchored host pattern with `denyallow=`.
 - Domain-wide `$elemhide` exceptions turn off automatic hiding. `$specifichide` exceptions suppress site-specific hiding while retaining generic protection. Selections made with **Hide an element** remain separate.
-- Scoped `#?#` filters can use selectors Firefox supports natively. Scoped `#$#` filters are recognized only for a single `display: none !important` declaration. The extension generates the hiding style locally. `#@?#` and `#@$#` reverse those rules within their own families.
+- Scoped `#?#` filters can use selectors Firefox supports natively. Scoped `#$#` filters accept one `!important` declaration from a fixed set. Supported values include `display: none`, `visibility: hidden`, `background-image: none`, `background: none`, `margin-top: 0` and `padding-top: 0`. Fari Guard generates all declarations locally. `#@?#` and `#@$#` reverse those rules within their own families.
 - Ordinary resource filters no longer close new tabs or stop top-level redirects. Explicit `$popup` rules still target new tabs, and destination blocklists still apply when the corresponding protection is enabled.
 
 The DNS alias check is opt-in. It asks Firefox for the canonical hostname of eligible same-site resources and checks that hostname against domain lists. Failures and timeouts allow the original request. Leave it off if extra DNS lookups are undesirable. Optional redirect protection checks cross-host HTTP redirects on top-level GET requests. Popup protection also checks new blank tabs that quickly navigate to a blocked destination. These checks can interfere with legitimate redirects and cannot catch all client-side redirects.

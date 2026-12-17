@@ -19,8 +19,8 @@ jobs:
         run: |
           export BASELINE_DIR="$RUNNER_TEMP/baseline"
           mkdir "$BASELINE_DIR"
-          for file in rules.js engine.js; do
-            git show 6e5eea1663b074f40dee787e2ea2aa3e05f80abf:extension/"$file" > "$BASELINE_DIR/$file"
+          for file in syntax.js rules.js engine.js; do
+            git show 94b7b645173c878e1bbd2211910eebbd5bb388da:extension/"$file" > "$BASELINE_DIR/$file"
           done
           node --expose-gc tests/benchmark.cjs --live
       - name: Compare public pages with clean, default and four-list profiles

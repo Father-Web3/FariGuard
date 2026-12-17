@@ -9,7 +9,8 @@ src = root / 'extension'
 manifest = json.loads((src / 'manifest.json').read_text())
 assert manifest['version'] == json.loads((root / 'package.json').read_text())['version']
 files = {*manifest['background']['scripts'], *manifest['content_scripts'][0]['js'],
-         *manifest['icons'].values(), manifest['browser_action']['default_popup'],
+         *manifest['icons'].values(), *manifest['browser_action']['default_icon'].values(),
+         manifest['browser_action']['default_popup'],
          manifest['options_ui']['page'], 'manifest.json', 'light.txt', 'LICENSE',
          'NOTICE.md', 'popup.js', 'settings.js', 'style.css'}
 dest = root / 'dist'

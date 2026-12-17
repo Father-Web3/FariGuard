@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Fari Guard",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Filter ads and trackers, clean shared links and control individual services on each website.",
   "browser_specific_settings": {
     "gecko": {
@@ -15,8 +15,12 @@
     }
   },
   "icons": {
+    "16": "toolbar.svg",
+    "32": "toolbar.svg",
     "48": "shield.svg",
-    "96": "shield.svg"
+    "64": "shield.svg",
+    "96": "shield.svg",
+    "128": "shield.svg"
   },
   "permissions": [
     "<all_urls>",
@@ -42,7 +46,11 @@
   "browser_action": {
     "default_title": "Fari Guard",
     "default_popup": "popup.html",
-    "default_icon": "shield.svg"
+    "default_icon": {
+      "16": "toolbar.svg",
+      "32": "toolbar.svg",
+      "48": "shield.svg"
+    }
   },
   "options_ui": {
     "page": "settings.html",

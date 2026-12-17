@@ -72,7 +72,7 @@ def with_lists(xpi, target, port):
             out.writestr(name, data)
         if baseline:
             root = Path(baseline)
-            original = '\n'.join((root / f).read_text() for f in ('engine.js', 'rules.js'))
+            original = '\n'.join((root / f).read_text() for f in ('engine.js', 'syntax.js', 'rules.js'))
             out.writestr('original.js', 'const Original=(()=>{\n' + original +
                          '\nreturn {engine:Engine,rules:Filters};})();')
             hosts = [urlsplit(url).hostname for url in PAGES]
