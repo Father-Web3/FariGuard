@@ -198,3 +198,29 @@ test('list declarations never inject styles, procedural rules or global page hid
   assert.equal(index.stats.A.skipped,lines.length);
   assert.deepEqual(index.styles('a.test').hide,[]);
 });
+
+test('domain cancellation equals set subtraction for every pair of four-site scopes', () => {
+  const sites = ['a.example','b.example','c.example','d.example'];
+  const domains = mask => sites.filter((_,i) => mask & (1 << i)).join('|');
+  const url = 'https://track.test/a';
+  // 15 source sets × 15 cancellation sets × 2 orders × 2 rule kinds
+  // × 4 sites × 2 resource types = 7,200 decisions.
+  for (let active=1; active<16; active++) {
+    for (let removed=1; removed<16; removed++) {
+      for (const allow of [true,false]) {
+        const base = (allow?'@@':'') + '||track.test^$script,domain=';
+        const rule = base + domains(active);
+        const off = base + domains(removed) + ',badfilter';
+        for (const lists of [{rule,off},{off,rule}]) {
+          const match = check(lists);
+          for (const [i,host] of sites.entries()) {
+            const site = 'www.' + host;
+            const applies = (active & ~removed) & (1 << i);
+            assert.equal(match(url,site,'script'),applies ? allow : undefined);
+            assert.equal(match(url,site,'image'),undefined);
+          }
+        }
+      }
+    }
+  }
+});

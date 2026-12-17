@@ -17,7 +17,12 @@
       const compileMs = Math.round(performance.now() - start);
       const decide = engine.compile(engine.defaults, pack, index);
       const check = ({request, site}) => Boolean(decide(request, site, 'balanced')?.cancel);
-      return {check, compileMs, decisions:sample.map(check), times:[]};
+      // Both parsers validate CSS in Firefox against the exact same in-memory lists.
+      const lists = {};
+      for (const [name, counts] of Object.entries(index.stats)) {
+        lists[name] = {active:counts.network+counts.cosmetic, skipped:counts.skipped};
+      }
+      return {check, compileMs, lists, decisions:sample.map(check), times:[]};
     };
     const baseline = build(Original.engine, Original.rules);
     const current = build(Engine, Filters);
@@ -40,10 +45,10 @@
         if (i>=4) model.times.push(time);
       }
     }
-    function stats({compileMs,decisions,times}) {
+    function stats({compileMs,decisions,times,lists}) {
       times.sort((a,b) => a-b);
       return {compileMs, blocked:decisions.filter(Boolean).length,
-        medianBatchUsPerRequest:times[10], p95BatchUsPerRequest:times[19]};
+        medianBatchUsPerRequest:times[10], p95BatchUsPerRequest:times[19], lists};
     }
     return {requests:sample.length, sites:new Set(sample.map(item=>item.site)).size,
       changed:current.decisions.filter((v,i)=>v!==baseline.decisions[i]).length,
