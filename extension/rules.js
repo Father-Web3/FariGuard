@@ -23,8 +23,8 @@ const Filters = (() => {
     }
     return {yes,no};
   }
-  // Selectors can only hide elements. No rule-provided CSS declarations, scriptlets,
-  // external URLs, procedural filters or ABP extended pseudo-selectors are evaluated.
+  // Only native selectors enter the stylesheet. Text checks and ping removal
+  // are separate, fixed local operations.
   function validSelector(s) {
     if(!s || s.length>320 || /[{}@\\\x00-\x1f]|\/\*|\*\/|\+js\(|:style\(|:has-text\(|:matches-|:-abp-|:xpath\(|:contains\(|:remove\(|url\(/i.test(s)) return false;
     // Style attribute values frequently contain semicolons. Outside quoted
@@ -36,9 +36,29 @@ const Filters = (() => {
     if(typeof CSS!=='undefined') return CSS.supports('selector('+s+')');
     return true;
   }
+  // Restrict text checks to one compound selector with an explicit class,
+  // ID or attribute. Text is a case-sensitive literal, never code or a regex.
+  function textTask(selector) {
+    const match=selector.match(/^(.+):(?:contains|has-text|-abp-contains)\(([^()\\/\x00-\x1f]{2,80})\)$/);
+    if(!match) return;
+    const [,base,text]=match;
+    if(text!==text.trim() || !validSelector(base) ||
+       !/^(?:[a-z][\w-]*)?(?:[.#][\w-]+|\[[\w-]+(?:[*^$|~]?=(?:"[^"]*"|'[^']*'))?\]){1,4}$/i.test(base)) return;
+    return {base,text};
+  }
+  // Only a fixed local operation is recognized. Reject other function names,
+  // arguments and selectors rather than evaluating list-provided JavaScript.
+  function pingTask(raw) {
+    const match=raw.match(/^([^#]+)#(@?)%#\/\/scriptlet\(\s*(['"])remove-attr\3\s*,\s*(['"])ping\4\s*,\s*(['"])a\[ping\]\5\s*\)$/);
+    if(!match) return;
+    const sites=scope(match[1],',');
+    if(!sites?.yes.length || !sites.yes.every(host=>host.includes('.'))) return;
+    return {selector:'a[ping]',kind:'#%#',sites,allow:!!match[2],task:{removePing:true}};
+  }
   function parse(raw) {
     const allow=raw.startsWith('@@');
     if(allow) raw=raw.slice(2);
+    if(!allow && raw.includes('%#')) return pingTask(raw);
     const cosmetic=raw.match(/^([^#]*?)(#@?[$?]?#)(.+)$/);
     if(cosmetic) {
       if(allow) return;
@@ -54,6 +74,10 @@ const Filters = (() => {
         const hide=selector.match(/^([^{}]+)\{\s*display\s*:\s*none\s*!\s*important\s*;?\s*\}$/i);
         if(!hide) return;
         selector=hide[1].trim();
+      }
+      if(sites?.yes.length && kind!=='#$#' && selector.endsWith(')')) {
+        const task=textTask(selector);
+        if(task) return {selector,sites,kind,allow:operator.includes('@'),task};
       }
       if(!validSelector(selector)) return;
       return {selector,sites,kind,allow:operator.includes('@')};
@@ -375,12 +399,16 @@ const Filters = (() => {
       const skipGeneric=domains.some(domain=>genericExceptions.has(domain));
       const skipSpecific=domains.some(domain=>specificExceptions.has(domain));
       if(!skipGeneric) domains.unshift('');
-      const extra=new Map();
+      const extra=new Map(),tasks=new Map(),except=new Set();
       for(const domain of domains) {
         for(const r of cosmetics.get(domain)||[]) {
           // Keep scoped exceptions even when site-specific hiding is off.
           if((domain && skipSpecific && !r.allow) || !applies(site,r.sites)) continue;
-          if(r.kind==='##') (r.allow?show:hide).add(r.selector);
+          if(r.task) {
+            const key=r.kind+r.selector;
+            if(r.allow) except.add(key);
+            else tasks.set(key,r.task);
+          } else if(r.kind==='##') (r.allow?show:hide).add(r.selector);
           else {
             if(!extra.has(r.kind)) extra.set(r.kind,{hide:new Set(),show:new Set()});
             const group=extra.get(r.kind);
@@ -394,6 +422,8 @@ const Filters = (() => {
       }
       const result={hide:[...hide],show:[...show]};
       if(skipGeneric) result.skipGeneric=true;
+      for(const key of except) tasks.delete(key);
+      if(tasks.size) result.tasks=[...tasks.values()].slice(0,24);
       return result;
     }
     return {match,styles,stats};

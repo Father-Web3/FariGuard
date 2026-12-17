@@ -92,3 +92,52 @@ test('unsupported expressions, nested repeats and unindexable patterns stay inac
   const rules=Array.from({length:257},(_,i)=>'/tracker'+i+'[0-9]/');
   assert.throws(()=>Filters.compile({A:rules.join('\n')}),/Too many regular expression/);
 });
+
+test('literal labels are scoped, reversible and independent of generic hiding',()=>{
+  const index=Filters.compile({A:[
+    'news.ge##.sponsor-label:has-text(რეკლამა)',
+    'news.ge#?#div[class^="Offer"]:contains(Sponsored)',
+    'safe.news.ge#@#.sponsor-label:has-text(რეკლამა)',
+    'safe.news.ge#@?#div[class^="Offer"]:contains(Sponsored)',
+    '@@||news.ge^$generichide','@@||private.news.ge^$specifichide'
+  ].join('\n')});
+  assert.deepEqual(index.styles('sub.news.ge').tasks,[
+    {base:'.sponsor-label',text:'რეკლამა'}, {base:'div[class^="Offer"]',text:'Sponsored'}
+  ]);
+  for(const site of ['safe.news.ge','private.news.ge','news.ge.invalid','news.com']) {
+    assert.equal(index.styles(site).tasks,undefined,site);
+  }
+  assert.deepEqual(index.styles('news.ge').hide,[]);
+});
+
+test('broad, nested or regex text-hiding directives are ignored',()=>{
+  for(const rule of ['##.slot:has-text(promo)','news.ge##body:has-text(promo)',
+    'news.ge#?#*:contains(Ad)','news.ge#?#.slot:contains(/.*/)',
+    'news.ge##.slot:has-text(foo):remove()','news.ge##.slot:has-text(  )',
+    'news.ge##.slot:has-text(x)','news.ge##.slot:has-text(foo) > body',
+    'news.ge##.slot:has-text(abc),.article']) {
+    assert.equal(Filters.parse(rule),undefined,rule);
+  }
+});
+
+test('only the scoped anchor ping operation is allowed and exceptions cancel it',()=>{
+  const task='//scriptlet("remove-attr", "ping", "a[ping]")';
+  const index=Filters.compile({A:'news.ge#%#'+task+'\nsafe.news.ge#@%#'+task});
+  assert.deepEqual(index.styles('news.ge').tasks,[{removePing:true}]);
+  assert.equal(index.styles('safe.news.ge').tasks,undefined);
+  for(const rule of ['#%#'+task,'ge#%#'+task,'news.ge#%#'+task+';alert(1)',
+    'news.ge#%#'+task.replace('ping','href'), 'news.ge#%#'+task.replace('a[ping]','*'),
+    'news.ge#%#'+task.replace('remove-attr','other')]) {
+    assert.equal(Filters.parse(rule),undefined,rule);
+  }
+});
+
+test('Georgian label checks require explicit opt-in and stay on .ge domains',()=>{
+  global.Filters=Filters;
+  const Feeds=require('../extension/feeds.js');
+  const settings={custom:'',lists:{},dates:{},ge:false};
+  assert.equal(Feeds.build(settings).styles('paper.ge').tasks,undefined);
+  const enabled=Feeds.build({...settings,ge:true});
+  assert.equal(enabled.styles('paper.ge').tasks.length,2);
+  assert.equal(enabled.styles('paper.ge.com').tasks,undefined);
+});

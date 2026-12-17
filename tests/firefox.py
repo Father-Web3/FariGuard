@@ -24,6 +24,9 @@ class Fixture(BaseHTTPRequestHandler):
             <div class="promo" id="legitimate">article</div>
             <aside id="slot"><span class="paid">paid</span></aside>
             <div class="keep">kept</div>
+            <span class="sponsor-label" id="label">&#4320;&#4308;&#4313;&#4314;&#4304;&#4315;&#4304;</span>
+            <span class="sponsor-label" id="headline">Headline</span>
+            <a id="story" href="/article" ping="/audit">Read article</a>
             <script src="/pagead/fixture.js"></script><script src="/normal.js"></script>
             <script src="/fixture-tracker.js"></script>
             <script src="/campaign-71.js"></script><script src="/campaign-news.js"></script>'''
@@ -92,6 +95,8 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.Temporar
     '!#else', '/campaign-news.js$script', '!#endif',
     '/fixture-tracker.js$script,important', '@@/fixture-tracker.js',
     '/normal.js$script', '/normal.js$script,badfilter',
+    '127.0.0.1##.sponsor-label:has-text(რეკლამა)',
+    '127.0.0.1#%#//scriptlet("remove-attr", "ping", "a[ping]")',
     '127.0.0.1##.sponsor-box', '127.0.0.1#@#.ad-banner',
     '##.should-stay', '@@||127.0.0.1^$generichide',
     '127.0.0.1#$#.promo[style*="color: red;"] { display:none !important; }',
@@ -101,7 +106,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.Temporar
     '127.0.0.1#$##legitimate { color:red; display:none !important; }'
   ].join('\n');
   id('saveRules').click();
-  await until(()=>id('report').textContent.includes('11 active') && id('report').textContent.includes('2 skipped'));
+  await until(()=>id('report').textContent.includes('13 active') && id('report').textContent.includes('2 skipped'));
   await fetch(callbackURL+'settings-passed');
 })().catch(()=>fetch(callbackURL+'settings-failed'));
 ''')
@@ -120,6 +125,16 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.Temporar
         assert not driver.find_element('id','slot').is_displayed()
         assert driver.find_element('id','legitimate').is_displayed()
         assert driver.find_element('css selector','.keep').is_displayed()
+        label = driver.find_element('id','label')
+        wait.until(lambda _: not label.is_displayed())
+        assert driver.find_element('id','headline').is_displayed()
+        link = driver.find_element('id','story')
+        assert link.get_dom_attribute('ping') is None and link.get_dom_attribute('href') == '/article'
+        driver.execute_script("arguments[0].textContent='Updated story'", label)
+        wait.until(lambda _: label.is_displayed())
+        driver.execute_script("arguments[0].textContent='რეკლამა'", label)
+        wait.until(lambda _: not label.is_displayed())
+        print('Firefox passed Georgian text changes and scoped ping removal')
         assert '/campaign-71.js' not in hits and '/campaign-news.js' in hits
         assert '/fixture-tracker.js' not in hits and '/normal.js' in hits, hits
         print('Firefox passed settings, custom network rules and cosmetic exception checks')

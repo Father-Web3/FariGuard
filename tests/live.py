@@ -16,7 +16,7 @@ from selenium.webdriver.support.ui import WebDriverWait
 
 PAGES = {
     'https://civil.ge/ka/': 'a[href*="/ka/archives/"]',
-    'https://1tv.ge/': 'a[href*="/news/"]',
+    'https://1tv.ge/': 'a[href*="/akhali-ambebi/politika/"]',
     'https://publika.ge/': 'article a[href], h2 a[href], h3 a[href]',
     'https://www.wikipedia.org/': '#searchInput',
     'https://www.python.org/': '#mainnav a',
@@ -107,8 +107,10 @@ def with_lists(xpi, target, port):
 
 
 def probe(driver, url, selector):
+    phase = 'navigation timeout'
     try:
         driver.get(url)
+        phase = 'missing marker or navigation links'
         host = urlsplit(url).hostname
         WebDriverWait(driver, 8).until(lambda d:
             urlsplit(d.current_url).hostname == host
@@ -116,7 +118,7 @@ def probe(driver, url, selector):
             and len(d.find_elements('css selector', 'a[href]')) >= 10)
         return 'visible'
     except TimeoutException:
-        return 'timeout or missing marker'
+        return phase
     except WebDriverException as exc:
         return type(exc).__name__
 

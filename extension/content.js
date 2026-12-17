@@ -14,11 +14,59 @@
     style.textContent=selectors.map(s=>s+'{display:none!important}').join('\n');
     (document.head||document.documentElement).append(style);
   }
+  // Only pages with matching opt-in filters need a DOM observer.
+  function watch(tasks) {
+    const textRules=tasks.filter(t=>t.base);
+    const removePing=tasks.some(t=>t.removePing);
+    const marker='data-fari-'+crypto.getRandomValues(new Uint32Array(2)).join('-');
+    let previous=new Set(), timer;
+    if(textRules.length) hide(['['+marker+']']);
+    function scan() {
+      timer=undefined;
+      const next=new Set();
+      for(const {base,text} of textRules) {
+        const matches=document.querySelectorAll(base);
+        for(let i=0;i<Math.min(matches.length,200);i++) {
+          const node=matches[i];
+          if(node===document.body || node===document.documentElement) continue;
+          if(node.textContent.includes(text)) next.add(node);
+        }
+      }
+      for(const node of previous) if(!next.has(node)) node.removeAttribute(marker);
+      for(const node of next) if(!previous.has(node)) node.setAttribute(marker,'');
+      previous=next;
+      if(removePing) {
+        const links=document.querySelectorAll('a[ping]');
+        for(let i=0;i<Math.min(links.length,500);i++) links[i].removeAttribute('ping');
+      }
+    }
+    const attributes=new Set(['class','id']);
+    if(removePing) attributes.add('ping');
+    for(const {base} of textRules) {
+      for(const attr of base.matchAll(/\[([\w-]+)/g)) attributes.add(attr[1].toLowerCase());
+    }
+    const observer=new MutationObserver(()=>{
+      if(timer===undefined) timer=setTimeout(scan,250);
+    });
+    function start() {
+      scan();
+      observer.observe(document,{childList:true,subtree:true,characterData:!!textRules.length,
+        attributes:true,attributeFilter:[...attributes]});
+    }
+    window.addEventListener('pagehide',()=>{
+      clearTimeout(timer);
+      timer=undefined;
+      observer.disconnect();
+    });
+    window.addEventListener('pageshow',event=>{if(event.persisted) start();});
+    start();
+  }
   send({action:'styles'}).then(p=>{
     if(!p || p.error) return;
     const exceptions=new Set(p.extra.show);
     const selectors=new Set([...adSelectors.filter(s=>!p.extra.skipGeneric && !exceptions.has(s)),...p.extra.hide]);
     hide([...(p.ads?selectors:[]),...p.hidden]);
+    if(p.ads && p.extra.tasks?.length) watch(p.extra.tasks);
   }).catch(()=>{});
   let active=false;
   function selector(node) {

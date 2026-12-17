@@ -13,6 +13,8 @@ const Feeds=(()=>{
     'ge##[aria-label="რეკლამა"]',
     'ge##[data-advertisement-id]',
     'ge##.reklama-banner',
+    'ge##.sponsor-label:has-text(რეკლამა)',
+    'ge##.ad-label:has-text(ფასიანი რეკლამა)',
     'ge##.reklamis-bloki',
     'ge##.reklama-block',
     'ge##.banner-reklama',
