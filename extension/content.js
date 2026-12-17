@@ -17,7 +17,7 @@
   send({action:'styles'}).then(p=>{
     if(!p || p.error) return;
     const exceptions=new Set(p.extra.show);
-    const selectors=new Set([...adSelectors.filter(s=>!exceptions.has(s)),...p.extra.hide]);
+    const selectors=new Set([...adSelectors.filter(s=>!p.extra.skipGeneric && !exceptions.has(s)),...p.extra.hide]);
     hide([...(p.ads?selectors:[]),...p.hidden]);
   }).catch(()=>{});
   let active=false;

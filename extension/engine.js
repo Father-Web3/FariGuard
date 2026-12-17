@@ -77,8 +77,7 @@ const Engine = (() => {
       if(!target || target===original || target===site || permits(original,type,site) || suffix(target,allow)) return false;
       return !!(suffix(target,pack)||suffix(target,builtin)||suffix(target,block));
     }
-    function decide(d,site,mode) {
-      const h=host(d.url);
+    function decide(d,site,mode,h=host(d.url)) {
       if(!h || !site || mode==='off') return null;
       if(d.type==='main_frame') {
         if((config.sites[site]?.clean ?? config.clean) && d.method==='GET') {

@@ -18,7 +18,7 @@ class Fixture(BaseHTTPRequestHandler):
         hits.append(self.path)
         if self.path == '/':
             mime = 'text/html'
-            data = b'''<!doctype html><div class="ad-banner">ad</div><div id="news">news</div>
+            data = b'''<!doctype html><div class="ad-banner">ad</div><div id="news" class="should-stay">news</div>
             <div class="sponsor-box">sponsor</div>
             <script src="/pagead/fixture.js"></script><script src="/normal.js"></script>
             <script src="/fixture-tracker.js"></script>'''
@@ -82,9 +82,14 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.Temporar
   const id=k=>document.getElementById(k);
   await until(()=>document.querySelectorAll('#sources .row').length===4);
   id('advanced').open=true;
-  id('customRules').value='/fixture-tracker.js$script\n127.0.0.1##.sponsor-box\n127.0.0.1#@#.ad-banner';
+  id('customRules').value=[
+    '/fixture-tracker.js$script,important', '@@/fixture-tracker.js',
+    '/normal.js$script', '/normal.js$script,badfilter',
+    '127.0.0.1##.sponsor-box', '127.0.0.1#@#.ad-banner',
+    '##.should-stay', '@@||127.0.0.1^$generichide'
+  ].join('\n');
   id('saveRules').click();
-  await until(()=>id('report').textContent.includes('3 active'));
+  await until(()=>id('report').textContent.includes('6 active'));
   await fetch(callbackURL+'settings-passed');
 })().catch(()=>fetch(callbackURL+'settings-failed'));
 ''')
@@ -98,6 +103,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.Temporar
         driver.get(url)
         wait.until(lambda d: not d.find_element('css selector','.sponsor-box').is_displayed())
         assert driver.find_element('css selector','.ad-banner').is_displayed()
+        assert driver.find_element('id','news').is_displayed()
         assert '/fixture-tracker.js' not in hits and '/normal.js' in hits, hits
         print('Firefox passed settings, custom network rules and cosmetic exception checks')
     server.shutdown()

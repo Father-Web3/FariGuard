@@ -54,7 +54,7 @@ test('cosmetic exceptions cancel generic selectors on selected sites only',()=>{
 });
 test('unsafe, conditional or unsupported rules fail closed at parse time',()=>{
   const s=['||example.org^$redirect=noop','/ab(c)+/','##+js(alert)','##body{color:red}',
-     'example.org#%#alert(1)','||example.org^$badfilter','##.x:style(color:red)','##.x:has-text(y)',
+     'example.org#%#alert(1)','||example.org^$badfilter,redirect=noop','##.x:style(color:red)','##.x:has-text(y)',
      '||example.org^$domain=*.foo','||example.org^$script,~script','!#if foo','||example.org^','!#endif'];
   const x=F.compile({Sample:s.join('\n')});
   assert.equal(x.stats.Sample.skipped,11);

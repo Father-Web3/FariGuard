@@ -66,6 +66,9 @@ function measure(label, directory, lists, requests) {
     }
     return blocked;
   }
+  const decisions = requests.map(request =>
+    decide(request, 'news.example', 'balanced')?.cancel ? '1' : '0').join('');
+  const fingerprint = createHash('sha256').update(decisions).digest('hex');
   const blocked = batch();
   for (let i=0; i<8; i++) batch();
   const times = [];
@@ -75,7 +78,7 @@ function measure(label, directory, lists, requests) {
     times.push((performance.now()-t)*1000/requests.length);
   }
   times.sort((a,b) => a-b);
-  report({label, compileMs, heapMiB, requests:requests.length, blocked,
+  report({label, compileMs, heapMiB, requests:requests.length, blocked, fingerprint,
     medianBatchUsPerRequest:rounded(times[20]), p95BatchUsPerRequest:rounded(times[38])});
 }
 

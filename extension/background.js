@@ -69,7 +69,7 @@
     const site=p?.site || Engine.host(d.documentUrl) || Engine.host(d.originUrl);
     if(!site) return {};
     if(!p) p=begin(id,site);
-    const result=decide(d,site,mode(site));
+    const result=decide(d,site,mode(site),h);
     if(!result) {
       if(config.cname && mode(site)!=='off' && Aliases.eligible(d,site,h) &&
           !decide.permits(h,d.type,site) && currentTest(id,site)?.key!==h+'|'+d.type) {

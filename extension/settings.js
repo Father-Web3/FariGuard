@@ -81,7 +81,7 @@ async function listAction(action,name) {
       const info=el('details','',$('report'));
       const used=s.network+s.cosmetic;
       el('summary',label+' · '+used.toLocaleString()+' active · '+s.skipped.toLocaleString()+' skipped',info);
-      el('p',s.network+' network, '+s.cosmetic+' cosmetic, '+s.duplicates+' duplicates and '+s.conflicts+' opposing rules. Exceptions take priority within these lists.',info);
+      el('p',s.network+' network, '+s.cosmetic+' cosmetic, '+s.duplicates+' duplicates and '+s.conflicts+' opposing rules, '+s.directives+' cancellation directives and '+s.disabled+' disabled. Exceptions win at equal priority.',info);
       if(s.examples.length) {
         el('b','Examples of skipped rules',info);
         for(const line of s.examples) el('code',line,info);
