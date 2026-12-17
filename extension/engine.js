@@ -94,11 +94,13 @@ const Engine = (() => {
       if(exception==='block') return deny('Site rule');
       if(suffix(h,allow)) return null;
       if(suffix(h,block)) return deny('Your blocklist');
-      const matched=extra?.match(d,site,h);
+      // A redirect is a navigation, never an ordinary subresource.
+      const matched=d.type==='redirect'?null:extra?.match(d,site,h);
       if(matched && !matched.allow) return deny(matched.name+' · filter');
       if(h===site && !d.thirdParty && !/\/(?:pagead|gampad|adsbygoogle|prebid)/i.test(d.url)) return null;
       if(suffix(h,builtin)) return deny('Ad or tracker domain');
       if(suffix(h,pack)) return deny('HaGeZi Light');
+      if(d.type==='popup' || d.type==='redirect') return null;
       if(/^(?:https?:\/\/[^/]+)\/(?:pagead\/|gampad\/ads(?:\?|$)|adsbygoogle\.js\b|prebid(?:\.min)?\.js\b)/i.test(d.url))
         return deny('Ad resource');
       if(d.thirdParty) {

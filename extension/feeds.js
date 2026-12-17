@@ -1,6 +1,7 @@
 /* Fari Guard • GPL-3.0. Only these fixed sources can supply additional filters. */
 'use strict';
 const Feeds=(()=>{
+  const source='https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/light-onlydomains.txt';
   const registry='https://raw.githubusercontent.com/AdguardTeam/FiltersRegistry/master/filters/';
   const catalog={
     EasyList:'https://easylist.to/easylist/easylist.txt',
@@ -22,12 +23,10 @@ const Feeds=(()=>{
     '/reklama/ads.js$script,domain=ge',
     '/reklama/popup/$popup,domain=ge'
   ].join('\n');
-  async function download(name) {
-    if(!Object.hasOwn(catalog,name)) throw Error('Unknown list');
-    const r=await fetch(catalog[name],{credentials:'omit',referrerPolicy:'no-referrer',
+  async function readText(url,limit) {
+    const r=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',
       redirect:'error',cache:'no-store',signal:AbortSignal.timeout(30000)});
-    const limit=8000000;
-    if(!r.ok || !r.body || Number(r.headers.get('content-length'))>limit) throw Error(name+' download failed');
+    if(!r.ok || !r.body || Number(r.headers.get('content-length'))>limit) throw Error('List download failed');
     const reader=r.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
     let total=0,body='';
     try {
@@ -35,11 +34,19 @@ const Feeds=(()=>{
         const {done,value}=await reader.read();
         if(done) break;
         total+=value.byteLength;
-        if(total>limit) throw Error('List exceeds 8 MB');
+        if(total>limit) throw Error('List exceeds '+(limit/1000000)+' MB');
         body+=decoder.decode(value,{stream:true});
       }
       body+=decoder.decode();
     } finally {await reader.cancel().catch(()=>{});}
+    return {body,total};
+  }
+  async function readBase() {
+    return (await readText(source,6000000)).body;
+  }
+  async function download(name) {
+    if(!Object.hasOwn(catalog,name)) throw Error('Unknown list');
+    const {body,total}=await readText(catalog[name],8000000);
     const header=body.slice(0,2000);
     const expected=name.startsWith('Easy') ? header.includes('! Title: '+name) :
       /! Homepage: https:\/\/github.com\/AdguardTeam\/AdGuardFilters/i.test(header);
@@ -79,6 +86,6 @@ const Feeds=(()=>{
     }
     return {index,next};
   }
-  return {build,report,edit};
+  return {build,report,edit,readBase};
 })();
 if(typeof module!=='undefined') module.exports=Feeds;

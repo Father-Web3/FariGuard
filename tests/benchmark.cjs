@@ -44,6 +44,28 @@ function workload(lists) {
   });
 }
 
+// Assign one approximate family per skipped line. Never print URLs,
+// filter strings, or publisher-controlled field names.
+function family(s,eligible) {
+  if (!eligible) return s.length>1200 ? 'length' : 'conditional';
+  if (/#@?%#|#@?#\+js\(/.test(s)) return 'scriptlet';
+  if (/#@?\$\??#/.test(s)) return 'cssDeclaration';
+  if (/#@?\?#|#@?#.*:(?:has-text|contains|matches-|xpath|remove|style)\(/.test(s)) return 'extendedCss';
+  if (/#@?#/.test(s)) return 'selectorOrScope';
+  if (s.includes('$$')) return 'html';
+  if (/^(?:@@)?\/.*\/(?:\$|$)/.test(s)) return 'regex';
+  if (s.includes('$')) {
+    for (const option of s.slice(s.indexOf('$')+1).toLowerCase().split(',')) {
+      const key=option.split('=')[0];
+      if (['redirect','redirect-rule','removeparam','replace','csp','cookie','rewrite',
+           'document','doc','all','generichide','elemhide','specifichide','genericblock',
+           'denyallow','urlblock','jsinject','permissions'].includes(key)) return key;
+    }
+  }
+  if (s.includes('.*') || /^\|{2}[^/]*\*/.test(s)) return 'wildcards';
+  return 'other';
+}
+
 function measure(label, directory, lists, requests) {
   const Engine = require(path.resolve(directory, 'engine.js'));
   const Filters = require(path.resolve(directory, 'rules.js'));
@@ -94,5 +116,18 @@ async function main() {
   const requests = workload(lists);
   if (process.env.BASELINE_DIR) measure('baseline', process.env.BASELINE_DIR, lists, requests);
   measure('current', 'extension', lists, requests);
+  // Outside the timed section so diagnostics don't tax the candidate.
+  const gaps = new Map();
+  const {stats} = Filters.compile(lists, (name, line, eligible) => {
+    if (!gaps.has(name)) gaps.set(name, {});
+    const counts = gaps.get(name);
+    const key = family(line, eligible);
+    counts[key] = (counts[key] || 0) + 1;
+  });
+  for (const [name, skipped] of gaps) {
+    const sum = Object.values(skipped).reduce((a,b) => a+b, 0);
+    if (sum !== stats[name].skipped) throw Error('Unaccounted skips');
+    report({name, skipped});
+  }
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

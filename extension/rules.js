@@ -127,6 +127,7 @@ const Filters = (() => {
     return -1;
   }
   function matches(rule,ctx) {
+    if(ctx.type==='popup' && !rule.yes.includes('popup')) return false;
     if(rule.party!==undefined && rule.party!==ctx.third) return false;
     if((rule.yes.length && !rule.yes.includes(ctx.type)) || rule.no.includes(ctx.type)) return false;
     if(!applies(ctx.site,rule.sites) || !applies(ctx.host,rule.targets)) return false;
@@ -206,7 +207,7 @@ const Filters = (() => {
     const target=pattern+(modifiers.length?'$'+modifiers.join(','):'');
     if(parse(target)) return target;
   }
-  function compile(lists) {
+  function compile(lists,onSkip) {
     let totalLines=0;
     for(const body of Object.values(lists)) {
       if(body) totalLines++;
@@ -236,6 +237,7 @@ const Filters = (() => {
         const r=eligible && parse(s);
         if(!r) {
           count.skipped++;
+          onSkip?.(name,s,eligible);
           if(count.examples.length<3) count.examples.push(s.slice(0,110));
           continue;
         }

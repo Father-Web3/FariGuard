@@ -91,3 +91,47 @@ test('an initially blank popup is checked once and attributed to its opener',asy
   assert.equal((await msg('read')).popups,1);
   assert.equal(request(nav).cancel,undefined);
 });
+
+test('only explicit popup filters affect a new tab on an unlisted host',async()=>{
+  await settings({});await startPage();
+  const url='https://unlisted.test/offers/deal';
+  await msg('rules',{custom:'/offers/\n/offers/deal$~image'});
+  const open=async()=>{
+    await listeners.new({tabId:7,sourceTabId:1,url:'about:blank'});
+    return request({type:'main_frame',tabId:7,url,method:'GET'}).cancel;
+  };
+  assert.equal(await open(),undefined);
+  assert.ok(request({type:'script',url}).cancel);
+  await msg('rules',{custom:'/offers/deal$popup'});
+  assert.ok(await open());
+  assert.equal(request({type:'script',url}).cancel,undefined);
+  await msg('rules',{custom:'/offers/deal$popup\n@@/offers/deal$popup'});
+  assert.equal(await open(),undefined);
+  await msg('rules',{custom:''});
+  listeners.closed(7);
+});
+
+test('ordinary filters cannot cancel a legitimate top-level redirect',async()=>{
+  await settings({redirects:true});await startPage();
+  await msg('rules',{custom:'/tracking/\n/tracking/$popup'});
+  const hop={tabId:1,requestId:'redirect',statusCode:302,method:'GET',type:'main_frame',
+    url:'https://news.test/',redirectUrl:'https://shop.example/tracking/order'};
+  listeners.redirect(hop);
+  assert.equal(request({...hop,url:hop.redirectUrl}).cancel,undefined);
+  await msg('rules',{custom:''});await settings({});await startPage();
+});
+
+test('a pending popup decision cannot close a tab after its opener navigates',async()=>{
+  await settings({});await startPage();
+  const old=browser.tabs.get;
+  let removed=false;
+  browser.tabs.get=async()=>{
+    startPage();
+    return {url:'https://doubleclick.net/'};
+  };
+  browser.tabs.remove=async()=>{removed=true;};
+  try {
+    await listeners.new({tabId:8,sourceTabId:1,url:'https://doubleclick.net/'});
+    assert.equal(removed,false);
+  } finally {browser.tabs.get=old;delete browser.tabs.remove;}
+});

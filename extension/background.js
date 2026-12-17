@@ -2,7 +2,6 @@
 'use strict';
 (() => {
   const api=browser, db=api.storage.local;
-  const source='https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/light-onlydomains.txt';
   const pages=new Map(), tests=new Map(), timers=new Map();
   const types=['script','sub_frame','image','media','font','xmlhttprequest','websocket','beacon','ping','object'];
   let saved={lists:{},custom:'',ge:false,dates:{}}, rules=Feeds.build(saved);
@@ -137,6 +136,8 @@
     if(!hit?.cancel || currentTest(d.sourceTabId,p.site)?.key===h+'|popup') return;
     try {
       const tab=await api.tabs.get(d.tabId);
+      if(!config.popups || p!==pages.get(d.sourceTabId) || mode(p.site)==='off' ||
+         mode(h)==='off' || currentTest(d.sourceTabId,p.site)?.key===h+'|popup') return;
       if(tab.incognito || tab.pinned || (tab.url!=='about:blank' && Engine.host(tab.url)!==h)) return;
       await api.tabs.remove(d.tabId);
       record(d.sourceTabId,p,h,'popup',hit.reason);
@@ -152,10 +153,7 @@
     try {
       if(reset) {await db.remove('list');pack=base;}
       else {
-        const r=await fetch(source,{credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(30000)});
-        if(!r.ok || Number(r.headers.get('content-length'))>6000000) throw Error('Download failed');
-        const raw=await r.text();
-        if(raw.length>6000000) throw Error('List too large');
+        const raw=await Feeds.readBase();
         const candidate=Engine.list(raw);
         if(candidate.version<pack.version) throw Error('Older list rejected');
         await db.set({list:raw});pack=candidate;

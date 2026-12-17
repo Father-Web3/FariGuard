@@ -90,3 +90,23 @@ test('fixed feeds accept filter data and reject a damaged replacement',async()=>
     assert.deepEqual(off.next.lists,{});
   } finally {global.fetch=original;}
 });
+
+test('base updates enforce the decoded byte limit even without a length header',async()=>{
+  const original=global.fetch;
+  let cancelled=false;
+  try {
+    global.fetch=async url=>{
+      assert.ok(url.startsWith('https://raw.githubusercontent.com/hagezi/'));
+      return new Response(new ReadableStream({
+        start(c){c.enqueue(new Uint8Array(6000001));},
+        cancel(){cancelled=true;}
+      }));
+    };
+    await assert.rejects(Feeds.readBase(),/exceeds 6 MB/);
+    assert.ok(cancelled);
+    global.fetch=async()=>new Response(new Uint8Array([0xc0,0x80]));
+    await assert.rejects(Feeds.readBase(),TypeError);
+    global.fetch=async()=>new Response('intact');
+    assert.equal(await Feeds.readBase(),'intact');
+  } finally {global.fetch=original;}
+});
