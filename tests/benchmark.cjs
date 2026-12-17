@@ -54,7 +54,10 @@ function measure(label, directory, lists, requests) {
   const index = Filters.compile(lists);
   const compileMs = rounded(performance.now() - start);
   global.gc?.();
-  const heapMiB = global.gc ? rounded((process.memoryUsage().heapUsed - before)/1048576) : null;
+  // An empty or tiny workload can release more temporary data than the
+  // index retains. Treat that as below measurement resolution.
+  const delta = process.memoryUsage().heapUsed - before;
+  const heapMiB = global.gc && delta > 0 && Object.keys(lists).length ? rounded(delta/1048576) : null;
   for (const [name, {examples, ...counts}] of Object.entries(index.stats)) {
     report({label, name, ...counts});
   }
