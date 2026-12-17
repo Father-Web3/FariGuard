@@ -1,6 +1,7 @@
 /* Fari Guard • GPL-3.0 • Independent parser for a bounded subset of text filters. */
 'use strict';
 const Filters = (() => {
+  const syntax=typeof module==='undefined'?FilterSyntax:require('./syntax.js');
   const empty=Object.freeze([]),separator=Object.freeze(['^']);
   const resources=new Map(Object.entries({
     script:'script', image:'image', stylesheet:'stylesheet', object:'object',
@@ -57,10 +58,14 @@ const Filters = (() => {
       if(!validSelector(selector)) return;
       return {selector,sites,kind,allow:operator.includes('@')};
     }
-    if(/#(?:@?[%$?]|@?\$[?]|@?\^)?#|#@#|[\\\s{}]/.test(raw)) return;
-    const [source,options,...extra]=raw.split('$');
+    const closing=raw.startsWith('/')?raw.lastIndexOf('/'):-1;
+    const regex=closing>0 && (closing===raw.length-1 || raw[closing+1]==='$');
+    if(!regex && /#(?:@?[%$?]|@?\$[?]|@?\^)?#|#@#|[\\\s{}]/.test(raw)) return;
+    const [source,options,...extra]=regex
+      ? [raw.slice(0,closing+1),closing===raw.length-1?undefined:raw.slice(closing+2)]
+      : raw.split('$');
     const pattern=source || '*';
-    if(extra.length || !raw || options==='' || /^\/.*\/$/.test(pattern)) return;
+    if(extra.length || !raw || options==='' || options?.includes('$')) return;
     let sites=null,targets=null,party,matchCase=false,important=false,denyallow=false;
     if(allow && ['generichide','specifichide','elemhide'].includes(options)) {
       const domain=pattern.match(/^\|\|([a-z0-9.-]+)\^$/i)?.[1].toLowerCase();
@@ -92,6 +97,12 @@ const Filters = (() => {
     // Only support denyallow rules scoped to explicit source sites.
     if(denyallow && !sites?.yes.length) return;
     if(!source && !sites?.yes.length && !targets?.yes.length) return;
+    if(regex) {
+      const compiled=syntax.pattern(source.slice(1,-1),matchCase);
+      if(!compiled) return;
+      return {sites,targets,party,yes,no,allow,compiled,token:compiled.literal,
+        priority:(important?2:0)+(allow?1:0)};
+    }
     let mask=pattern,host='',start=false,end=false,wildcard;
     if(mask.startsWith('||')) {
       const anchor=mask.slice(2).match(/^[a-z0-9.*-]+/i)?.[0].toLowerCase();
@@ -155,6 +166,7 @@ const Filters = (() => {
     if(rule.party!==undefined && rule.party!==ctx.third) return false;
     if((rule.yes.length && !rule.yes.includes(ctx.type)) || rule.no.includes(ctx.type)) return false;
     if(!applies(ctx.site,rule.sites) || !applies(ctx.host,rule.targets)) return false;
+    if(rule.compiled) return ctx.lower.includes(rule.compiled.literal) && rule.compiled.test(ctx.url);
     if(rule.wildcard) {
       // Match a single DNS label immediately before the fixed suffix.
       const end=ctx.host.length-rule.host.length-1;
@@ -207,22 +219,23 @@ const Filters = (() => {
     return best;
   }
   function* linesOf(body) {
-    let conditional=0;
+    const branches=syntax.branches();
     for(let start=0;start<body.length;) {
       const end=body.indexOf('\n',start);
       const s=body.slice(start,end<0?body.length:end).trim();
       start=end<0?body.length:end+1;
-      if(/^!#if\b/.test(s)) conditional++;
-      if(/^!#endif\b/.test(s)) conditional=Math.max(0,conditional-1);
+      if(s.startsWith('!#')) branches.directive(s);
       if(!s || s.startsWith('!') || s.startsWith('[') || s.startsWith('# ')) continue;
-      yield {s,eligible:!conditional && s.length<=1200};
+      yield {s,eligible:branches.active && s.length<=1200,inactive:!branches.active};
     }
+    branches.finish();
   }
   // Never reinterpret unsupported syntax or cosmetic selector text as a directive.
   function cancellation(line) {
     if(!line.includes('badfilter') || line.includes('#')) return;
-    const [pattern,options,...rest]=line.split('$');
-    if(rest.length || !options) return;
+    const split=line.lastIndexOf('$');
+    if(split<0) return;
+    const pattern=line.slice(0,split),options=line.slice(split+1);
     const modifiers=options.split(',');
     const index=modifiers.indexOf('badfilter');
     if(index<0) return;
@@ -235,7 +248,7 @@ const Filters = (() => {
   // Only the positive domain list can differ between directive and target.
   function domainKey(line,rule) {
     if(!rule.sites?.yes.length || rule.sites.no.length || !line.includes('domain=')) return;
-    const offset=line.indexOf('$');
+    const offset=line.lastIndexOf('$');
     const options=line.slice(offset);
     const key=options.replace(/([$,]domain=)[^,]+/,'$1');
     if(key!==options) return line.slice(0,offset)+key;
@@ -280,12 +293,14 @@ const Filters = (() => {
     const protectedList=name=>name==='Personal' || name==='Georgian';
     const personal=cancellations([lists.Personal || '']);
     const external=cancellations(Object.keys(lists).filter(n=>!protectedList(n)).map(n=>lists[n]));
+    let regexCount=0;
     const hosts=new Map(),tokens=new Map(),cosmetics=new Map(),seen=new Map(),stats={};
     for(const [name,body] of Object.entries(lists)) {
       const local=protectedList(name);
       const count=stats[name]={network:0,cosmetic:0,duplicates:0,conflicts:0,
-        directives:0,disabled:0,skipped:0,examples:[]};
-      for(const {s,eligible} of linesOf(body)) {
+        directives:0,disabled:0,inactive:0,skipped:0,examples:[]};
+      for(const {s,eligible,inactive} of linesOf(body)) {
+        if(inactive) count.inactive++;
         if(eligible && (personal.directives.has(s) || external.directives.has(s))) {
           count.directives++;
           continue;
@@ -315,6 +330,7 @@ const Filters = (() => {
           count.cosmetic++;
           for(const h of r.sites?.yes.length?r.sites.yes:['']) add(cosmetics,h,r);
         } else {
+          if(r.compiled && ++regexCount>256) throw Error('Too many regular expression filters');
           count.network++;
           if(r.host) add(hosts,r.host,r);
           else {

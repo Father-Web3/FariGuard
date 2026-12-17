@@ -15,6 +15,9 @@ from selenium.webdriver.firefox.options import Options
 from selenium.webdriver.support.ui import WebDriverWait
 
 PAGES = {
+    'https://civil.ge/ka/': 'a[href*="/ka/archives/"]',
+    'https://1tv.ge/': 'a[href*="/news/"]',
+    'https://publika.ge/': 'article a[href], h2 a[href], h3 a[href]',
     'https://www.wikipedia.org/': '#searchInput',
     'https://www.python.org/': '#mainnav a',
     'https://developer.mozilla.org/en-US/': 'main h1',
@@ -92,7 +95,11 @@ def with_lists(xpi, target, port):
     for (const [name,{examples,...counts}] of Object.entries(status.stats)) {
       result.counts[name] = counts;
     }
-    result.failed = status.enabled.length !== 4;
+    const regional = await send({action:'rules',custom:'',ge:true});
+    result.failed = status.enabled.length !== 4 || !regional.ge || !regional.stats.Georgian;
+    if (!result.failed) result.counts.Georgian = {
+      network:regional.stats.Georgian.network, cosmetic:regional.stats.Georgian.cosmetic
+    };
   } finally {
     await fetch('http://127.0.0.1:' + port + '/', {method:'POST',body:JSON.stringify(result)});
   }
@@ -153,8 +160,8 @@ def main():
             lists = run('lists', variant, server.server_port)
             server.shutdown()
     usable = [site for site, state in control.items() if state == 'visible']
-    if len(usable) < 3 or any(result[site] != 'visible' for site in usable
-                             for result in (default, lists)):
+    if (len(usable) < 5 or not any(site.endswith('.ge') for site in usable)
+            or any(result[site] != 'visible' for site in usable for result in (default, lists))):
         raise RuntimeError('Insufficient controls or page regression. Inspect QUALITY lines.')
 
 

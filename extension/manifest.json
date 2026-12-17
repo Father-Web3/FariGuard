@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Fari Guard",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Filter ads and trackers, clean shared links and control individual services on each website.",
   "browser_specific_settings": {
     "gecko": {
@@ -31,6 +31,7 @@
   "background": {
     "scripts": [
       "engine.js",
+      "syntax.js",
       "rules.js",
       "feeds.js",
       "dns.js",

@@ -82,6 +82,7 @@ async function listAction(action,name) {
       const used=s.network+s.cosmetic;
       el('summary',label+' · '+used.toLocaleString()+' active · '+s.skipped.toLocaleString()+' skipped',info);
       el('p',s.network+' network, '+s.cosmetic+' cosmetic, '+s.duplicates+' duplicates and '+s.conflicts+' opposing rules, '+s.directives+' cancellation directives and '+s.disabled+' disabled. Exceptions win at equal priority.',info);
+      if(s.inactive) el('p',s.inactive+' skipped lines belong to inactive or unknown conditional branches.',info);
       if(s.examples.length) {
         el('b','Examples of skipped rules',info);
         for(const line of s.examples) el('code',line,info);

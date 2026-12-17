@@ -25,7 +25,8 @@ class Fixture(BaseHTTPRequestHandler):
             <aside id="slot"><span class="paid">paid</span></aside>
             <div class="keep">kept</div>
             <script src="/pagead/fixture.js"></script><script src="/normal.js"></script>
-            <script src="/fixture-tracker.js"></script>'''
+            <script src="/fixture-tracker.js"></script>
+            <script src="/campaign-71.js"></script><script src="/campaign-news.js"></script>'''
         else:
             mime = 'text/javascript'
             data = b'document.body.dataset.loaded="ok"'
@@ -55,7 +56,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.Temporar
         assert driver.find_element('id','news').is_displayed()
         assert '/normal.js' in hits and '/pagead/fixture.js' not in hits, hits
         print('Firefox',driver.capabilities['browserVersion'],'passed network and element hiding checks')
-        assert '/fixture-tracker.js' in hits
+        assert '/fixture-tracker.js' in hits and '/campaign-71.js' in hits
         # WebDriver cannot navigate directly to extension URLs. Test the unmodified
         # release above, then let Firefox open the settings tab for a disposable copy.
         driver.uninstall_addon(addon)
@@ -87,6 +88,8 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.Temporar
   await until(()=>document.querySelectorAll('#sources .row').length===4);
   id('advanced').open=true;
   id('customRules').value=[
+    '!#if env_firefox && !env_mobile', '/campaign-[0-9]+\\.js$/$script',
+    '!#else', '/campaign-news.js$script', '!#endif',
     '/fixture-tracker.js$script,important', '@@/fixture-tracker.js',
     '/normal.js$script', '/normal.js$script,badfilter',
     '127.0.0.1##.sponsor-box', '127.0.0.1#@#.ad-banner',
@@ -98,7 +101,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.Temporar
     '127.0.0.1#$##legitimate { color:red; display:none !important; }'
   ].join('\n');
   id('saveRules').click();
-  await until(()=>id('report').textContent.includes('10 active') && id('report').textContent.includes('1 skipped'));
+  await until(()=>id('report').textContent.includes('11 active') && id('report').textContent.includes('2 skipped'));
   await fetch(callbackURL+'settings-passed');
 })().catch(()=>fetch(callbackURL+'settings-failed'));
 ''')
@@ -117,6 +120,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.Temporar
         assert not driver.find_element('id','slot').is_displayed()
         assert driver.find_element('id','legitimate').is_displayed()
         assert driver.find_element('css selector','.keep').is_displayed()
+        assert '/campaign-71.js' not in hits and '/campaign-news.js' in hits
         assert '/fixture-tracker.js' not in hits and '/normal.js' in hits, hits
         print('Firefox passed settings, custom network rules and cosmetic exception checks')
     server.shutdown()

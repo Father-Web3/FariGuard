@@ -20,7 +20,7 @@ jobs:
           export BASELINE_DIR="$RUNNER_TEMP/baseline"
           mkdir "$BASELINE_DIR"
           for file in rules.js engine.js; do
-            git show 7634c19c7839a2bb42e4e674c89be420b01fc5cb:extension/"$file" > "$BASELINE_DIR/$file"
+            git show 6e5eea1663b074f40dee787e2ea2aa3e05f80abf:extension/"$file" > "$BASELINE_DIR/$file"
           done
           node --expose-gc tests/benchmark.cjs --live
       - name: Compare public pages with clean, default and four-list profiles

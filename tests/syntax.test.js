@@ -1,0 +1,94 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const Filters = require('../extension/rules.js');
+const Syntax = require('../extension/syntax.js');
+const query = (index,url,type='script',site='news.ge') =>
+  index.match({url,type,thirdParty:true},site,new URL(url).hostname)?.allow;
+
+test('conditional syntax respects precedence, product identity and unknown names', () => {
+  const cases = [
+    ['env_firefox',true], ['env_mobile || env_chromium',false],
+    ['env_firefox && !adguard_ext_firefox && !ext_ublock',true],
+    ['env_firefox||env_mobile&&adguard',true],['(env_firefox || env_mobile) && adguard',false],
+    ['!!env_firefox',true],['unknown',undefined],['!unknown',undefined],
+    ['env_firefox || unknown',undefined],['env_firefox &&',undefined],
+    ['(env_firefox',undefined],['',undefined],['env_firefox;alert(1)',undefined],
+    ['!'.repeat(18)+'env_firefox',undefined]
+  ];
+  for(const [source,expected] of cases) assert.equal(Syntax.condition(source),expected,source);
+});
+
+test('inactive conditions cannot add rules, exceptions or cancellations', () => {
+  const rules = [
+    '!#if env_firefox','||ads.test^','!#if env_mobile','@@||ads.test^','!#else',
+    'news.ge##.promo','!#endif','!#else','||ads.test^$badfilter','!#endif',
+    '!#if !unknown','||legit.test^','!#else','||legit.test^','!#endif',
+    '!#if !env_mobile','||retired.test^$badfilter','!#endif','||retired.test^'
+  ];
+  const index=Filters.compile({A:rules.join('\r\n')});
+  assert.equal(query(index,'https://ads.test/a'),false);
+  assert.equal(query(index,'https://legit.test/a'),undefined);
+  assert.equal(query(index,'https://retired.test/a'),undefined);
+  assert.deepEqual(index.styles('news.ge').hide,['.promo']);
+  assert.equal(index.stats.A.inactive,4);
+  assert.equal(index.stats.A.skipped,4);
+  assert.equal(index.stats.A.disabled,1);
+});
+
+test('unbalanced conditions fail the entire edit and retain previous rules',async()=>{
+  global.Filters=Filters;
+  const Feeds=require('../extension/feeds.js');
+  const saved={lists:{},custom:'||ads.test^',ge:false,dates:{}};
+  for (const custom of ['!#else','!#endif','!#if env_firefox\n||a.test^',
+    '!#if env_firefox\n!#else\n!#else\n!#endif',
+    '!#if env_firefox\n!#elif env_mobile\n!#endif','!#if env_firefox\n'.repeat(17)]) {
+    await assert.rejects(Feeds.edit(saved,{action:'rules',custom}),/filter|conditional/i);
+  }
+  assert.equal(query(Feeds.build(saved),'https://ads.test/a'),false);
+});
+
+test('indexed regex rules respect resource types, sites, case, exceptions and anchors',()=>{
+  const block='/tracker-[0-9]+\\.js$/$script,domain=news.ge';
+  const allow='@@/tracker-42\\.js$/$script';
+  const index=Filters.compile({A:block+'\n'+allow});
+  const url='https://cdn.test/Tracker-14.js';
+  assert.equal(query(index,url),false);
+  assert.equal(query(index,url+'?v=1'),undefined);
+  assert.equal(query(index,url,'image'),undefined);
+  assert.equal(query(index,url,'script','other.ge'),undefined);
+  assert.equal(query(index,'https://cdn.test/tracker-42.js'),true);
+  assert.equal(query(Filters.compile({A:block+',match-case'}),url),undefined);
+  assert.equal(query(Filters.compile({A:block,B:block+',badfilter'}),url),undefined);
+});
+
+test('bounded automaton agrees with fixed reference patterns on generated ASCII inputs',()=>{
+  const patterns=[/promo[0-9]+\.js$/i,/^https?:\/\/cdn\.test\/ads.*/i,
+    /track.*pixel\d?$/i,/ads[ab]?x*y+$/i,/banner[_-]\w+/,/slot\.js\?v=\d+/,
+    /sponsor.*a*b*c?$/i,/abc.*xyz/i];
+  const bases=['','https://cdn.test/','http://cdn.test/','https://other.test/'];
+  const stems=['ads','adsa','ADSb','track','promo','abc','sponsor','slot.js?v=','banner_','banner-','ad'];
+  const tails=['','01.js','3.js?','.js','pixel','pixel1','xyz','7','xxyy','y','abc','_','00abc','aXyZ'];
+  for(const reference of patterns) {
+    const compiled=Syntax.pattern(reference.source,!reference.ignoreCase);
+    assert.ok(compiled,reference.source);
+    for(const base of bases) for(const stem of stems) for(const tail of tails) {
+      const text=base+stem+tail;
+      const expected=reference.test(text);
+      assert.equal(compiled.test(text),expected,String(reference)+' '+text);
+      if(expected) assert.ok(text.toLowerCase().includes(compiled.literal));
+    }
+  }
+});
+
+test('unsupported expressions, nested repeats and unindexable patterns stay inactive',()=>{
+  for(const source of ['(ads+)+','foo|bar','(?=abc)','abc\\1','abc{2,5}','abc**',
+    'abc[]','abc[z-a]','abc[^x]','abc[','abc\\','\\d+', 'x'.repeat(31)]) {
+    assert.equal(Syntax.pattern(source,false),undefined,source);
+  }
+  const pattern=Syntax.pattern('tracker.*finish$',false);
+  assert.equal(pattern.test('tracker'+'x'.repeat(8192)+'finish'),false);
+  assert.equal(pattern.test('tracker'+'x'.repeat(8100)+'finish'),true);
+  const rules=Array.from({length:257},(_,i)=>'/tracker'+i+'[0-9]/');
+  assert.throws(()=>Filters.compile({A:rules.join('\n')}),/Too many regular expression/);
+});
