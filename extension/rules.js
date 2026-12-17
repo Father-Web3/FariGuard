@@ -25,31 +25,47 @@ const Filters = (() => {
   // Selectors can only hide elements. No rule-provided CSS declarations, scriptlets,
   // external URLs, procedural filters or ABP extended pseudo-selectors are evaluated.
   function validSelector(s) {
-    if(!s || s.length>320 || /[{};@\\\x00-\x1f]|\/\*|\*\/|\+js\(|:style\(|:has-text\(|:matches-|:-abp-|:xpath\(|:contains\(|:remove\(|url\(/i.test(s)) return false;
-    if(!/^[.#[:a-zA-Z_*]/.test(s) || /^(?:\*|body|html|:root)$/i.test(s)) return false;
+    if(!s || s.length>320 || /[{}@\\\x00-\x1f]|\/\*|\*\/|\+js\(|:style\(|:has-text\(|:matches-|:-abp-|:xpath\(|:contains\(|:remove\(|url\(/i.test(s)) return false;
+    // Style attribute values frequently contain semicolons. Outside quoted
+    // attribute values they must never enter a generated stylesheet.
+    const unquoted=s.includes(';') ? s.replace(/\[\s*[\w-]+\s*[*^$|~]?=\s*(?:"[^"]*"|'[^']*')\s*[is]?\s*\]/gi,'[]') : s;
+    if(unquoted.includes(';') || !/^[.#[:a-zA-Z_*]/.test(s) ||
+       /(?:^|,)\s*(?:\*|body|html|:root)\s*(?:,|$)/i.test(unquoted)) return false;
+    if(/\[-(?:ext|abp)-/i.test(s)) return false;
     if(typeof CSS!=='undefined') return CSS.supports('selector('+s+')');
     return true;
   }
   function parse(raw) {
     const allow=raw.startsWith('@@');
     if(allow) raw=raw.slice(2);
-    const cosmetic=raw.match(/^([^#]*?)(#@#|##)(.+)$/);
+    const cosmetic=raw.match(/^([^#]*?)(#@?[$?]?#)(.+)$/);
     if(cosmetic) {
       if(allow) return;
-      const selector=cosmetic[3].trim();
-      const sites=cosmetic[1]?scope(cosmetic[1],','):null;
-      if(!validSelector(selector) || sites===undefined) return;
-      return {selector,sites,allow:cosmetic[2]==='#@#'};
+      const [,domains,operator,payload]=cosmetic;
+      const sites=domains?scope(domains,','):null;
+      if(sites===undefined) return;
+      let selector=payload.trim();
+      const kind=operator.replace('@','');
+      if(kind!=='##' && !sites?.yes.length) return;
+      if(kind==='#$#') {
+        // Recognize exactly the operation we already generate locally. No
+        // publisher-provided declaration text is retained or injected.
+        const hide=selector.match(/^([^{}]+)\{\s*display\s*:\s*none\s*!\s*important\s*;?\s*\}$/i);
+        if(!hide) return;
+        selector=hide[1].trim();
+      }
+      if(!validSelector(selector)) return;
+      return {selector,sites,kind,allow:operator.includes('@')};
     }
     if(/#(?:@?[%$?]|@?\$[?]|@?\^)?#|#@#|[\\\s{}]/.test(raw)) return;
     const [source,options,...extra]=raw.split('$');
     const pattern=source || '*';
     if(extra.length || !raw || options==='' || /^\/.*\/$/.test(pattern)) return;
-    let sites=null,targets=null,party,matchCase=false,important=false;
-    if(allow && options==='generichide') {
+    let sites=null,targets=null,party,matchCase=false,important=false,denyallow=false;
+    if(allow && ['generichide','specifichide','elemhide'].includes(options)) {
       const domain=pattern.match(/^\|\|([a-z0-9.-]+)\^$/i)?.[1].toLowerCase();
       if(!domain?.includes('.') || !validDomain(domain)) return;
-      return {genericException:domain,allow};
+      return {cosmeticException:domain,kind:options,allow};
     }
     const yes=[],no=[];
     for(const opt of options?options.toLowerCase().split(','):[]) {
@@ -61,12 +77,20 @@ const Filters = (() => {
       else if(opt.startsWith('to=') && !targets) {
         targets=scope(opt.slice(3),'|');
         if(!targets) return;
+      } else if(opt.startsWith('denyallow=') && !targets) {
+        if(pattern.startsWith('|')) return;
+        const exclusions=scope(opt.slice(10),'|');
+        if(!exclusions || exclusions.no.length) return;
+        targets={yes:[],no:exclusions.yes};
+        denyallow=true;
       } else if(!sites && /^(domain|from)=/.test(opt)) {
         sites=scope(opt.slice(opt.indexOf('=')+1),'|');
         if(!sites) return;
       } else return; // Unsupported modifiers must never broaden a rule.
     }
     if(yes.some(t=>no.includes(t))) return;
+    // Only support denyallow rules scoped to explicit source sites.
+    if(denyallow && !sites?.yes.length) return;
     if(!source && !sites?.yes.length && !targets?.yes.length) return;
     let mask=pattern,host='',start=false,end=false,wildcard;
     if(mask.startsWith('||')) {
@@ -194,8 +218,7 @@ const Filters = (() => {
       yield {s,eligible:!conditional && s.length<=1200};
     }
   }
-  // Only exact textual cancellations. Never reinterpret unsupported syntax
-  // (including an embedded $badfilter in a cosmetic selector) as a directive.
+  // Never reinterpret unsupported syntax or cosmetic selector text as a directive.
   function cancellation(line) {
     if(!line.includes('badfilter') || line.includes('#')) return;
     const [pattern,options,...rest]=line.split('$');
@@ -205,7 +228,44 @@ const Filters = (() => {
     if(index<0) return;
     modifiers.splice(index,1);
     const target=pattern+(modifiers.length?'$'+modifiers.join(','):'');
-    if(parse(target)) return target;
+    const rule=parse(target);
+    if(rule) return {target,rule};
+  }
+  // Preserve the exception marker, pattern, modifier order and other values.
+  // Only the positive domain list can differ between directive and target.
+  function domainKey(line,rule) {
+    if(!rule.sites?.yes.length || rule.sites.no.length || !line.includes('domain=')) return;
+    const offset=line.indexOf('$');
+    const options=line.slice(offset);
+    const key=options.replace(/([$,]domain=)[^,]+/,'$1');
+    if(key!==options) return line.slice(0,offset)+key;
+  }
+  function cancellations(lists) {
+    const exact=new Set(),partial=new Map(),directives=new Set();
+    for(const body of lists) {
+      if(!body.includes('badfilter')) continue;
+      for(const {s,eligible} of linesOf(body)) {
+        if(!eligible) continue;
+        const entry=cancellation(s);
+        if(!entry) continue;
+        directives.add(s);
+        exact.add(entry.target);
+        const key=domainKey(entry.target,entry.rule);
+        if(!key) continue;
+        if(!partial.has(key)) partial.set(key,new Set());
+        const domains=partial.get(key);
+        for(const site of entry.rule.sites.yes) domains.add(site);
+      }
+    }
+    function disabled(line,rule) {
+      if(exact.size && exact.has(line)) return true;
+      if(!partial.size || !rule.sites || rule.selector) return false;
+      const removed=partial.get(domainKey(line,rule));
+      if(!removed) return false;
+      rule.sites.yes=rule.sites.yes.filter(site=>!removed.has(site));
+      return rule.sites.yes.length===0;
+    }
+    return {directives,disabled};
   }
   function compile(lists,onSkip) {
     let totalLines=0;
@@ -216,22 +276,18 @@ const Filters = (() => {
       }
       if(totalLines>400000) throw Error('Too many filter lines');
     }
-    const genericExceptions=new Set(),personal=new Set(),external=new Set();
-    for(const [name,body] of Object.entries(lists)) {
-      if(!body.includes('badfilter')) continue;
-      for(const {s,eligible} of linesOf(body)) {
-        const target=eligible && cancellation(s);
-        if(target) (name==='Personal'?personal:external).add(target);
-      }
-    }
+    const genericExceptions=new Set(),specificExceptions=new Set();
+    const protectedList=name=>name==='Personal' || name==='Georgian';
+    const personal=cancellations([lists.Personal || '']);
+    const external=cancellations(Object.keys(lists).filter(n=>!protectedList(n)).map(n=>lists[n]));
     const hosts=new Map(),tokens=new Map(),cosmetics=new Map(),seen=new Map(),stats={};
     for(const [name,body] of Object.entries(lists)) {
+      const local=protectedList(name);
       const count=stats[name]={network:0,cosmetic:0,duplicates:0,conflicts:0,
         directives:0,disabled:0,skipped:0,examples:[]};
       for(const {s,eligible} of linesOf(body)) {
-        if(eligible && cancellation(s)) {count.directives++;continue;}
-        if(eligible && (personal.has(s) || (name!=='Personal' && name!=='Georgian' && external.has(s)))) {
-          count.disabled++;
+        if(eligible && (personal.directives.has(s) || external.directives.has(s))) {
+          count.directives++;
           continue;
         }
         const r=eligible && parse(s);
@@ -241,15 +297,20 @@ const Filters = (() => {
           if(count.examples.length<3) count.examples.push(s.slice(0,110));
           continue;
         }
-        const key=r.selector?s.replace('#@#','##'):s.replace(/^@@/,'');
+        if(personal.disabled(s,r) || (!local && external.disabled(s,r))) {
+          count.disabled++;
+          continue;
+        }
+        const key=r.selector?s.replace(/^([^#]*)#@/,'$1#'):s.replace(/^@@/,'');
         const bit=r.allow?2:1, previous=seen.get(key)||0;
         if(previous&bit) {count.duplicates++;continue;}
         if(previous) count.conflicts++;
         seen.set(key,previous|bit);
         r.name=name;
-        if(r.genericException) {
+        if(r.cosmeticException) {
           count.cosmetic++;
-          genericExceptions.add(r.genericException);
+          if(r.kind!=='specifichide') genericExceptions.add(r.cosmeticException);
+          if(r.kind!=='generichide') specificExceptions.add(r.cosmeticException);
         } else if(r.selector) {
           count.cosmetic++;
           for(const h of r.sites?.yes.length?r.sites.yes:['']) add(cosmetics,h,r);
@@ -296,13 +357,25 @@ const Filters = (() => {
       const hide=new Set(),show=new Set();
       const domains=[...suffixes(site)];
       const skipGeneric=domains.some(domain=>genericExceptions.has(domain));
+      const skipSpecific=domains.some(domain=>specificExceptions.has(domain));
       if(!skipGeneric) domains.unshift('');
+      const extra=new Map();
       for(const domain of domains) {
         for(const r of cosmetics.get(domain)||[]) {
-          if(applies(site,r.sites)) (r.allow?show:hide).add(r.selector);
+          // Keep scoped exceptions even when site-specific hiding is off.
+          if((domain && skipSpecific && !r.allow) || !applies(site,r.sites)) continue;
+          if(r.kind==='##') (r.allow?show:hide).add(r.selector);
+          else {
+            if(!extra.has(r.kind)) extra.set(r.kind,{hide:new Set(),show:new Set()});
+            const group=extra.get(r.kind);
+            (r.allow?group.show:group.hide).add(r.selector);
+          }
         }
       }
       for(const s of show) hide.delete(s);
+      for(const group of extra.values()) {
+        for(const s of group.hide) if(!group.show.has(s)) hide.add(s);
+      }
       const result={hide:[...hide],show:[...show]};
       if(skipGeneric) result.skipGeneric=true;
       return result;

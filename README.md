@@ -2,7 +2,7 @@
 
 **A Firefox content blocker with per-site profiles and reversible exceptions.** Fari means shield in Georgian (ფარი). Independent, original JavaScript engine. No other extension, account, or build framework required.
 
-**0.2.0 · Stage 2 development preview · Firefox desktop 140+**  
+**0.3.0 · Stage 3 development preview · Firefox desktop 140+**  
 The development build is unsigned. Mozilla submissions and GitHub development builds have separate lifecycles. The previous 0.1.0 tag is unchanged.
 
 [Firefox quality report](QUALITY.md) · [Automated checks](https://github.com/Father-Web3/FariGuard/actions/workflows/check.yml)
@@ -33,7 +33,7 @@ Firefox unloads a temporary extension on restart. Temporary data may be lost. Us
 
 **Settings** manages custom domain lists, optional tracker-parameter cleaning, external fonts, popup handling, list updates, rollback and global settings import/export. Use one ASCII domain per line. The engine checks site exceptions first, then global allow rules, global blocks, bundled rules and profile restrictions. Allowing a domain can weaken protection.
 
-## Stage 2 filters
+## Filter compatibility
 
 Open **Settings → Additional filters**. Enable EasyList, EasyPrivacy, AdGuard Turkish or AdGuard Russian individually. Each list is optional. A download goes to the selected publisher via HTTPS. Remove a list to delete its local copy. The daily update switch also refreshes enabled lists. The rollback button only restores HaGeZi. Enable the built-in Georgian starter rules under **Personal rules and Georgian filters** to target common advertising labels and paths on .ge domains. These are handcrafted heuristics with limited coverage.
 
@@ -46,7 +46,14 @@ paper.example##aside:has(.sponsored-label)
 paper.example#@#.ad-banner
 ```
 
-The parser supports a **subset** of EasyList, EasyPrivacy and AdGuard syntax. This includes domain anchors, start/end anchors, separators, wildcards, basic resource types and negation, first/third-party restrictions, source (`domain=` / `from=`) and destination (`to=`) scopes, match-case, network exceptions and standard CSS hiding with exceptions. A single wildcard in the leftmost host label can match within that label, as in `||ad*.cdn.example^`. Implicit wildcard patterns need a positive source or destination scope. Domain-wide `@@||example.org^$generichide` disables generic hiding on that site while keeping site-specific rules. The top page supplies the site scope. Hostnames need ASCII or Punycode. Raw regular expressions, scriptlets, conditional sections, extended CSS and unknown modifiers are skipped. Use the filter report to check counts and examples. Duplicate detection and conflict reporting compare identical text after removing exception markers. Within the optional engine, `$important` takes precedence, and exceptions win at equal priority. An exact `$badfilter` cancels a matching rule, including the exception marker and modifier order. Partial domain cancellations are unsupported. Downloaded cancellation directives cannot remove personal or Georgian rules. Added exceptions do not override the bundled domain list, personal domain blocks or profile restrictions.
+The parser supports a **subset** of EasyList, EasyPrivacy and AdGuard syntax. This includes domain anchors, start/end anchors, separators, wildcards, basic resource types and negation, first/third-party restrictions, source (`domain=` / `from=`) and destination (`to=`) scopes, match-case, network exceptions and standard CSS hiding with exceptions. A single wildcard in the leftmost host label can match within that label, as in `||ad*.cdn.example^`. Implicit wildcard patterns need a positive source or destination scope. Domain-wide `@@||example.org^$generichide` disables generic hiding on that site while keeping site-specific rules. The top page supplies the site scope. Hostnames need ASCII or Punycode. Raw regular expressions, scriptlets, conditional sections, procedural selectors and unknown modifiers are skipped. Use the filter report to check counts and examples. Duplicate detection and conflict reporting compare identical text after removing exception markers. Within the optional engine, `$important` takes precedence, and exceptions win at equal priority. An exact `$badfilter` cancels a matching rule, including the exception marker and modifier order. For positive `domain=` lists, cancellation can also remove individual, exactly matching domains while keeping the rest of the rule. Negated scopes still need an exact cancellation. Downloaded cancellation directives cannot remove personal or Georgian rules. Added exceptions do not override the bundled domain list, personal domain blocks or profile restrictions.
+
+### Stage 3 preview
+
+- Use `*$script,domain=news.example,denyallow=player.example|cdn.example` to restrict scripts on a source site while excluding particular destinations from that rule. Other protections still apply. Use a positive source scope and no `to=` or anchored host pattern with `denyallow=`.
+- Domain-wide `$elemhide` exceptions turn off automatic hiding. `$specifichide` exceptions suppress site-specific hiding while retaining generic protection. Selections made with **Hide an element** remain separate.
+- Scoped `#?#` filters can use selectors Firefox supports natively. Scoped `#$#` filters are recognized only for a single `display: none !important` declaration. The extension generates the hiding style locally. `#@?#` and `#@$#` reverse those rules within their own families.
+- Ordinary resource filters no longer close new tabs or stop top-level redirects. Explicit `$popup` rules still target new tabs, and destination blocklists still apply when the corresponding protection is enabled.
 
 The DNS alias check is opt-in. It asks Firefox for the canonical hostname of eligible same-site resources and checks that hostname against domain lists. Failures and timeouts allow the original request. Leave it off if extra DNS lookups are undesirable. Optional redirect protection checks cross-host HTTP redirects on top-level GET requests. Popup protection also checks new blank tabs that quickly navigate to a blocked destination. These checks can interfere with legitimate redirects and cannot catch all client-side redirects.
 

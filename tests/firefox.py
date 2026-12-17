@@ -20,6 +20,10 @@ class Fixture(BaseHTTPRequestHandler):
             mime = 'text/html'
             data = b'''<!doctype html><div class="ad-banner">ad</div><div id="news" class="should-stay">news</div>
             <div class="sponsor-box">sponsor</div>
+            <div class="promo" style="color: red;">promo</div>
+            <div class="promo" id="legitimate">article</div>
+            <aside id="slot"><span class="paid">paid</span></aside>
+            <div class="keep">kept</div>
             <script src="/pagead/fixture.js"></script><script src="/normal.js"></script>
             <script src="/fixture-tracker.js"></script>'''
         else:
@@ -86,10 +90,15 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.Temporar
     '/fixture-tracker.js$script,important', '@@/fixture-tracker.js',
     '/normal.js$script', '/normal.js$script,badfilter',
     '127.0.0.1##.sponsor-box', '127.0.0.1#@#.ad-banner',
-    '##.should-stay', '@@||127.0.0.1^$generichide'
+    '##.should-stay', '@@||127.0.0.1^$generichide',
+    '127.0.0.1#$#.promo[style*="color: red;"] { display:none !important; }',
+    '127.0.0.1#?#aside:has(> .paid)',
+    '127.0.0.1#$#.keep { display:none !important; }',
+    '127.0.0.1#@$#.keep { display:none !important; }',
+    '127.0.0.1#$##legitimate { color:red; display:none !important; }'
   ].join('\n');
   id('saveRules').click();
-  await until(()=>id('report').textContent.includes('6 active'));
+  await until(()=>id('report').textContent.includes('10 active') && id('report').textContent.includes('1 skipped'));
   await fetch(callbackURL+'settings-passed');
 })().catch(()=>fetch(callbackURL+'settings-failed'));
 ''')
@@ -104,6 +113,10 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.Temporar
         wait.until(lambda d: not d.find_element('css selector','.sponsor-box').is_displayed())
         assert driver.find_element('css selector','.ad-banner').is_displayed()
         assert driver.find_element('id','news').is_displayed()
+        assert not driver.find_element('css selector','.promo[style]').is_displayed()
+        assert not driver.find_element('id','slot').is_displayed()
+        assert driver.find_element('id','legitimate').is_displayed()
+        assert driver.find_element('css selector','.keep').is_displayed()
         assert '/fixture-tracker.js' not in hits and '/normal.js' in hits, hits
         print('Firefox passed settings, custom network rules and cosmetic exception checks')
     server.shutdown()
