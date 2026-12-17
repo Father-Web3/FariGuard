@@ -2,7 +2,43 @@
 
 Feature work is on hold while we check filter behavior, site compatibility and runtime cost. Fari Guard uses its own parser. The numbers below compare two versions of that parser.
 
-## Stage 3 progress · 0.3.1
+## Stage 3 progress · 0.3.2
+
+[Preview 0.3.2](https://github.com/Father-Web3/FariGuard/commit/d6510c33bb489878f70fc7dfd0d7f0f518a6972d) reached **96.10% filter acceptance**, up from 95.90% for 0.3.1 on the same inputs. Stage 3 remains open against the 99% target. The preview is unsigned. The Firefox ID and permissions are unchanged.
+
+The [live comparison](https://github.com/Father-Web3/FariGuard/actions/runs/50147002583) compiled four lists in Firefox 162.0 using both engines. The new parser accepts escaped punctuation in utility classes, quoted attribute values containing @, and five additional site-scoped styling operations. An exception cancels only the corresponding operation. The content script generates the declarations from local constants.
+
+| List | 0.3.1 active | 0.3.2 active | 0.3.1 skipped | 0.3.2 skipped |
+| --- | ---: | ---: | ---: | ---: |
+| EasyList | 81,140 | 81,258 | 1,355 | 1,237 |
+| EasyPrivacy | 56,889 | 56,889 | 191 | 191 |
+| Turkish | 5,177 | 5,222 | 1,422 | 1,377 |
+| Russian | 15,283 | 15,448 | 3,803 | 3,637 |
+| Combined | 158,489 | 158,817 | 6,771 | 6,442 |
+
+Acceptance counts active rules, including exceptions, divided by active plus skipped lines. Duplicates, disabled filters and cancellation directives are tracked separately. The 6,442 skips include 2,176 lines in inactive or unknown conditional branches. Even perfect handling of the other skipped rules would fall short of 99% on these inputs if all these branches stayed inactive. Keep the historical measure and report platform-specific gaps separately. This measure cannot tell us what percentage of ads disappeared.
+
+### Performance and site checks
+
+Simple host rules share immutable decisions within each list. Only collisions need arrays. The URL matcher uses numeric keys for three-character ASCII sequences and keeps string keys for Unicode.
+
+| Measurement | 0.3.1 | 0.3.2 |
+| --- | ---: | ---: |
+| Firefox four-list compilation | 670 ms | 632 ms |
+| Firefox median batch time per request | 35.06 µs | 26.42 µs |
+| Firefox 95th percentile batch time per request | 41.31 µs | 29.78 µs |
+| Node.js 24 estimated retained index heap | 69.08 MiB | 33.13 MiB |
+| Node.js 24 median batch time per request | 11.20 µs | 7.45 µs |
+
+Firefox replayed 347 requests from eight public sites. Both engines blocked the same 25, with zero changed decisions. The separate synthetic Node.js workload produced identical decision hashes for 1,000 requests. Heap estimates measure the index in Node.js only. Timings are from one run and exclude page loading, network waits and DOM work.
+
+Civil Georgia, Publika, Wikipedia, Python, MDN, Hacker News and The Guardian showed the expected content and links in all three profiles. The 1TV Georgia control and both extension profiles showed two links and no matching navigation element. That check remains inconclusive. The site checks cover basic visibility only.
+
+The [installation checks](https://github.com/Father-Web3/FariGuard/actions/runs/50147002694) passed 58 automated tests and a temporary installation in Firefox 161.0. The browser decoded both shield icons and verified spacing exceptions, escaped selectors, changing Georgian labels and network filtering. The opt-in Georgian pack compiled all 14 rules separately from the four-list comparison.
+
+Next, investigate unsupported site exceptions, expand Georgian page interactions and repeat measurements on stable inputs. Keep third-party code and arbitrary style declarations disabled.
+
+## Previous Stage 3 preview · 0.3.1
 
 Stage 3 is open. Stage 4 remains on hold. The [Firefox comparison](https://github.com/Father-Web3/FariGuard/actions/runs/50145063568) measured 95.90% acceptance against the 99% target. That is active rules divided by active plus skipped lines across the four optional lists. Duplicates, cancelled rules and cancellation directives are counted separately. Acceptance does not measure ad removal.
 
@@ -116,6 +152,6 @@ The test holds requests in memory and replays only the Balanced decision functio
 ## Reproduction and review
 
 1. Run `node --test tests/*.test.js` and `python3 build.py`. Run `python tests/firefox.py` with Selenium 4.35.0, Firefox and geckodriver in a disposable environment.
-2. Run `node --expose-gc tests/benchmark.cjs --live` for all four publishers. Replace `--live` with local text file paths to test saved inputs offline. No arguments tests the bundled pack alone. To compare engines, point `BASELINE_DIR` at a trusted checkout's extension directory containing `engine.js` and `rules.js`.
+2. Run `node --expose-gc tests/benchmark.cjs --live` for all four publishers. Replace `--live` with local text file paths to test saved inputs offline. No arguments tests the bundled pack alone. To compare engines, point `BASELINE_DIR` at a trusted checkout's extension directory containing `engine.js`, `syntax.js` and `rules.js`.
 3. Run [Firefox quality](https://github.com/Father-Web3/FariGuard/actions/workflows/quality.yml) manually, or include `[quality]` in a push to main. Search the log for `QUALITY`. This job contacts public websites and filter publishers. It uses a pinned baseline and publishes aggregate results. The public feeds and websites can change between runs.
 4. Before resuming feature work, investigate changes in allow/block decisions, reproduce any lost page markers, compare timing and memory against the same inputs, and document remaining limitations. Keep browsing data out of issue reports and test fixtures.
