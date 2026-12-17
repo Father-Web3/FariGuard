@@ -7,6 +7,7 @@ import zipfile
 import shutil
 import tempfile
 from selenium import webdriver
+from selenium.common.exceptions import WebDriverException
 from selenium.webdriver.firefox.options import Options
 from selenium.webdriver.support.ui import WebDriverWait
 
@@ -16,10 +17,15 @@ hits = []
 class Fixture(BaseHTTPRequestHandler):
     def do_GET(self):
         hits.append(self.path)
-        if self.path == '/':
+        if self.path.startswith('/navigation-'):
+            mime = 'text/html'
+            data = b'<!doctype html><article id="reached">Navigation reached the fixture</article>'
+        elif self.path == '/':
             mime = 'text/html'
             data = b'''<!doctype html><div class="ad-banner">ad</div><div id="news" class="should-stay">news</div>
             <div class="sponsor-box">sponsor</div>
+            <article class="offer" id="promoted"><header><span>Sponsored</span></header></article>
+            <article class="offer" id="editorial"><header><span>News</span></header>Sponsored</article>
             <div class="promo" style="color: red;">promo</div>
             <div class="promo" id="legitimate">article</div>
             <aside id="slot"><span class="paid">paid</span></aside>
@@ -96,6 +102,10 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.Temporar
   toolbar.src=browser.runtime.getURL('toolbar.svg');
   await Promise.all([logo.decode(),toolbar.decode()]);
   if(logo.naturalWidth!==128 || toolbar.naturalWidth!==16) throw Error('Unexpected logo dimensions');
+  if(id('documents').checked) throw Error('Document blocking must be opt-in');
+  id('documents').checked=true;
+  id('save').click();
+  await until(()=>id('status').textContent.includes('Settings saved'));
   id('advanced').open=true;
   id('customRules').value=[
     '!#if env_firefox && !env_mobile', '/campaign-[0-9]+\\.js$/$script',
@@ -108,6 +118,9 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.Temporar
     '##.should-stay', '@@||127.0.0.1^$generichide',
     '127.0.0.1#$#.promo[style*="color: red;"] { display:none !important; }',
     '127.0.0.1#?#aside:has(> .paid)',
+    'paper.*##.banner',
+    '/navigation-$document','@@/navigation-allowed$document',
+    '127.0.0.1#?#article.offer:has(> header > span:contains(Sponsored))',
     '127.0.0.1##.md\\:sponsored',
     '127.0.0.1#$##spacer { margin-top: 0px !important; }',
     '127.0.0.1#$##saved { margin-top: 0 !important; }',
@@ -117,7 +130,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.Temporar
     '127.0.0.1#$##legitimate { color:red; display:none !important; }'
   ].join('\n');
   id('saveRules').click();
-  await until(()=>id('report').textContent.includes('17 active') && id('report').textContent.includes('2 skipped'));
+  await until(()=>id('report').textContent.includes('21 active') && id('report').textContent.includes('2 skipped'));
   await fetch(callbackURL+'settings-passed');
 })().catch(()=>fetch(callbackURL+'settings-failed'));
 ''')
@@ -140,6 +153,11 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.Temporar
         assert driver.find_element('id','spacer').value_of_css_property('margin-top') == '0px'
         assert driver.find_element('id','saved').value_of_css_property('margin-top') == '32px'
         print('Firefox passed logo decoding, utility classes and scoped spacing exceptions')
+        promoted = driver.find_element('id','promoted')
+        wait.until(lambda _: not promoted.is_displayed())
+        assert driver.find_element('id','editorial').is_displayed()
+        driver.execute_script("arguments[0].querySelector('span').textContent='News'", promoted)
+        wait.until(lambda _: promoted.is_displayed())
         label = driver.find_element('id','label')
         wait.until(lambda _: not label.is_displayed())
         assert driver.find_element('id','headline').is_displayed()
@@ -153,4 +171,14 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.Temporar
         assert '/campaign-71.js' not in hits and '/campaign-news.js' in hits
         assert '/fixture-tracker.js' not in hits and '/normal.js' in hits, hits
         print('Firefox passed settings, custom network rules and cosmetic exception checks')
+        driver.get(url+'navigation-allowed')
+        assert driver.find_element('id','reached').is_displayed()
+        try:
+            driver.get(url+'navigation-denied')
+        except WebDriverException as error:
+            print('Firefox reported a cancelled navigation', type(error).__name__)
+        assert '/navigation-allowed' in hits and '/navigation-denied' not in hits, hits
+        driver.get(url+'navigation-allowed-again')
+        assert driver.find_element('id','reached').is_displayed()
+        print('Firefox passed document blocking, exceptions and dynamic sponsored card checks')
     server.shutdown()

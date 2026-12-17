@@ -90,7 +90,12 @@
     return {cancel:true};
   }
   const ready=(async()=>{
-    const [local,raw]=await Promise.all([db.get(['config','list','filters']),fetch(api.runtime.getURL('light.txt')).then(r=>r.text())]);
+    const read=path=>fetch(api.runtime.getURL(path)).then(r=>r.text());
+    const [local,raw,suffixes]=await Promise.all([db.get(['config','list','filters']),
+      read('light.txt'),read('public_suffix_list.dat').catch(()=>'')]);
+    // Base protection must still start if the optional suffix index is damaged.
+    try {FilterSyntax.installSuffixes(suffixes);}
+    catch {console.warn('Entity filters disabled. Missing public suffix data.');}
     base=pack=Engine.list(raw);
     if(local.list) {
       try { const newer=Engine.list(local.list); if(newer.version>=base.version) pack=newer; } catch {}
@@ -201,7 +206,7 @@
       if(m.action==='info') return info();
       if(m.action==='update' || m.action==='rollback') return update(m.action==='rollback');
       if(m.action==='settings') {
-        for(const key of ['auto','clean','cosmetic','popups','fonts','badge','cname','redirects']) next[key]=m[key]===true;
+        for(const key of ['auto','clean','cosmetic','popups','fonts','badge','cname','redirects','documents']) next[key]=m[key]===true;
         next.block=domains(m.block);next.allow=domains(m.allow);
         const allowed=new Set(next.allow);
         if(next.block.some(x=>allowed.has(x))) throw Error('Remove domains present in both lists');

@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id);
-const flags=['auto','clean','cosmetic','popups','fonts','badge','cname','redirects'];
+const flags=['auto','clean','cosmetic','popups','fonts','badge','cname','redirects','documents'];
 const note=t=>{ $('status').hidden=false;$('status').textContent=t; };
 function values(){
   return {...Object.fromEntries(flags.map(k=>[k,$(k).checked])),block:$('block').value,allow:$('allow').value};
@@ -43,6 +43,7 @@ $('file').onchange=async()=>{
     const data=JSON.parse(await f.text());
     data.cname ??= false;
     data.redirects ??= false;
+    data.documents=$('documents').checked;
     if(!flags.every(k=>typeof data[k]==='boolean') || !['allow','block'].every(k=>typeof data[k]==='string')) throw Error();
     // A settings file cannot turn on DNS or network updates without a local choice.
     data.cname=$('cname').checked;data.auto=$('auto').checked;
@@ -86,7 +87,8 @@ async function listAction(action,name) {
       const used=s.network+s.cosmetic;
       el('summary',label+' · '+used.toLocaleString()+' active · '+s.skipped.toLocaleString()+' skipped',info);
       el('p',s.network+' network, '+s.cosmetic+' cosmetic, '+s.duplicates+' duplicates and '+s.conflicts+' opposing rules, '+s.directives+' cancellation directives and '+s.disabled+' disabled. Exceptions win at equal priority.',info);
-      if(s.inactive) el('p',s.inactive+' skipped lines belong to inactive or unknown conditional branches.',info);
+      if(s.documents) el('p',s.documents+' document rules apply only when page blocking is enabled.',info);
+      if(s.inactive) el('p',(s.inactive-s.unknown)+' skipped lines belong to inactive branches. '+s.unknown+' have unknown conditions.',info);
       if(s.examples.length) {
         el('b','Examples of skipped rules',info);
         for(const line of s.examples) el('code',line,info);

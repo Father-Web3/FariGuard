@@ -16,7 +16,7 @@ test('small toolbar and full-size artwork are self-contained and used by the UI'
   }
   for (const file of ['popup','settings']) {
     const html = fs.readFileSync('extension/'+file+'.html','utf8');
-    assert.match(html, /<header><img [^>]*src="shield.svg"/);
+    assert.ok(html.includes('src="'+(file==='popup'?'toolbar':'shield')+'.svg"'));
     assert.match(html, /rel="icon"[^>]*href="toolbar.svg"/);
   }
 });

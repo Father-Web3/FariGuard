@@ -8,7 +8,9 @@ const FilterSyntax = (() => {
     ['adguard_ext_chromium',false], ['adguard_ext_safari',false],
     ['adguard_ext_android_cb',false], ['adguard_app_ios',false],
     ['adguard_app_android',false], ['adguard_app_windows',false],
-    ['adguard_app_mac',false], ['adguard_app_cli',false]
+    ['adguard_app_mac',false], ['adguard_app_cli',false],
+    ['ext_safari',false], ['adguard_ext_chromium_mv3',false],
+    ['adguard_ext_opera',false], ['adguard_ext_edge',false]
   ]);
   // A condition containing an unknown name or invalid token selects neither
   // branch. Always parse both operands, even if the first determines the result.
@@ -50,14 +52,16 @@ const FilterSyntax = (() => {
 
   function branches() {
     const stack=[];
-    let active=true;
+    let active=true, unknown=false;
     return {
       get active() { return active; },
+      get unknown() { return unknown; },
       directive(line) {
         if (/^!#if\b/.test(line)) {
           if (stack.length>=16) throw Error('Filter conditions are nested too deeply');
           const value=condition(line.slice(4));
-          stack.push({parent:active,value,alternate:false});
+          stack.push({parent:active,unknown,value,alternate:false});
+          unknown=unknown || (active && value===undefined);
           active=active && value===true;
         } else if (/^!#else\b/.test(line)) {
           const frame=stack.at(-1);
@@ -66,7 +70,9 @@ const FilterSyntax = (() => {
           active=frame.parent && frame.value===false;
         } else if (/^!#endif\b/.test(line)) {
           if (line!=='!#endif' || !stack.length) throw Error('Invalid filter endif');
-          active=stack.pop().parent;
+          const frame=stack.pop();
+          active=frame.parent;
+          unknown=frame.unknown;
         } else if (/^!#(?:elif|elseif)\b/.test(line)) throw Error('Unsupported conditional directive');
       },
       finish() {
@@ -166,6 +172,41 @@ const FilterSyntax = (() => {
     }
     return {literal:literal.toLowerCase(),test};
   }
-  return {branches,condition,pattern};
+  // The packaged suffix data includes private hosting services. Require a
+  // known suffix, even though the PSL algorithm normally defaults to '*'.
+  // A typo or unknown TLD must never widen a wildcard.
+  let suffixRules;
+  function installSuffixes(body) {
+    const rules=new Set();
+    for(let line of body.split('\n')) {
+      line=line.trim();
+      if(!line || line.startsWith('//')) continue;
+      const prefix=line.startsWith('!')?'!':line.startsWith('*.')?'*.':'';
+      let host=line.slice(prefix.length);
+      if(/[^\x00-\x7f]/.test(host)) host=new URL('https://'+host).hostname;
+      rules.add(prefix+host);
+    }
+    if(!rules.has('com') || !rules.has('co.uk') || !rules.has('github.io')) throw Error('Missing suffix data');
+    suffixRules=rules;
+  }
+  function entity(host) {
+    if(!suffixRules || !host || /[:]|^\d+(?:\.\d+)*$/.test(host)) return '';
+    let start=0,previous=-1;
+    while(start<host.length) {
+      const tail=host.slice(start);
+      if(suffixRules.has('!'+tail)) return host.slice(0,host.indexOf('.',start))+'.*';
+      const wildcard=previous>=0 && suffixRules.has('*.'+tail);
+      if(wildcard || suffixRules.has(tail)) {
+        const end=wildcard?previous:start;
+        return end>0 ? host.slice(0,end-1)+'.*' : '';
+      }
+      previous=start;
+      const dot=host.indexOf('.',start);
+      if(dot===-1) break;
+      start=dot+1;
+    }
+    return '';
+  }
+  return {branches,condition,pattern,installSuffixes,entity,get ready(){return !!suffixRules;}};
 })();
 if (typeof module!=='undefined') module.exports=FilterSyntax;

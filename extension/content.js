@@ -13,7 +13,12 @@
   const styles=new Map([
     ['invisible','visibility:hidden'],['clearBackground','background:none'],
     ['clearImage','background-image:none'],['resetMargin','margin-top:0'],
-    ['resetPadding','padding-top:0']
+    ['resetPadding','padding-top:0'],['clearBottom','margin-bottom:0'],
+    ['clearPaddingBottom','padding-bottom:0'],['clearPadding','padding:0'],
+    ['autoMargin','margin-top:auto'],['zeroHeight','height:0'],
+    ['autoHeight','height:auto'],['pixelHeight','height:1px'],
+    ['clearMinHeight','min-height:0'],['autoMinHeight','min-height:auto'],
+    ['transparent','background:transparent']
   ]);
   function applyStyles(selectors,declaration='display:none') {
     if(!selectors.length) return;
@@ -31,12 +36,19 @@
     function scan() {
       timer=undefined;
       const next=new Set();
-      for(const {base,text} of textRules) {
+      for(const {base,text,relative} of textRules) {
         const matches=document.querySelectorAll(base);
         for(let i=0;i<Math.min(matches.length,200);i++) {
           const node=matches[i];
           if(node===document.body || node===document.documentElement) continue;
-          if(node.textContent.includes(text)) next.add(node);
+          if(!relative) {
+            if(node.textContent.includes(text)) next.add(node);
+            continue;
+          }
+          const labels=node.querySelectorAll(relative);
+          for(let j=0;j<Math.min(labels.length,20);j++) {
+            if(labels[j].textContent.includes(text)) {next.add(node);break;}
+          }
         }
       }
       for(const node of previous) if(!next.has(node)) node.removeAttribute(marker);
@@ -49,8 +61,8 @@
     }
     const attributes=new Set(['class','id']);
     if(removePing) attributes.add('ping');
-    for(const {base} of textRules) {
-      for(const attr of base.matchAll(/\[([\w-]+)/g)) attributes.add(attr[1].toLowerCase());
+    for(const {base,relative=''} of textRules) {
+      for(const attr of (base+' '+relative).matchAll(/\[([\w-]+)/g)) attributes.add(attr[1].toLowerCase());
     }
     const observer=new MutationObserver(()=>{
       if(timer===undefined) timer=setTimeout(scan,250);

@@ -152,6 +152,21 @@ def run(mode, xpi=None, port=None):
             driver.get(f'http://127.0.0.1:{port}/replay')
             WebDriverWait(driver, 60).until(lambda _: Result.replay is not None)
             report(firefoxReplay=Result.replay)
+            counts = Result.replay['current']['lists'].values()
+            active = sum(c['active'] for c in counts)
+            skipped = sum(c['skipped'] for c in counts)
+            inactive = sum(c['inactive'] - c['unknown'] for c in counts)
+            network = sum(c['network'] for c in counts)
+            net_skipped = sum(c['networkSkipped'] for c in counts)
+            assert 0 <= inactive <= skipped and 0 <= net_skipped <= skipped - inactive
+            report(coverage={
+                'active': active, 'skipped': skipped, 'knownInactive': inactive,
+                'overallPercent': round(100 * active / (active + skipped), 3),
+                'overallTargetMet': 100 * active >= 99 * (active + skipped),
+                'firefoxPercent': round(100 * active / (active + skipped - inactive), 3),
+                'networkPercent': round(100 * network / (network + net_skipped), 3),
+                'network': network, 'networkSkipped': net_skipped
+            })
             if Result.replay.get('sites', 0) < 3:
                 raise RuntimeError('Insufficient replay sample')
     return results

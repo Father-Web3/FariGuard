@@ -22,7 +22,9 @@
 <label class="check"><input type="checkbox" id="cosmetic">Hide common ad containers</label>
 <label class="check"><input type="checkbox" id="popups">Close new tabs matching blocked domains</label>
 <label class="check"><input type="checkbox" id="redirects">Stop server redirects to blocked destinations</label>
-<p>Checks cross-host page redirects. Can interrupt login or payment flows. Direct visits stay available.</p>
+<p>Checks cross-host page redirects. Can interrupt login or payment flows.</p>
+<label class="check"><input type="checkbox" id="documents">Block page visits matched by explicit $document filters</label>
+<p>Off by default. Can interrupt direct visits and downloads. Turn this off or allow the destination under Personal filters to restore access.</p>
 <label class="check"><input type="checkbox" id="cname">Check first-party DNS aliases for hidden trackers</label>
 <p>Firefox may send additional hostnames to its DNS resolver. Leave this off when using a proxy or if you want to avoid extra lookups.</p>
 <label class="check"><input type="checkbox" id="fonts">Block third-party fonts</label>

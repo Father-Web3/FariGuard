@@ -73,6 +73,8 @@ function measure(label, directory, lists, requests) {
   global.gc?.();
   const before = process.memoryUsage().heapUsed;
   const start = performance.now();
+  const syntax = require(path.resolve(directory, 'syntax.js'));
+  syntax.installSuffixes?.(fs.readFileSync(path.resolve(directory,'public_suffix_list.dat'),'utf8'));
   const index = Filters.compile(lists);
   const compileMs = rounded(performance.now() - start);
   global.gc?.();

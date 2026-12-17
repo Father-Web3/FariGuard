@@ -1,7 +1,7 @@
 /* Fari Guard • pure policy functions */
 'use strict';
 const Engine = (() => {
-  const defaults = {mode:'balanced', clean:false, cname:false, redirects:false, auto:false, cosmetic:true, popups:true, fonts:false, badge:true,
+  const defaults = {mode:'balanced', clean:false, cname:false, redirects:false, documents:false, auto:false, cosmetic:true, popups:true, fonts:false, badge:true,
     allow:[], block:[], sites:{}, hidden:{}};
   const modes = ['balanced','streaming','strict','maximum','custom','off'];
   const builtin = new Set(('doubleclick.net googleadservices.com googlesyndication.com googletagservices.com '+
@@ -80,6 +80,14 @@ const Engine = (() => {
     function decide(d,site,mode,h=host(d.url)) {
       if(!h || !site || mode==='off') return null;
       if(d.type==='main_frame') {
+        // Only an explicit document filter can stop a page request. The
+        // user must enable this independently of popup and redirect checks.
+        if(config.documents && d.method==='GET' && !permits(h,d.type,site)) {
+          const rule=extra?.match(d,site,h);
+          if(rule?.yes?.includes('main_frame') && !rule.allow) {
+            return {cancel:true,reason:rule.name+' · document filter'};
+          }
+        }
         if((config.sites[site]?.clean ?? config.clean) && d.method==='GET') {
           const url=clean(d.url);
           if(url!==d.url) return {redirectUrl:url,reason:'Tracking parameters'};

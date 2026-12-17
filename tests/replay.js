@@ -20,7 +20,8 @@
       // Both parsers validate CSS in Firefox against the exact same in-memory lists.
       const lists = {};
       for (const [name, counts] of Object.entries(index.stats)) {
-        lists[name] = {active:counts.network+counts.cosmetic, skipped:counts.skipped};
+        const {network,cosmetic,skipped,inactive,unknown,documents,networkSkipped}=counts;
+        lists[name] = {active:network+cosmetic, skipped, inactive, unknown, documents, network, networkSkipped};
       }
       return {check, compileMs, lists, decisions:sample.map(check), times:[]};
     };
