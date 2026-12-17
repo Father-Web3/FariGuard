@@ -32,4 +32,10 @@ h1{letter-spacing:-1.3px;font-size:30px;margin:10px 0}h2{margin:0 0 12px;font-si
 .settings section{margin:14px 0;border:1px solid var(--line);background:var(--card);padding:20px;border-radius:15px}
 .settings .check{padding:9px 0}.settings .flex{flex-wrap:wrap}.settings .flex>*{flex:1 1 180px}
 textarea{resize:vertical;font:13px/1.6 monospace;min-height:130px;background:var(--paper)}
-a{color:var(--accent)}.settings #status{position:sticky;bottom:10px;border:1px solid var(--accent)}
+a{color:var(--accent)}#subscriptions summary{cursor:pointer;font-weight:600;padding:10px 0;color:var(--accent)}
+#subscriptions .row{font-size:14px}
+#subscriptions button+button{margin-left:6px}
+#subscriptions code{display:block;overflow-wrap:anywhere;padding:6px 0;font-size:12px}
+#advanced{border-top:1px solid var(--line);padding-top:6px}
+#customRules{white-space:pre;overflow:auto}
+.settings #status{position:sticky;bottom:10px;border:1px solid var(--accent)}

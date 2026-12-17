@@ -16,7 +16,9 @@
   }
   send({action:'styles'}).then(p=>{
     if(!p || p.error) return;
-    hide([...(p.ads?adSelectors:[]),...p.hidden]);
+    const exceptions=new Set(p.extra.show);
+    const selectors=new Set([...adSelectors.filter(s=>!exceptions.has(s)),...p.extra.hide]);
+    hide([...(p.ads?selectors:[]),...p.hidden]);
   }).catch(()=>{});
   let active=false;
   function selector(node) {

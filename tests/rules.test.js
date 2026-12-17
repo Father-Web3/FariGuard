@@ -1,0 +1,92 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const E=require('../extension/engine.js');
+const F=require('../extension/rules.js');
+global.Filters=F;
+const Feeds=require('../extension/feeds.js');
+const decide=text=>E.compile(E.defaults,new Set(),F.compile({Local:text}));
+const request=(url,more={})=>({url,thirdParty:true,type:'script',...more});
+const blocked=(f,url,more,site='news.example')=>!!f(request(url,more),site,'balanced')?.cancel;
+
+test('domain anchors stay within host labels and never match credentials or query strings',()=>{
+  const f=decide('||ads.example^');
+  assert.ok(blocked(f,'https://edge.ads.example:444/banner.js'));
+  for(const h of ['badads.example','ads.example.test','ads.example@news.test','cdn.test/?x=ads.example']) {
+    assert.ok(!blocked(f,'https://'+h));
+  }
+});
+test('resource and domain modifiers restrict matching, including exclusions',()=>{
+  const f=decide('||cdn.test/promos/*^ad.js$script,3p,domain=news.example|~safe.news.example');
+  const url='https://cdn.test/promos/a/ad.js';
+  assert.ok(blocked(f,url));
+  assert.ok(!blocked(f,url,{thirdParty:false}));
+  assert.ok(!blocked(f,url,{type:'stylesheet'}));
+  assert.ok(!blocked(f,url,{},'safe.news.example'));
+  assert.ok(!blocked(f,url,{},'elsewhere.test'));
+});
+test('separator, anchors, case and wildcard matching',()=>{
+  const f=decide('|https://example.org/Ad*js|$match-case\n/sponsor^$~image');
+  assert.ok(blocked(f,'https://example.org/Ads.js'));
+  assert.ok(!blocked(f,'https://example.org/ads.js'));
+  assert.ok(!blocked(f,'https://example.org/Ads.js?v=1'));
+  assert.ok(blocked(f,'https://foo.org/sponsor?b=3'));
+  assert.ok(blocked(f,'https://foo.org/sponsor'));
+  assert.ok(!blocked(f,'https://foo.org/sponsor.jpg'));
+  assert.ok(!blocked(f,'https://foo.org/sponsor/',{type:'image'}));
+});
+test('opposing rules, duplicates and exceptions work across independent lists',()=>{
+  const x=F.compile({A:'||cdn.test^\n||cdn.test^\n||assets.test^',B:'@@||cdn.test^\n@@||assets.test/help.js$script'});
+  assert.equal(x.stats.A.duplicates,1);
+  assert.equal(x.stats.B.conflicts,1);
+  const f=E.compile(E.defaults,new Set(),x);
+  assert.ok(!blocked(f,'https://cdn.test/a'));
+  assert.ok(!blocked(f,'https://assets.test/help.js'));
+  assert.ok(blocked(f,'https://assets.test/ads.js'));
+  assert.ok(blocked(E.compile({...E.defaults,block:['cdn.test']},new Set(),x),'https://cdn.test/a'));
+  assert.ok(!blocked(f,'https://assets.test/ads.js',{type:'main_frame'}));
+  assert.equal(f(request('https://assets.test/ads.js'),'example.org','off'),null);
+});
+test('cosmetic exceptions cancel generic selectors on selected sites only',()=>{
+  const x=F.compile({Test:'##.slot\nschool.edu#@#.slot\nnews.example,~pro.news.example##aside:has(.ad)\nnews.example##.ad-banner'});
+  assert.deepEqual(x.styles('school.edu'),{hide:[],show:['.slot']});
+  assert.deepEqual(x.styles('pro.news.example').hide,['.slot','.ad-banner']);
+  assert.ok(x.styles('www.news.example').hide.includes('aside:has(.ad)'));
+});
+test('unsafe, conditional or unsupported rules fail closed at parse time',()=>{
+  const s=['||example.org^$redirect=noop','/ab(c)+/','##+js(alert)','##body{color:red}',
+     'example.org#%#alert(1)','||example.org^$badfilter','##.x:style(color:red)','##.x:has-text(y)',
+     '||example.org^$domain=*.foo','||example.org^$script,~script','!#if foo','||example.org^','!#endif'];
+  const x=F.compile({Sample:s.join('\n')});
+  assert.equal(x.stats.Sample.skipped,11);
+  assert.equal(x.stats.Sample.network+x.stats.Sample.cosmetic,0);
+});
+test('Georgian starter pack is opt-in and scoped to .ge',async()=>{
+  const data={custom:'',ge:false,lists:{},dates:{}};
+  assert.equal(Feeds.build(data).styles('paper.ge').hide.length,0);
+  const {index}=await Feeds.edit(data,{action:'rules',custom:'',ge:true});
+  assert.ok(index.styles('paper.ge').hide.includes('[aria-label="რეკლამა"]'));
+  assert.equal(index.styles('paper.ge.com').hide.length,0);
+  assert.ok(index.match(request('https://cdn.test/reklama/ads.js'),'paper.ge','cdn.test'));
+  assert.equal(index.match(request('https://cdn.test/reklama/ads.js'),'paper.com','cdn.test'),null);
+  await assert.rejects(Feeds.edit(data,{action:'fetchList',name:'https://unknown.test'}));
+});
+test('fixed feeds accept filter data and reject a damaged replacement',async()=>{
+  const original=global.fetch;
+  const content='! Title: EasyList\n'+Array.from({length:1200},(_,i)=>'||adv'+i+'.example^').join('\n');
+  const empty={custom:'',ge:false,lists:{},dates:{}};
+  const m={action:'fetchList',name:'EasyList'};
+  try {
+    global.fetch=async(url,opts)=>{
+      assert.equal(url,'https://easylist.to/easylist/easylist.txt');
+      assert.equal(opts.credentials,'omit');
+      return new Response(content);
+    };
+    const {next,index}=await Feeds.edit(empty,m);
+    assert.equal(index.stats.EasyList.network,1200);
+    global.fetch=async()=>new Response('<html>error</html>');
+    await assert.rejects(Feeds.edit(next,m));
+    assert.equal(next.lists.EasyList,content);
+    const off=await Feeds.edit(next,{action:'drop',name:'EasyList'});
+    assert.deepEqual(off.next.lists,{});
+  } finally {global.fetch=original;}
+});

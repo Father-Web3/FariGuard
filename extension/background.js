@@ -5,8 +5,11 @@
   const source='https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/light-onlydomains.txt';
   const pages=new Map(), tests=new Map(), timers=new Map();
   const types=['script','sub_frame','image','media','font','xmlhttprequest','websocket','beacon','ping','object'];
+  let saved={lists:{},custom:'',ge:false,dates:{}}, rules=Feeds.build(saved);
+  const targets=new Map(),redirects=new Map();
+  let writing=false;
   let config=structuredClone(Engine.defaults), pack, base, decide=Engine.compile(config), loaded=false, updating=false;
-  const compile=()=>{decide=Engine.compile(config,pack?.set);};
+  const compile=()=>{decide=Engine.compile(config,pack?.set,rules);};
   const mode=site=>config.sites[site]?.mode || config.mode;
   const currentTest=(id,site)=>{
     const t=tests.get(id);
@@ -36,12 +39,29 @@
     else if(p.rows.size<120) p.rows.set(key,{key,host:h,type,reason,count:1});
     badge(id);
   }
+  function popupHit(p,url,id,type) {
+    if(!p || mode(p.site)==='off') return false;
+    const h=Engine.host(url);
+    if(!h || h===p.site || currentTest(id,p.site)?.key===h+'|'+type) return false;
+    const hit=decide({url,type,thirdParty:true},p.site,'balanced');
+    if(!hit?.cancel) return false;
+    record(id,p,h,type,hit.reason);
+    return true;
+  }
   function filter(d) {
     if(d.tabId<0 || d.incognito) return {};
     const id=d.tabId, h=Engine.host(d.url);
     if(!h) return {};
     let p=pages.get(id);
     if(d.type==='main_frame') {
+      const hop=redirects.get(id);
+      redirects.delete(id);
+      if(config.redirects && hop && hop.id===d.requestId && hop.to===h && hop.until>Date.now()
+        && d.method==='GET' && mode(h)!=='off' && popupHit(p,d.url,id,'redirect')) return {cancel:true};
+      const opener=targets.get(id);
+      targets.delete(id);
+      if(config.popups && opener && opener.until>Date.now() && opener.page===pages.get(opener.id)
+        && mode(h)!=='off' && popupHit(opener.page,d.url,opener.id,'popup')) return {cancel:true};
       const cleaned=p && d.requestId!==undefined && p.redirectId===d.requestId && p.site===h;
       p=begin(id,h);
       if(cleaned) p.cleaned=1;
@@ -50,7 +70,18 @@
     if(!site) return {};
     if(!p) p=begin(id,site);
     const result=decide(d,site,mode(site));
-    if(!result) return {};
+    if(!result) {
+      if(config.cname && mode(site)!=='off' && Aliases.eligible(d,site,h) &&
+          !decide.permits(h,d.type,site) && currentTest(id,site)?.key!==h+'|'+d.type) {
+        return Aliases.resolve(h).then(target=>{
+          if(!config.cname || pages.get(id)!==p || mode(site)==='off' ||
+             currentTest(id,site)?.key===h+'|'+d.type || !decide.alias(h,target,d.type,site)) return {};
+          record(id,p,h,d.type,'CNAME · '+target);
+          return {cancel:true};
+        });
+      }
+      return {};
+    }
     if(result.redirectUrl) {
       p.redirectId=d.requestId;p.cleaned=1;
       return {redirectUrl:result.redirectUrl};
@@ -60,19 +91,31 @@
     return {cancel:true};
   }
   const ready=(async()=>{
-    const [local,raw]=await Promise.all([db.get(['config','list']),fetch(api.runtime.getURL('light.txt')).then(r=>r.text())]);
+    const [local,raw]=await Promise.all([db.get(['config','list','filters']),fetch(api.runtime.getURL('light.txt')).then(r=>r.text())]);
     base=pack=Engine.list(raw);
     if(local.list) {
       try { const newer=Engine.list(local.list); if(newer.version>=base.version) pack=newer; } catch {}
     }
     if(local.config) config={...config,...local.config};
+    if(local.filters) {
+      try {rules=Feeds.build(local.filters);saved=local.filters;}
+      catch(e) {console.error('Could not restore extra lists',e.message);}
+    }
     compile();
     api.browserAction.setBadgeBackgroundColor({color:'#12634f'}).catch(()=>{});
     await schedule();
   })().catch(e=>console.error('Fari Guard startup',e)).finally(()=>{loaded=true;});
   api.webRequest.onBeforeRequest.addListener(d=>loaded?filter(d):ready.then(()=>filter(d)),
     {urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},['blocking']);
+  api.webRequest.onBeforeRedirect.addListener(d=>{
+    if(!config.redirects || d.tabId<0 || d.incognito || d.statusCode<300 || d.statusCode>=400 ||
+       d.method!=='GET' || d.type!=='main_frame') return;
+    const to=Engine.host(d.redirectUrl);
+    if(to && to!==Engine.host(d.url)) redirects.set(d.tabId,{id:d.requestId,to,until:Date.now()+10000});
+  },{urls:['http://*/*','https://*/*'],types:['main_frame']});
   api.tabs.onRemoved.addListener(id=>{
+    targets.delete(id);redirects.delete(id);
+    for(const [key,t] of targets) if(t.id===id) targets.delete(key);
     pages.delete(id);tests.delete(id);clearTimeout(timers.get(id));timers.delete(id);
   });
   api.webNavigation.onCommitted.addListener(d=>{
@@ -85,7 +128,11 @@
   api.webNavigation.onCreatedNavigationTarget.addListener(async d=>{
     if(!config.popups || d.tabId===d.sourceTabId) return;
     const p=pages.get(d.sourceTabId), h=Engine.host(d.url);
-    if(!p || !h || h===p.site || mode(p.site)==='off') return;
+    if(!p || mode(p.site)==='off') return;
+    if(!h && (!d.url || d.url==='about:blank')) {
+      targets.set(d.tabId,{id:d.sourceTabId,page:p,until:Date.now()+2500});return;
+    }
+    if(!h || h===p.site || mode(h)==='off') return;
     const hit=decide({url:d.url,type:'popup',thirdParty:true},p.site,'balanced');
     if(!hit?.cancel || currentTest(d.sourceTabId,p.site)?.key===h+'|popup') return;
     try {
@@ -116,13 +163,29 @@
       compile();return info();
     } finally {updating=false;}
   }
-  api.alarms.onAlarm.addListener(a=>{
-    if(a.name==='list' && config.auto) update().catch(e=>console.warn('List unchanged',e.message));
+  async function changeLists(m) {
+    if(writing) throw Error('Another filter update is running');
+    writing=true;
+    try {
+      const {index,next}=await Feeds.edit(saved,m);
+      await db.set({filters:next});
+      saved=next;rules=index;compile();
+      return Feeds.report(saved,rules);
+    } finally {writing=false;}
+  }
+  api.alarms.onAlarm.addListener(async a=>{
+    if(a.name!=='list' || !config.auto) return;
+    await update().catch(e=>console.warn('List unchanged',e.message));
+    for(const name of Object.keys(saved.lists)) {
+      if(!config.auto) break;
+      if(saved.lists[name]) await changeLists({action:'fetchList',name}).catch(e=>console.warn('List unchanged',e.message));
+    }
   });
   const info=()=>({version:pack?.version || 'Unavailable',count:pack?.set.size || 0,config});
   async function save(next) {
     const previous=config.auto;
     await db.set({config:next});config=next;compile();
+    if(!config.cname) Aliases.clear();
     if(config.auto!==previous) await schedule();
     for(const id of pages.keys()) badge(id);
   }
@@ -133,12 +196,14 @@
   async function handle(m,sender) {
     await ready;
     const internal=sender.url?.startsWith(api.runtime.getURL(''));
+    if(internal && m.action==='filters') return Feeds.report(saved,rules);
+    if(internal && ['rules','fetchList','drop'].includes(m.action)) return changeLists(m);
     const next=['styles','info','read','update','rollback'].includes(m.action)?null:structuredClone(config);
     if(internal) {
       if(m.action==='info') return info();
       if(m.action==='update' || m.action==='rollback') return update(m.action==='rollback');
       if(m.action==='settings') {
-        for(const key of ['auto','clean','cosmetic','popups','fonts','badge']) next[key]=m[key]===true;
+        for(const key of ['auto','clean','cosmetic','popups','fonts','badge','cname','redirects']) next[key]=m[key]===true;
         next.block=domains(m.block);next.allow=domains(m.allow);
         const allowed=new Set(next.allow);
         if(next.block.some(x=>allowed.has(x))) throw Error('Remove domains present in both lists');
@@ -156,6 +221,7 @@
     if(!site || Object.hasOwn(Object.prototype,site) || tab.incognito || (m.site && site!==m.site)) throw Error('Open a regular website and try again.');
     if(!internal && (sender.frameId!==0 || Engine.host(sender.url)!==site)) return;
     if(!internal && m.action==='styles') return {
+      extra:mode(site)!=='off' && config.cosmetic ? rules.styles(site) : {hide:[],show:[]},
       ads:mode(site)!=='off' && config.cosmetic, hidden:mode(site)==='off'?[]:config.hidden[site]||[]
     };
     if(!internal && m.action==='hide') {
@@ -195,7 +261,7 @@
   let queue=Promise.resolve();
   api.runtime.onMessage.addListener((m,sender)=>{
     const run=()=>handle(m,sender).catch(e=>({error:e.message}));
-    if(['read','styles','info','update','rollback'].includes(m.action)) return run();
+    if(['read','styles','info','update','rollback','filters','fetchList','drop','rules'].includes(m.action)) return run();
     queue=queue.then(run,run);return queue;
   });
 })();

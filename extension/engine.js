@@ -1,7 +1,7 @@
 /* Fari Guard • pure policy functions */
 'use strict';
 const Engine = (() => {
-  const defaults = {mode:'balanced', clean:false, auto:false, cosmetic:true, popups:true, fonts:false, badge:true,
+  const defaults = {mode:'balanced', clean:false, cname:false, redirects:false, auto:false, cosmetic:true, popups:true, fonts:false, badge:true,
     allow:[], block:[], sites:{}, hidden:{}};
   const modes = ['balanced','streaming','strict','maximum','custom','off'];
   const builtin = new Set(('doubleclick.net googleadservices.com googlesyndication.com googletagservices.com '+
@@ -67,9 +67,17 @@ const Engine = (() => {
     if(keep.length===parts.length) return url;
     return base.slice(0,i)+(keep.length?'?'+keep.join('&'):'')+(url.includes('#')?'#'+hash:'');
   }
-  function compile(config,pack) {
+  function compile(config,pack,extra) {
     const allow=new Set(config.allow), block=new Set(config.block);
-    return function decide(d,site,mode) {
+    function permits(h,type,site) {
+      const exception=config.sites[site]?.rules?.[h+'|'+type];
+      return exception==='allow' || (exception!=='block' && !!suffix(h,allow));
+    }
+    function alias(original,target,type,site) {
+      if(!target || target===original || target===site || permits(original,type,site) || suffix(target,allow)) return false;
+      return !!(suffix(target,pack)||suffix(target,builtin)||suffix(target,block));
+    }
+    function decide(d,site,mode) {
       const h=host(d.url);
       if(!h || !site || mode==='off') return null;
       if(d.type==='main_frame') {
@@ -87,6 +95,8 @@ const Engine = (() => {
       if(exception==='block') return deny('Site rule');
       if(suffix(h,allow)) return null;
       if(suffix(h,block)) return deny('Your blocklist');
+      const matched=extra?.match(d,site,h);
+      if(matched && !matched.allow) return deny(matched.name+' · filter');
       if(h===site && !d.thirdParty && !/\/(?:pagead|gampad|adsbygoogle|prebid)/i.test(d.url)) return null;
       if(suffix(h,builtin)) return deny('Ad or tracker domain');
       if(suffix(h,pack)) return deny('HaGeZi Light');
@@ -105,7 +115,8 @@ const Engine = (() => {
         }
       }
       return null;
-    };
+    }
+    return Object.assign(decide,{alias,permits});
   }
   return {defaults,modes,host,domain,list,suffix,clean,compile};
 })();

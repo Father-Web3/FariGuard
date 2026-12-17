@@ -2,8 +2,8 @@
 
 **A Firefox content blocker with per-site profiles and reversible exceptions.** Fari means shield in Georgian (ფარი). Independent, original JavaScript engine. No other extension, account, or build framework required.
 
-**0.1.0 · Development preview · Firefox desktop 140+**  
-The development build is unsigned. This project has no Mozilla store listing yet.
+**0.2.0 · Stage 2 development preview · Firefox desktop 140+**  
+The development build is unsigned. Mozilla submissions and GitHub development builds have separate lifecycles. The previous 0.1.0 tag is unchanged.
 
 ## Try it
 
@@ -30,6 +30,23 @@ Firefox unloads a temporary extension on restart. Temporary data may be lost. Us
 **Hide an element** lets you click an unwanted element. Escape cancels. Undo hide removes the most recent rule on that site. Saved positions can change when a website redesigns its layout.
 
 **Settings** manages custom domain lists, optional tracker-parameter cleaning, external fonts, popup handling, list updates, rollback and global settings import/export. Use one ASCII domain per line. The engine checks site exceptions first, then global allow rules, global blocks, bundled rules and profile restrictions. Allowing a domain can weaken protection.
+
+## Stage 2 filters
+
+Open **Settings → Additional filters**. Enable EasyList, EasyPrivacy, AdGuard Turkish or AdGuard Russian individually. Each list is optional. A download goes to the selected publisher via HTTPS. Remove a list to delete its local copy. The daily update switch also refreshes enabled lists. The rollback button only restores HaGeZi. Enable the built-in Georgian starter rules under **Personal rules and Georgian filters** to target common advertising labels and paths on .ge domains. These are handcrafted heuristics with limited coverage.
+
+Paste trusted plain-text rules and press **Apply filters**. Reload the page. For example, to block a script on one site, allow a specific file, and hide marked sponsors:
+
+```text
+||cdn.example.net/ads/*$script,domain=paper.example
+@@||cdn.example.net/ads/player.js$script,domain=paper.example
+paper.example##aside:has(.sponsored-label)
+paper.example#@#.ad-banner
+```
+
+The parser supports a **subset** of EasyList, EasyPrivacy and AdGuard syntax. This includes domain anchors, start/end anchors, separators, wildcards, basic resource types and negation, first/third-party restrictions, domain/from scopes, match-case, network exceptions and standard CSS hiding with exceptions. The top page supplies the site scope. Hostnames need ASCII or Punycode. Raw regular expressions, scriptlets, conditional sections, extended CSS and unknown modifiers are skipped. Use the filter report to check counts and examples. Duplicate detection and conflict reporting compare identical text after removing exception markers. Exceptions suppress matching added rules. They do not override the bundled domain list, personal domain blocks or profile restrictions.
+
+The DNS alias check is opt-in. It asks Firefox for the canonical hostname of eligible same-site resources and checks that hostname against domain lists. Failures and timeouts allow the original request. Leave it off if extra DNS lookups are undesirable. Optional redirect protection checks cross-host HTTP redirects on top-level GET requests. Popup protection also checks new blank tabs that quickly navigate to a blocked destination. These checks can interfere with legitimate redirects and cannot catch all client-side redirects.
 
 ## Limits
 

@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id);
-const flags=['auto','clean','cosmetic','popups','fonts','badge'];
+const flags=['auto','clean','cosmetic','popups','fonts','badge','cname','redirects'];
 const note=t=>{ $('status').hidden=false;$('status').textContent=t; };
 function values(){
   return {...Object.fromEntries(flags.map(k=>[k,$(k).checked])),block:$('block').value,allow:$('allow').value};
@@ -41,9 +41,66 @@ $('file').onchange=async()=>{
     const f=$('file').files[0];
     if(!f || f.size>500000) throw Error();
     const data=JSON.parse(await f.text());
+    data.cname ??= false;
+    data.redirects ??= false;
     if(!flags.every(k=>typeof data[k]==='boolean') || !['allow','block'].every(k=>typeof data[k]==='string')) throw Error();
+    // A settings file cannot turn on DNS or network updates without a local choice.
+    data.cname=$('cname').checked;data.auto=$('auto').checked;
     fill(data);note('Review the imported settings and click Save settings to apply them.');
   }catch{note('Invalid settings file.');}
   $('file').value='';
 };
+const el=(tag,label,parent)=>{
+  const elem=document.createElement(tag);
+  elem.textContent=label;parent.append(elem);return elem;
+};
+const names={Turkish:'AdGuard Turkish',Russian:'AdGuard Russian'};
+async function listAction(action,name) {
+  const inputs=$('subscriptions').querySelectorAll('button');
+  inputs.forEach(b=>b.disabled=true);
+  try {
+    if(action==='fetchList') note('Downloading '+name+'…');
+    const r=await browser.runtime.sendMessage({action,name,ge:$('ge').checked,custom:$('customRules').value});
+    if(r.error) throw Error(r.error);
+    if(action==='filters') {
+      $('ge').checked=r.ge;$('customRules').value=r.custom;
+      $('advanced').open=!!(r.ge||r.custom);
+    }
+    $('sources').replaceChildren();$('report').replaceChildren();
+    for(const n of r.available) {
+      const active=r.enabled.includes(n);
+      const row=el('div','',$('sources'));row.className='row';
+      const title=el('div','',row);el('b',names[n]||n,title);
+      el('small',active?'Updated '+new Date(r.dates[n]).toLocaleDateString():'Off',title);
+      const buttons=el('div','',row);
+      el('button',active?'Update':'Enable',buttons).onclick=()=>listAction('fetchList',n);
+      if(active) el('button','Remove',buttons).onclick=()=>listAction('drop',n);
+    }
+    if(Object.keys(r.stats).length) el('h3','Filter report',$('report'));
+    for(const [label,s] of Object.entries(r.stats)) {
+      const info=el('details','',$('report'));
+      const used=s.network+s.cosmetic;
+      el('summary',label+' · '+used.toLocaleString()+' active · '+s.skipped.toLocaleString()+' skipped',info);
+      el('p',s.network+' network, '+s.cosmetic+' cosmetic, '+s.duplicates+' duplicates and '+s.conflicts+' opposing rules. Exceptions take priority within these lists.',info);
+      if(s.examples.length) {
+        el('b','Examples of skipped rules',info);
+        for(const line of s.examples) el('code',line,info);
+      }
+    }
+    if(action!=='filters') note('Filters updated. Reload open pages to refresh hidden elements.');
+  } catch(e) {note(e.message+' Existing filters are unchanged.');}
+  finally {inputs.forEach(b=>b.disabled=false);}
+}
+$('loadRules').onclick=()=>$('rulesFile').click();
+$('rulesFile').onchange=async()=>{
+  const f=$('rulesFile').files[0];
+  if(!f) return;
+  $('rulesFile').value='';
+  if(f.size>800000) return note('File too large.');
+  const text=await f.text();
+  if(text.length>200000) return note('Limit 200,000 characters.');
+  $('customRules').value=text;note('Review your text and select Apply filters to save it.');
+};
+$('saveRules').onclick=()=>listAction('rules');
 run('info');
+listAction('filters');
