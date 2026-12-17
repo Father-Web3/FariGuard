@@ -29,4 +29,4 @@ jobs:
           python3 build.py
           python3 -m venv .venv
           .venv/bin/pip install selenium==4.35.0
-          .venv/bin/python tests/live.py
+          BASELINE_DIR="$RUNNER_TEMP/baseline" .venv/bin/python tests/live.py

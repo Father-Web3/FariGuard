@@ -1,5 +1,6 @@
 """Opt-in public-page smoke tests. Each pass gets an empty Firefox profile."""
 import json
+import os
 import shutil
 import tempfile
 import zipfile
@@ -29,30 +30,53 @@ def report(**data):
 class Result(BaseHTTPRequestHandler):
     ready = False
     failed = False
+    replay = None
+
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/plain')
+        self.end_headers()
+        self.wfile.write(b'End of page sample')
 
     def do_POST(self):
         data = json.loads(self.rfile.read(min(int(self.headers['Content-Length']), 4096)))
-        Result.failed = data.get('failed', True)
-        if not Result.failed:
-            report(firefoxLists=data['counts'])
+        if self.path == '/replay':
+            Result.replay = data
+        else:
+            Result.failed = data.get('failed', True)
+            if not Result.failed:
+                report(firefoxLists=data['counts'])
         self.send_response(204)
         self.end_headers()
         Result.ready = True
 
 
 def with_lists(xpi, target, port):
-    # Add only a settings-page driver. All downloads and parsing go through
-    # the installed extension's production message handlers.
+    # The settings driver uses production list handlers. Only this test
+    # package can include the optional in-memory replay benchmark.
+    baseline = os.environ.get('BASELINE_DIR')
     with zipfile.ZipFile(xpi) as src, zipfile.ZipFile(target, 'w') as out:
         for name in src.namelist():
             data = src.read(name)
             if name == 'manifest.json':
                 manifest = json.loads(data)
                 manifest['background']['scripts'].append('open.js')
+                if baseline:
+                    manifest['background']['scripts'].extend(['original.js', 'replay.js'])
                 data = json.dumps(manifest)
             if name == 'settings.html':
                 data = data.replace(b'</body>', b'<script src="live.js"></script></body>')
             out.writestr(name, data)
+        if baseline:
+            root = Path(baseline)
+            original = '\n'.join((root / f).read_text() for f in ('engine.js', 'rules.js'))
+            out.writestr('original.js', 'const Original=(()=>{\n' + original +
+                         '\nreturn {engine:Engine,rules:Filters};})();')
+            hosts = [urlsplit(url).hostname for url in PAGES]
+            out.writestr('replay.js',
+                         f'const replayEndpoint="http://127.0.0.1:{port}/replay";\n'
+                         f'const replaySites={json.dumps(hosts)};\n' +
+                         Path('tests/replay.js').read_text())
         out.writestr('open.js',
                      'browser.runtime.onInstalled.addListener(() => browser.runtime.openOptionsPage());')
         out.writestr('live.js', 'const port=' + str(port) + ';\n' + r'''
@@ -90,7 +114,7 @@ def probe(driver, url, selector):
         return type(exc).__name__
 
 
-def run(mode, xpi=None):
+def run(mode, xpi=None, port=None):
     options = Options()
     options.add_argument('-headless')
     options.page_load_strategy = 'eager'
@@ -107,6 +131,12 @@ def run(mode, xpi=None):
         for url, marker in PAGES.items():
             results[urlsplit(url).hostname] = probe(driver, url, marker)
         report(mode=mode, firefox=driver.capabilities['browserVersion'], pages=results)
+        if port and os.environ.get('BASELINE_DIR'):
+            driver.get(f'http://127.0.0.1:{port}/replay')
+            WebDriverWait(driver, 60).until(lambda _: Result.replay is not None)
+            report(firefoxReplay=Result.replay)
+            if Result.replay.get('sites', 0) < 3:
+                raise RuntimeError('Insufficient replay sample')
     return results
 
 
@@ -120,7 +150,7 @@ def main():
             Thread(target=server.serve_forever, daemon=True).start()
             variant = Path(directory) / 'lists.xpi'
             with_lists(xpi, variant, server.server_port)
-            lists = run('lists', variant)
+            lists = run('lists', variant, server.server_port)
             server.shutdown()
     usable = [site for site, state in control.items() if state == 'visible']
     if len(usable) < 3 or any(result[site] != 'visible' for site in usable
