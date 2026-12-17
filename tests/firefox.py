@@ -7,7 +7,6 @@ import zipfile
 import shutil
 import tempfile
 from selenium import webdriver
-from selenium.common.exceptions import WebDriverException
 from selenium.webdriver.firefox.options import Options
 from selenium.webdriver.support.ui import WebDriverWait
 
@@ -131,6 +130,13 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.Temporar
   ].join('\n');
   id('saveRules').click();
   await until(()=>id('report').textContent.includes('21 active') && id('report').textContent.includes('2 skipped'));
+  // Report cancellation from Firefox itself. Waiting for a blocked page
+  // to load can otherwise stall WebDriver until its page-load timeout.
+  browser.webRequest.onErrorOccurred.addListener(d=>{
+    if(d.type==='main_frame' && d.url===callbackURL+'navigation-denied') {
+      fetch(callbackURL+'observed-cancellation');
+    }
+  },{urls:['http://127.0.0.1/*']});
   await fetch(callbackURL+'settings-passed');
 })().catch(()=>fetch(callbackURL+'settings-failed'));
 ''')
@@ -173,11 +179,11 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.Temporar
         print('Firefox passed settings, custom network rules and cosmetic exception checks')
         driver.get(url+'navigation-allowed')
         assert driver.find_element('id','reached').is_displayed()
-        try:
-            driver.get(url+'navigation-denied')
-        except WebDriverException as error:
-            print('Firefox reported a cancelled navigation', type(error).__name__)
+        driver.execute_script("setTimeout(()=>location.assign('/navigation-denied'), 50)")
+        wait.until(lambda _: '/observed-cancellation' in hits or '/navigation-denied' in hits)
+        assert '/observed-cancellation' in hits, hits
         assert '/navigation-allowed' in hits and '/navigation-denied' not in hits, hits
+        driver.set_page_load_timeout(15)
         driver.get(url+'navigation-allowed-again')
         assert driver.find_element('id','reached').is_displayed()
         print('Firefox passed document blocking, exceptions and dynamic sponsored card checks')
