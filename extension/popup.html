@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Fari Guard</title><link rel="stylesheet" href="style.css"></head>
+<body class="panel">
+<header><img src="shield.svg" width="30" height="32" alt=""><strong>Fari Guard</strong>
+<button class="quiet right" id="settings" title="Filter lists and preferences">Settings ↗</button></header>
+<main>
+<p id="status" role="status">Reading this tab…</p>
+<section id="sitePanel" hidden>
+<div class="hero">
+<div class="domain"><i></i><b id="domain"></b></div>
+<div class="metrics"><div><strong id="blocked"></strong>Blocked</div><div><strong id="popups"></strong>Popups</div><div><strong id="cleaned"></strong>Links cleaned</div></div>
+</div>
+<nav><button id="protect" aria-pressed="true">Protection</button><button id="repair" aria-pressed="false">Fix this site</button></nav>
+<div id="protection">
+<label for="mode">Site profile</label>
+<select id="mode">
+<option value="balanced">Balanced</option><option value="streaming">Streaming</option><option value="strict">Strict</option><option value="maximum">Maximum</option><option value="custom">Custom</option><option value="off">Off on this site</option>
+</select>
+<p id="description"></p><div id="custom" hidden></div>
+<label class="check"><input type="checkbox" id="clean">Clean tracking parameters from links</label>
+<button class="primary" id="apply">Apply &amp; reload</button>
+<div class="flex"><button id="pick">Hide an element</button><button id="unhide">Undo hide</button></div>
+</div>
+<div id="troubleshoot" hidden>
+<div id="trial"></div>
+<label for="duration">Allow one service for</label>
+<select id="duration"><option value="30">30 seconds</option><option value="300" selected>5 minutes</option><option value="3600">1 hour</option><option value="0">This tab on this site</option></select>
+<p>Try one blocked request type at a time. This reloads the page and may let a tracker connect.</p>
+<div id="rows"></div>
+<div id="saved"></div>
+</div>
+<footer id="list"></footer>
+</section>
+</main>
+<script src="popup.js"></script></body></html>

@@ -1,0 +1,61 @@
+{
+  "manifest_version": 2,
+  "name": "Fari Guard",
+  "version": "0.1.0",
+  "description": "Filter ads and trackers, clean shared links and control individual services on each website.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "{cf7140b7-59ab-4586-b3d5-f633bf9f31cb}",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
+    }
+  },
+  "icons": {
+    "48": "shield.svg",
+    "96": "shield.svg"
+  },
+  "permissions": [
+    "<all_urls>",
+    "webRequest",
+    "webRequestBlocking",
+    "storage",
+    "tabs",
+    "alarms",
+    "webNavigation"
+  ],
+  "background": {
+    "scripts": [
+      "engine.js",
+      "background.js"
+    ],
+    "persistent": true
+  },
+  "browser_action": {
+    "default_title": "Fari Guard",
+    "default_popup": "popup.html",
+    "default_icon": "shield.svg"
+  },
+  "options_ui": {
+    "page": "settings.html",
+    "open_in_tab": true
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": false
+    }
+  ],
+  "homepage_url": "https://github.com/Father-Web3/FariGuard",
+  "incognito": "not_allowed"
+}

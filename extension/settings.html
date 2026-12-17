@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Fari Guard · Settings</title><link rel="stylesheet" href="style.css"></head>
+<body class="settings"><header><img width="34" src="shield.svg" alt=""><strong>Fari Guard</strong><a class="right" href="https://github.com/Father-Web3/FariGuard" target="_blank" rel="noreferrer">GitHub ↗</a></header>
+<main><h1>Protection settings</h1>
+<p>Rules stay in this Firefox profile. Reload open pages after changing settings.</p>
+<section><h2>Domain protection</h2><b id="count"></b>
+<p>HaGeZi Multi Light · GPLv3 · <a href="https://github.com/hagezi/dns-blocklists" target="_blank" rel="noreferrer">Source</a></p>
+<div class="flex"><button id="update">Check for updates</button><button id="rollback">Use bundled list</button></div>
+<label class="check"><input id="auto" type="checkbox">Check daily for list updates</label>
+<p>Updates contact GitHub for the list only. Turn off daily updates before rolling back to keep the bundled list.</p></section>
+<section><h2>Browsing</h2>
+<label class="check"><input type="checkbox" id="cosmetic">Hide common ad containers</label>
+<label class="check"><input type="checkbox" id="popups">Close new tabs matching blocked domains</label>
+<label class="check"><input type="checkbox" id="fonts">Block third-party fonts</label>
+<label class="check"><input type="checkbox" id="clean">Clean tracking parameters by default</label>
+<label class="check"><input type="checkbox" id="badge">Show blocked count on toolbar</label>
+<p>Link cleaning can break special links. Profiles you save on individual sites override the default for link cleaning.</p></section>
+<section><h2>Personal filters</h2><p>Use one domain per line, including subdomains automatically. Allow rules take priority over block rules. These filters apply to resources and popups, leaving direct visits available.</p>
+<div class="flex"><label>Block<textarea id="block" spellcheck="false" placeholder="ads.example.org"></textarea></label>
+<label>Allow<textarea id="allow" spellcheck="false" placeholder="video.example.org"></textarea></label></div>
+<button class="primary" id="save">Save settings</button>
+<div class="flex"><button id="export">Export global settings</button><button id="import">Load global settings</button></div><input type="file" id="file" accept=".json" hidden>
+<p>Exports include global switches and both domain lists. Site-specific activity and settings stay on this device.</p></section>
+<section><h2>Saved sites</h2><p>Reset removes that site’s profile, hidden elements and saved exceptions.</p><div id="sites"></div></section>
+<p id="status" role="status" hidden></p></main><script src="settings.js"></script></body></html>

@@ -1,0 +1,64 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const crypto=require('node:crypto');
+const E=require('../extension/engine.js');
+const raw=fs.readFileSync('extension/light.txt','utf8');
+const list=E.list(raw);
+const site='news.example';
+const filter=E.compile(E.defaults,list.set);
+const req=(url,mode='balanced',type='script',extra={})=>filter({url,thirdParty:true,type,...extra},site,mode);
+test('bundled data is intact',()=>{
+  assert.ok(list.set.size>20000);
+  const hash=crypto.createHash('sha1').update('blob '+Buffer.byteLength(raw)+'\0'+raw).digest('hex');
+  assert.equal(hash,fs.readFileSync('extension/NOTICE.md','utf8').match(/[a-f0-9]{40}/)[0]);
+});
+test('reject truncated or substituted files',()=>{
+  assert.throws(()=>E.list(raw.slice(0,500)));
+  assert.throws(()=>E.list('<html>no list</html>'));
+  assert.throws(()=>E.list('*.com',false));
+});
+test('suffixes use DNS label boundaries',()=>{
+  assert.equal(E.suffix('a.b.example.org',new Set(['example.org'])),'example.org');
+  assert.equal(E.suffix('badexample.org',new Set(['example.org'])),'');
+  assert.equal(E.host('https://FOO.example.org./a'),'foo.example.org');
+  assert.equal(E.host('about:config'),'');
+});
+test('block common networks and a listed domain',()=>{
+  assert.ok(req('https://x.doubleclick.net/a').cancel);
+  assert.ok(req('https://'+[...list.set][0]+'/asset').cancel);
+  assert.equal(req('https://notdoubleclick.net/a'),null);
+  assert.equal(req('https://doubleclick.net/','balanced','main_frame'),null);
+  assert.equal(req('https://doubleclick.net/ad','off'),null);
+});
+test('profiles, first party and Firefox tracker flags',()=>{
+  const url='https://cdn.example.org/lib.js';
+  assert.equal(req(url),null);
+  assert.ok(req(url,'strict').cancel);
+  assert.equal(req(url,'strict','script',{thirdParty:false}),null);
+  assert.equal(req(url,'streaming','media'),null);
+  assert.ok(req(url,'streaming','beacon').cancel);
+  assert.ok(req(url,'maximum','media').cancel);
+  assert.ok(req(url,'balanced','image',{urlClassification:{thirdParty:['fingerprinting']}}).cancel);
+  assert.ok(req('https://news.example/pagead/a','balanced','script',{thirdParty:false}).cancel);
+});
+test('rules and exceptions are scoped by hostname and request type',()=>{
+  const f=E.compile({...E.defaults,block:['example.net'],allow:['cdn.example.net'],
+    sites:{[site]:{types:['media'],rules:{'a.example.net|script':'allow'}}}});
+  const d={url:'https://a.example.net',type:'script',thirdParty:true};
+  assert.equal(f(d,site,'balanced'),null);
+  assert.ok(f(d,'other.example','balanced').cancel);
+  assert.ok(f({...d,type:'image'},site,'balanced').cancel);
+  assert.equal(f({...d,url:'https://cdn.example.net'},site,'balanced'),null);
+  assert.ok(f({...d,url:'https://video.example.org',type:'media'},site,'custom').cancel);
+});
+test('link cleaning preserves fragments, repeated values, signatures and POST',()=>{
+  assert.equal(E.clean('https://x.test/?utm_a=A&y=1%20b&y=2&gclid=b#c#d'),'https://x.test/?y=1%20b&y=2#c#d');
+  for(const k of ['X-Amz-Signature','sig','state','code','token','%xy']){
+    const u='https://x.test/?utm_x=a&'+k+'=z';assert.equal(E.clean(u),u);
+  }
+  const f=E.compile({...E.defaults,clean:true});
+  const d={url:'https://x.test/?utm_source=x',type:'main_frame',method:'POST'};
+  assert.equal(f(d,site,'balanced'),null);
+  assert.equal(f({...d,method:'GET'},site,'balanced').redirectUrl,'https://x.test/');
+});

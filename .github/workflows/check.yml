@@ -1,0 +1,30 @@
+name: Firefox checks
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Check source and policies
+        run: |
+          for file in extension/*.js; do node --check "$file"; done
+          node --test tests/*.test.js
+          python3 build.py
+      - name: Test temporary installation in Firefox
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install selenium==4.35.0
+          .venv/bin/python tests/firefox.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: FariGuard-test-build
+          path: dist/
+          if-no-files-found: error

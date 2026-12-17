@@ -1,0 +1,14 @@
+# Contribute to Fari Guard
+
+Fork the repository, create a branch, make a focused change and open a pull request against main. Describe the behavior before and after, identify permissions or data flow changes and add a regression test. Contributions are under GPL-3.0. Anyone can propose changes. Maintainers review and merge them.
+
+- extension/engine.js implements matching and link cleaning.
+- extension/background.js connects Firefox request events, settings and per-tab state.
+- extension/content.js handles page cleanup and element selection.
+- extension/popup.* and settings.* contain the interface.
+
+Run `node --test tests/*.test.js` and `python3 build.py`. For the integration check, install Selenium 4.35.0 in a virtual environment with Firefox and geckodriver available, then run `python tests/firefox.py`. The check compares the same local page with and without the extension in a disposable browser profile.
+
+Manually verify profile changes, exceptions, element hiding and undo, list update failure, and settings import/export. Test legitimate sign-in, payment and video flows using sample sites. Never post tokens, account details or raw browsing logs. Report security issues privately through GitHub when available.
+
+For a bundled data refresh, use the source linked in extension/NOTICE.md, preserve the file and its header, update the blob ID, version and README count, and run all tests. Do not fetch or execute remote scripts. No contributor needs a Mozilla signing key. Keep credentials out of the repository.
