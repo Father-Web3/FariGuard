@@ -2,7 +2,31 @@
 
 Feature work is on hold while we check filter behavior, site compatibility and runtime cost. Fari Guard uses its own parser. The numbers below compare two versions of that parser.
 
-## Stage 3 preview · 0.3.0
+## Stage 3 progress · 0.3.1
+
+Stage 3 is open. Stage 4 remains on hold. The [Firefox comparison](https://github.com/Father-Web3/FariGuard/actions/runs/50145063568) measured 95.90% acceptance against the 99% target. That is active rules divided by active plus skipped lines across the four optional lists. Duplicates, cancelled rules and cancellation directives are counted separately. Acceptance does not measure ad removal.
+
+Both engines compiled the same inputs in Firefox 161.0. The last column is a subset of skipped lines. It includes branches for other platforms and unrecognized conditions. Treating those lines consistently avoids rewarding the engine for simply relabeling skipped rules.
+
+| Optional list | 0.3.0 active | 0.3.1 active | 0.3.0 skipped | 0.3.1 skipped | Inactive conditions |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| EasyList | 80,998 | 81,138 | 1,495 | 1,355 | 0 |
+| EasyPrivacy | 56,889 | 56,889 | 191 | 191 | 0 |
+| Turkish | 5,167 | 5,177 | 1,432 | 1,422 | 450 |
+| Russian | 15,238 | 15,283 | 3,848 | 3,803 | 1,726 |
+| Combined | 158,292 | 158,487 | 6,966 | 6,771 | 2,176 |
+
+The [automated checks](https://github.com/Father-Web3/FariGuard/actions/runs/50145063744) cover 52 tests and a temporary Firefox installation. Eight fixed reference patterns were compared with the bounded matcher on 4,928 generated inputs. Separate checks cover unknown conditions, upgrade recovery, link auditing attributes and changing Georgian labels. The opt-in Georgian pack compiled 3 network and 11 cosmetic rules. It is separate from the four-list totals.
+
+The public-page smoke test used fresh profiles with no extension, default protection, and four optional lists plus Georgian protection. Seven of eight sites showed the required element and navigation links in every profile. Civil Georgia and Publika passed. The 1TV control and both extension profiles returned only two links and no matching navigation element, so the 1TV result is inconclusive.
+
+The four-list matcher replay covered 342 requests from these visits. Both engines made the same decisions and blocked 25 requests. The median batch time per request went from 30.7 to 31.68 µs. The 95th percentile went from 33.14 to 33.63 µs. This comparison excludes network time and DOM scanning. A [prior run](https://github.com/Father-Web3/FariGuard/actions/runs/50144588559) measured 29.73 to 39.47 µs at the 95th percentile. Keep monitoring tail latency on stable inputs before making any speed claim.
+
+### Open work
+
+Investigate unsupported exceptions and region-specific rules. Keep arbitrary list code disabled. Broader pattern support, procedural selectors and fixed local operations need their own failure cases. Expand controlled Georgian fixtures and verify site functionality beyond page markers before competitive testing.
+
+## Previous Stage 3 preview · 0.3.0
 
 Stage 2 finished with a [navigation and download safety pass](https://github.com/Father-Web3/FariGuard/actions/runs/50141799205). Ordinary resource rules no longer close tabs or block top-level redirects. Base-list updates enforce the transfer size limit as the response is read, including when the server omits a length header.
 
@@ -24,7 +48,7 @@ The [first comparison](https://github.com/Father-Web3/FariGuard/actions/runs/501
 
 The [41 automated tests](https://github.com/Father-Web3/FariGuard/actions/runs/50142861810) cover a matrix of 7,200 decisions across four-site scopes, resource types, rule orders, blocks and exceptions. The disposable Firefox test checks native selectors, exceptions, allowed content, and rejection of extra CSS declarations. Neither the test scripts nor downloaded subscriptions are bundled.
 
-### Remaining Stage 3 work
+### Issues identified in 0.3.0
 
 - Audit unsupported exceptions and site breakage before adding broader matching. The benchmark groups skipped lines by approximate syntax family. Conditional sections, scriptlets and arbitrary styling remain substantial gaps.
 - Keep unsupported filters inactive. Design bounded pattern matching and explicitly reviewed local operations before expanding regular expression or procedural support. Never execute downloaded code.
@@ -62,7 +86,7 @@ Firefox visited five public pages in fresh profiles with no extension, the unmod
 | Hacker News | Story link |
 | The Guardian | Dated article link |
 
-These are smoke tests. They do not establish ad removal rates, accessibility, playback, consent behavior or successful account and checkout flows. A missing control is inconclusive. The live job fails if fewer than three controls work or a working control loses its marker with protection enabled. Recheck timeouts and site changes before attributing them to blocking.
+These are smoke tests. They do not establish ad removal rates, accessibility, playback, consent behavior or successful account and checkout flows. A missing control is inconclusive. This historical run required three working controls. The current live job requires at least five working controls including one Georgian site, and fails if a working control loses its marker with protection enabled. Recheck timeouts and site changes before attributing them to blocking.
 
 ### Performance
 
