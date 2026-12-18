@@ -109,12 +109,12 @@ def package(folder, mode, server):
     return target
 
 
-def browser(addon):
+def browser(addon, *, allow_muted=False):
     opts = Options()
     opts.add_argument('-headless')
     opts.page_load_strategy = 'eager'
     opts.set_preference('permissions.default.desktop-notification', 2)
-    opts.set_preference('media.autoplay.default', 5)
+    opts.set_preference('media.autoplay.default', 1 if allow_muted else 5)
     driver = webdriver.Firefox(options=opts)
     try:
         driver.set_window_size(1440, 960)

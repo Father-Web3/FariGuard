@@ -72,12 +72,13 @@ def local(folder, xpi):
         try:
             for addon in (None, xpi):
                 server.paths = set()
-                with browser(addon) as driver:
+                with browser(addon, allow_muted=True) as driver:
                     driver.set_script_timeout(35)
                     driver.get(f'http://127.0.0.1:{server.server_port}/')
+                    driver.find_element('id', 'start').click()
                     result = driver.execute_async_script("""
                       const done=arguments[0];
-                      exercise().then(done).catch(e=>done({error:e.message}));
+                      window.fixtureResult.then(done);
                     """)
                     print('VIDEO', driver.capabilities['browserVersion'], bool(addon), result,
                           sorted(server.paths), flush=True)
@@ -132,7 +133,7 @@ def live(xpi):
     lines = ['## Public video playback', '',
              '| Player | Clean | Fari Guard | Outcome | Ad indicator (clean / Fari) |',
              '| --- | --- | --- | --- | --- |']
-    with browser(None) as clean, browser(xpi) as fari:
+    with browser(None, allow_muted=True) as clean, browser(xpi, allow_muted=True) as fari:
         assert clean.capabilities['browserVersion'] == fari.capabilities['browserVersion']
         print('Firefox', clean.capabilities['browserVersion'], flush=True)
         for i, (name,url) in enumerate(PLAYERS.items()):
