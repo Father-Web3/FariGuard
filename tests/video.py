@@ -204,7 +204,8 @@ def sample(driver, url, wrapper=None, *, retry=False):
               const entries = performance.getEntriesByType('resource');
               const chunks = entries.filter(r=>/\\.(m4s|mp4|m3u8|mpd)([?#]|$)|\\/segment(s)?\\//i.test(r.name));
               return {chunks:chunks.length, errors:chunks.filter(r=>r.responseStatus>=400).length,
-                      buffered:Array.from(document.querySelectorAll('video')).some(v=>v.buffered.length>0)};
+                      buffered:Array.from(document.querySelectorAll('video')).map(v=>
+                        v.buffered.length ? [v.buffered.start(0),v.buffered.end(0)] : [])};
             """)
             print('Video network', stats, flush=True)
         if 'seconds' in row and not row['ad']:
@@ -278,7 +279,7 @@ def profile_sample(addon, headed, interactive, name, url, wrapper):
     return ('window lost', False), None
 
 
-def live(xpi, headed, interactive=False, only=None):
+def live(xpi, headed, interactive=False, only=None, reverse=False):
     lines = ['## Public video playback', '',
              '| Player | Clean | Fari Guard | Outcome | Ad indicator (clean / Fari) |',
              '| --- | --- | --- | --- | --- |']
@@ -290,7 +291,7 @@ def live(xpi, headed, interactive=False, only=None):
         for i, (name,url) in enumerate(players.items()):
             profiles = [('clean',None),('fari',xpi)]
             results = {}
-            for mode, addon in profiles[::(-1 if i%2 else 1)]:
+            for mode, addon in profiles[::(-1 if (i+int(reverse))%2 else 1)]:
                 results[mode], version = profile_sample(addon, headed, interactive, name, url, wrappers.get(name))
                 if version:
                     if not versions:
@@ -330,6 +331,7 @@ def main():
     parser.add_argument('--strict', action='store_true',
                         help='Require every public pair and a confirmed sample ad cancellation')
     parser.add_argument('--player', choices=list({**PLAYERS, **EMBEDS}), help='Retry one public player only')
+    parser.add_argument('--reverse', action='store_true', help='Start with the protected profile')
     args = parser.parse_args()
     if args.player and (not args.live or args.strict):
         parser.error('--player requires --live and cannot satisfy --strict')
@@ -342,7 +344,7 @@ def main():
         xpi = folder/'fari.xpi'
         shutil.copyfile('dist/FariGuard.zip', xpi)
         if args.live:
-            lines, usable, review, status = live(xpi, args.headed, args.interactive, args.player)
+            lines, usable, review, status = live(xpi, args.headed, args.interactive, args.player, args.reverse)
         else:
             lines = local(folder, xpi)
     summary = '\n'.join(lines)
