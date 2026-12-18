@@ -83,13 +83,13 @@ jobs:
           python3 build.py
           python3 -m venv .venv
           .venv/bin/pip install -q selenium==4.35.0
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends ffmpeg
+          fi
           if [[ "${{ matrix.profile }}" == live ]]; then
             .venv/bin/python tests/video.py --live
           else
-            if ! command -v ffmpeg >/dev/null; then
-              sudo apt-get update -qq
-              sudo apt-get install -y -qq --no-install-recommends ffmpeg
-            fi
             .venv/bin/python tests/video.py
           fi
   verify:

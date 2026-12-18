@@ -175,6 +175,12 @@ def live(xpi):
     with browser(None, allow_muted=True) as clean, browser(xpi, allow_muted=True) as fari:
         assert clean.capabilities['browserVersion'] == fari.capabilities['browserVersion']
         print('Firefox', clean.capabilities['browserVersion'], flush=True)
+        codecs = clean.execute_script("""
+          const v = document.createElement('video');
+          return ['video/mp4; codecs="avc1.42E01E"', 'video/webm; codecs="vp8"']
+            .map(type => v.canPlayType(type) || 'unsupported');
+        """)
+        print('Codecs H.264 / VP8', codecs, flush=True)
         for i, (name,url) in enumerate(PLAYERS.items()):
             profiles = [('clean',clean),('fari',fari)]
             results = {}
