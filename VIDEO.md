@@ -1,13 +1,15 @@
 # Stage 3.5 · Batch 2 video playback
 
-**Partially verified.** The [paired Linux and macOS run](https://github.com/Father-Web3/FariGuard/actions/runs/50314041183) used Firefox 162 and Fari Guard 0.3.4. Both platforms returned the same results. The Linux public run used a virtual display and macOS ran headless.
+**Five of six playback checks verified across environments.** The public Linux and macOS [baseline](https://github.com/Father-Web3/FariGuard/actions/runs/50314041183) used Firefox 162. A separate interactive Firefox 162.0.1 run on macOS used the same 0.3.4 ZIP and confirmed both YouTube checks. No YouTube ad indicator appeared in either profile. The original Vimeo clip remained inconclusive. The interactive session lost a window after collecting those three rows and did not complete the strict suite.
+
+The [updated harness](https://github.com/Father-Web3/FariGuard/actions/runs/50316525392) isolates each playback profile and retries a discarded window once. It preserves failed controls as inconclusive. The [second Vimeo example](https://github.com/Father-Web3/FariGuard/actions/runs/50317468505) is a separate diagnostic.
 
 ## Results
 
 | Check | Clean Firefox | Fari Guard | Outcome |
 | --- | --- | --- | --- |
-| YouTube watch page | Verification prompt | Verification prompt | Inconclusive |
-| YouTube iframe | No media source | No media source | Inconclusive |
+| YouTube watch page · local | Playing | Playing | Pass |
+| YouTube iframe · local | Playing | Playing after manual retry | Pass |
 | Vimeo iframe | Not ready | Not ready | Inconclusive |
 | HLS.js demo | Playing | Playing | Pass |
 | MDN WebM | Playing | Playing | Pass |
@@ -20,9 +22,9 @@ The [Google IMA single inline linear test tag](https://developers.google.com/int
 
 ## Outstanding evidence
 
-Do not close Batch 2 based on the green workflow alone. Obtain clean playback on YouTube watch, YouTube embed and Vimeo, compare each with Fari Guard, and record any in-stream ad evidence separately. A missing indicator cannot establish successful YouTube ad blocking.
+Do not close Batch 2 based on the green workflow alone. Verify the original Vimeo player against a usable control and record any YouTube in-stream ad evidence separately. A missing indicator cannot establish successful YouTube ad blocking.
 
-From a trusted Fari Guard checkout on macOS, run `bash tests/video-mac.command` with Python 3 and Firefox installed. The launcher builds the local ZIP, downloads Selenium 4.35.0 into a temporary environment and allows Selenium Manager to obtain geckodriver. It opens temporary profiles and offers a manual retry on the same player for unsuccessful YouTube or Vimeo observations. Do not sign in. The local interactive path requires a person at the browser and has not been verified end to end.
+From a trusted Fari Guard checkout on macOS, run `bash tests/video-mac.command` with Python 3 and Firefox installed. The launcher builds the local ZIP, downloads Selenium 4.35.0 into a temporary environment and allows Selenium Manager to obtain geckodriver. It opens temporary profiles and offers a manual retry on the same player for unsuccessful YouTube or Vimeo observations. Do not sign in. Use `bash tests/video-mac.command vimeo` for the original clip or `bash tests/video-mac.command second` for the diagnostic clip. A single-player test does not count as a full strict run.
 
 ## Method
 
