@@ -1,0 +1,33 @@
+name: Global Firefox compatibility
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  public:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[global]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Compare public homepages in fresh profiles
+        run: |
+          python3 build.py
+          python3 -m venv .venv
+          .venv/bin/pip install -q selenium==4.35.0
+          .venv/bin/python tests/global_firefox.py --count 20 --shard ${{ matrix.shard }} | tee global-${{ matrix.shard }}.log
+        shell: bash
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: sites-${{ matrix.shard }}
+          path: global-*.log
+          if-no-files-found: error
