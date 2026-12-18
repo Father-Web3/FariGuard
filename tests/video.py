@@ -109,11 +109,12 @@ def local(folder, xpi):
             'and four-chunk Media Source Extensions playback.']
 
 
-def sample(driver, url, wrapper=None):
+def sample(driver, url, wrapper=None, *, retry=False):
     ad_seen = False
     try:
         driver.switch_to.window(driver.current_window_handle)
-        driver.get(wrapper or url)
+        if not retry:
+            driver.get(wrapper or url)
         if wrapper:
             driver.switch_to.frame(driver.find_element('css selector', 'iframe'))
         host = urlsplit(url).hostname
@@ -209,7 +210,7 @@ def measured_ad(folder, tag, headed):
             sink.shutdown()
 
 
-def live(xpi, headed):
+def live(xpi, headed, interactive=False):
     lines = ['## Public video playback', '',
              '| Player | Clean | Fari Guard | Outcome | Ad indicator (clean / Fari) |',
              '| --- | --- | --- | --- | --- |']
@@ -229,8 +230,17 @@ def live(xpi, headed):
             profiles = [('clean',clean),('fari',fari)]
             results = {}
             for mode, driver in profiles[::(-1 if i%2 else 1)]:
-                results[mode] = sample(driver, url, wrappers.get(name))
+                result = sample(driver, url, wrappers.get(name))
                 driver.switch_to.default_content()
+                if interactive and result[0] != 'playing' and (name in EMBEDS or name == 'YouTube watch'):
+                    print(f'{name} ({mode}): {result[0]}. Use only the temporary Firefox window.')
+                    print('If prompted, verify manually or start playback. Do not sign in or skip ads.')
+                    choice = input('Press Return to measure the open player again, or s to keep the result: ')
+                    if not choice.strip():
+                        state, seen = sample(driver, url, wrappers.get(name), retry=True)
+                        result = state, seen or result[1]
+                        driver.switch_to.default_content()
+                results[mode] = result
                 driver.get('about:blank')
             (a, ad_a), (b, ad_b) = results['clean'], results['fari']
             outcome = playback_outcome(a,b)
@@ -256,9 +266,13 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--live', action='store_true')
     parser.add_argument('--headed', action='store_true')
+    parser.add_argument('--interactive', action='store_true',
+                        help='Allow one manual retry on the open YouTube or Vimeo player')
     parser.add_argument('--strict', action='store_true',
                         help='Require every public pair and a confirmed sample ad cancellation')
     args = parser.parse_args()
+    if args.interactive and (not args.live or not args.headed or os.environ.get('CI')):
+        parser.error('--interactive requires --live --headed outside CI')
     if args.strict and not args.live:
         parser.error('--strict requires --live')
     with tempfile.TemporaryDirectory() as temp:
@@ -266,7 +280,7 @@ def main():
         xpi = folder/'fari.xpi'
         shutil.copyfile('dist/FariGuard.zip', xpi)
         if args.live:
-            lines, usable, review, status = live(xpi, args.headed)
+            lines, usable, review, status = live(xpi, args.headed, args.interactive)
         else:
             lines = local(folder, xpi)
     summary = '\n'.join(lines)

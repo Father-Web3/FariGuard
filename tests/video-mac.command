@@ -1,0 +1,12 @@
+#!/bin/bash
+# Run from a trusted checkout on macOS. Keep browser profiles and Python packages temporary.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+python3 build.py
+python3 -m venv "$tmp/venv"
+"$tmp/venv/bin/python" -m pip install --disable-pip-version-check -q selenium==4.35.0
+export SE_AVOID_STATS=true
+export SE_CACHE_PATH="$tmp/selenium"
+"$tmp/venv/bin/python" tests/video.py --live --headed --interactive --strict
