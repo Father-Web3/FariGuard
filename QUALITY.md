@@ -1,10 +1,47 @@
 # Firefox quality report
 
-Feature work is on hold while we check filter behavior, site compatibility and runtime cost. Fari Guard uses its own parser. The numbers below compare two versions of that parser.
+## Stage 3 complete · 0.3.4
 
-## Stage 3 progress · 0.3.3
+[Firefox quality run](https://github.com/Father-Web3/FariGuard/actions/runs/50208362626) · [Installation and behavior tests](https://github.com/Father-Web3/FariGuard/actions/runs/50208362568) · [Tested source](https://github.com/Father-Web3/FariGuard/commit/150c3181a905095d07a70ae67ac117ccf502719f)
 
-**The overall 99% target remains open.** The [live Firefox comparison](https://github.com/Father-Web3/FariGuard/actions/runs/50205447447) measured 97.225% acceptance across the four optional lists. Version 0.3.3 compiled 1,850 more rules than 0.3.2 on the same inputs. It adds internationalized domain names, entity matching with a local Public Suffix List, more scoped layout fixes and nested label checks. Explicit document blocking requires a separate opt-in. The extension ID and permissions are unchanged.
+**99.062% of Firefox-applicable rules compiled.** Stage 3 requires at least 99% on this measure plus passing behavior tests. Version 0.3.4 compiled 883 additional rules on the same four subscriptions. It adds bounded layout changes, text label traversal, class and attribute cleanup, DNS masks and fixed local responses. No new permissions are required.
+
+| Scope | Compiled | Denominator | Acceptance |
+| --- | ---: | ---: | ---: |
+| Firefox-applicable rules | 161,654 | 163,184 | 99.062% |
+| Historical measure including inactive branches | 161,654 | 165,360 | 97.759% |
+| Estimated Firefox network subset | 121,935 | 122,400 | 99.62% |
+
+The quality job checks the unrounded Firefox score. It excludes only 2,176 known inactive lines from the historical denominator. Unknown conditions remain in scope. Both measures count exceptions and opt-in rules. Duplicate, cancelled and cancellation lines are tracked separately. The remaining 1,530 applicable skips include unsupported scriptlets, procedural selectors and network modifiers. These scores measure parser acceptance. Actual ad removal varies by site and settings.
+
+| Subscription | 0.3.3 compiled | 0.3.4 compiled | Skipped | Known inactive |
+| --- | ---: | ---: | ---: | ---: |
+| EasyList | 82,333 | 82,393 | 206 | 0 |
+| EasyPrivacy | 56,943 | 57,000 | 80 | 0 |
+| Turkish | 5,503 | 5,717 | 882 | 450 |
+| Russian | 15,992 | 16,544 | 2,538 | 1,726 |
+
+### Behavior and performance
+
+All 72 automated tests passed. A temporary Firefox installation checked local script substitution without a server hit, site-specific layout changes, element removal, class cleanup, label traversal, navigation exceptions, dynamic Georgian text and icon decoding.
+
+Civil Georgia, Publika, Wikipedia, Python, MDN, Hacker News and The Guardian showed the expected content in clean, default and four-list Firefox 162 profiles. 1TV Georgia was inconclusive in all three profiles, including the clean control. No live request in this sample used a local substitute. The controlled script fixture exercised that path.
+
+Firefox replayed 340 requests from 8 sites with zero decision changes. Both builds blocked 25 requests. The updated replay also distinguishes local responses from blocks and allows. The separate Node.js workload returned identical hashes for 1,000 decisions.
+
+| Same-input comparison | 0.3.3 | 0.3.4 |
+| --- | ---: | ---: |
+| Firefox list compilation | 476 ms | 426 ms |
+| Firefox median batch time per request | 20.1 µs | 20.1 µs |
+| Firefox 95th percentile batch time per request | 20.59 µs | 21.08 µs |
+| Node.js estimated retained heap | 36.03 MiB | 36.91 MiB |
+| Node.js median batch time per request | 6.19 µs | 6.45 µs |
+
+Timing varies with runner and traffic. Firefox replay measures the decision function and excludes page rendering, network latency and initial suffix table loading. The separate Node.js heap estimate includes suffix data.
+
+## Previous Stage 3 progress · 0.3.3
+
+The original overall target was still open in 0.3.3. The [live Firefox comparison](https://github.com/Father-Web3/FariGuard/actions/runs/50205447447) measured 97.225% acceptance across the four optional lists. Version 0.3.3 compiled 1,850 more rules than 0.3.2 on the same inputs. It adds internationalized domain names, entity matching with a local Public Suffix List, more scoped layout fixes and nested label checks. Explicit document blocking requires a separate opt-in. The extension ID and permissions are unchanged.
 
 | Scope | Compiled | Denominator | Acceptance |
 | --- | ---: | ---: | ---: |
