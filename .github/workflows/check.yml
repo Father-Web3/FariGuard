@@ -68,7 +68,7 @@ jobs:
         profile: >-
           ${{ fromJSON((inputs.suite == 'vimeo' || contains(github.event.head_commit.message, '[vimeo]'))
             && '["vimeo","vimeo-offset","vimeo-secondary"]' || contains(github.event.head_commit.message, '[vimeo-start]')
-            && '["vimeo-click","vimeo-progressive","vimeo-secondary"]' || contains(github.event.head_commit.message, '[video-mac]')
+            && '["vimeo-click","vimeo-progressive","vimeo-compact","vimeo-secondary"]' || contains(github.event.head_commit.message, '[video-mac]')
             && '["local","live","mac"]' || '["local","live"]') }}
     if: >-
       inputs.suite == 'video' || inputs.suite == 'vimeo' || inputs.suite == 'batch' || inputs.suite == 'full' ||
@@ -100,6 +100,8 @@ jobs:
           fi
           if [[ "${{ matrix.profile }}" == vimeo ]]; then
             xvfb-run -a .venv/bin/python tests/video.py --live --headed --player Vimeo
+          elif [[ "${{ matrix.profile }}" == vimeo-compact ]]; then
+            FARI_COMPACT_EMBED=1 xvfb-run -a .venv/bin/python tests/video.py --live --headed --player Vimeo
           elif [[ "${{ matrix.profile }}" == vimeo-click ]]; then
             xvfb-run -a .venv/bin/python tests/video.py --live --headed --player "Vimeo click"
           elif [[ "${{ matrix.profile }}" == vimeo-progressive ]]; then

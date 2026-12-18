@@ -12,6 +12,7 @@ from pathlib import Path
 from threading import Thread
 from urllib.parse import urlsplit
 
+from selenium.webdriver.common.action_chains import ActionChains
 from selenium.common.exceptions import (InvalidSessionIdException, NoSuchWindowException,
                                          TimeoutException, WebDriverException)
 
@@ -28,7 +29,6 @@ PLAYERS = {
 }
 BUTTONS = {
     'www.youtube.com': '.ytp-large-play-button, .ytp-play-button[data-title-no-tooltip="Play"]',
-    'player.vimeo.com': 'button[aria-label="Play"], button[aria-label="Play (k)"]',
 }
 SAMPLE = """
 const videos = Array.from(document.querySelectorAll('video'));
@@ -171,12 +171,22 @@ def sample(driver, url, wrapper=None, *, retry=False):
                     return diagnostic, ad_seen
             if vimeo and time.monotonic() >= player_attempt:
                 # Leave startup to Vimeo. Use its visible control only if paused.
-                player_attempt = deadline
+                player_attempt = time.monotonic()+3
                 if driver.execute_script("return ![...document.querySelectorAll('video')].some(v=>!v.paused)"):
-                    for button in driver.find_elements('css selector', BUTTONS[host]):
-                        if button.is_displayed() and button.is_enabled():
+                    body = driver.find_element('tag name', 'body')
+                    ActionChains(driver).move_to_element(body).perform()
+                    for button in driver.find_elements('css selector', 'button'):
+                        if (button.is_displayed() and button.is_enabled() and
+                                button.accessible_name.lower().strip() in ('play', 'play (k)', 'play video')):
                             button.click()
+                            print('Vimeo Play clicked', flush=True)
+                            player_attempt = deadline
                             break
+                    else:
+                        if driver.find_elements('css selector', 'video'):
+                            body.send_keys('k')
+                            print('Vimeo keyboard play requested', flush=True)
+                            player_attempt = deadline
             row = driver.execute_script(SAMPLE, not vimeo and time.monotonic() >= attempted)
             if not row:
                 return 'navigation changed', ad_seen

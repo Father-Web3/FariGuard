@@ -1,4 +1,5 @@
 """Host real iframe players and request only Google's published IMA test tag."""
+import os
 import secrets
 from contextlib import contextmanager
 from html import escape
@@ -45,8 +46,10 @@ def player_host():
         pages = {}
         for i, (name, url) in enumerate(EMBEDS.items()):
             path = f'/embed/{i}'
+            small = name == 'Vimeo' and os.getenv('FARI_COMPACT_EMBED') == '1'
+            width, height = (480, 270) if small else (960, 540)
             server.pages[path] = ('<!doctype html><title>Embedded playback</title>'
-                                  '<iframe width="960" height="540" allow="autoplay; fullscreen" '
+                                  f'<iframe width="{width}" height="{height}" allow="autoplay; fullscreen" '
                                   f'src="{escape(url, quote=True)}"></iframe>')
             pages[name] = base + path
         Thread(target=server.serve_forever, daemon=True).start()
