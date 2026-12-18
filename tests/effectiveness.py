@@ -111,6 +111,8 @@ def package(folder, mode, server):
 
 def browser(addon, *, allow_muted=False, headed=False):
     opts = Options()
+    if os.getenv('FARI_FIREFOX_BINARY'):
+        opts.binary_location = os.environ['FARI_FIREFOX_BINARY']
     if not headed:
         opts.add_argument('-headless')
     opts.page_load_strategy = 'eager'

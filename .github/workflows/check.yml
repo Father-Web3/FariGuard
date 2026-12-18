@@ -108,6 +108,30 @@ jobs:
           else
             .venv/bin/python tests/video.py
           fi
+  vimeo-esr:
+    if: >-
+      inputs.suite == 'vimeo' || (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      contains(github.event.head_commit.message, '[vimeo-esr]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Compare original Vimeo embed on Firefox ESR
+        run: |
+          python3 build.py
+          python3 -m venv .venv
+          .venv/bin/pip install -q selenium==4.35.0
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends ffmpeg
+          fi
+          curl --proto '=https' -fsSL --retry 2 'https://download.mozilla.org/?product=firefox-esr-latest-ssl&os=linux64&lang=en-US' -o "$RUNNER_TEMP/esr.tar.xz"
+          tar -xf "$RUNNER_TEMP/esr.tar.xz" -C "$RUNNER_TEMP"
+          export FARI_FIREFOX_BINARY="$RUNNER_TEMP/firefox/firefox"
+          "$FARI_FIREFOX_BINARY" --version | grep -i esr
+          xvfb-run -a .venv/bin/python tests/video.py --live --headed --player Vimeo
   vimeo-platform:
     if: >-
       inputs.suite == 'vimeo' || (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
