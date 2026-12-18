@@ -204,7 +204,8 @@ def sample(driver, url, wrapper=None, *, retry=False):
             stats = driver.execute_script("""
               const entries = performance.getEntriesByType('resource');
               const chunks = entries.filter(r=>/\\.(m4s|mp4|m3u8|mpd)([?#]|$)|\\/segment(s)?\\//i.test(r.name));
-              return {media:Array.from(document.querySelectorAll('video')).map(v=>({
+              return {status:performance.getEntriesByType("navigation")[0]?.responseStatus || 0,
+                      media:Array.from(document.querySelectorAll('video')).map(v=>({
                         ready:v.readyState,paused:v.paused,width:v.videoWidth,playing:v.played.length,
                         source:v.currentSrc.split(':')[0]==='blob'?'MSE':'direct',error:v.error?.code||0})),
                       chunks:chunks.length, errors:chunks.filter(r=>r.responseStatus>=400).length,
@@ -261,6 +262,7 @@ def measured_ad(folder, tag, headed):
 def profile_sample(addon, headed, interactive, name, url, wrapper):
     # Each measurement owns its window. Losing one session must not abort later sites.
     mode = 'fari' if addon else 'clean'
+    print('Measuring', name, mode, flush=True)
     for attempt in range(2):
         try:
             with browser(addon, allow_muted=True, headed=headed) as driver:

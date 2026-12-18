@@ -113,6 +113,8 @@ def browser(addon, *, allow_muted=False, headed=False):
     opts = Options()
     if os.getenv('FARI_FIREFOX_BINARY'):
         opts.binary_location = os.environ['FARI_FIREFOX_BINARY']
+    if os.getenv('FARI_DISABLE_MSE') == '1':
+        opts.set_preference('media.mediasource.enabled', False)
     if not headed:
         opts.add_argument('-headless')
     opts.page_load_strategy = 'eager'

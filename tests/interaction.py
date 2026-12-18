@@ -237,6 +237,8 @@ def live(xpi, strict=False):
     passed = review = 0
     with browser(None) as clean, browser(xpi) as fari:
         assert clean.capabilities['browserVersion'] == fari.capabilities['browserVersion']
+        for driver in (clean, fari):
+            driver.set_page_load_timeout(30)
         print('Firefox', clean.capabilities['browserVersion'])
         for i, (name,url) in enumerate(SITES.items()):
             profiles = [('clean',clean),('fari',fari)]

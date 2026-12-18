@@ -25,13 +25,13 @@ class PlayerChecks(unittest.TestCase):
     def test_local_frame_hosts_send_a_referrer_without_forwarding_paths(self):
         client = build_opener(ProxyHandler({}))
         with player_host() as (_, wrappers):
-            self.assertEqual(set(wrappers), {'YouTube embed','Vimeo','Vimeo offset','Vimeo second clip'})
-            for url in wrappers.values():
+            self.assertEqual(set(wrappers), {'YouTube embed','Vimeo','Vimeo click','Vimeo offset','Vimeo second clip'})
+            for name, url in wrappers.items():
                 with client.open(url, timeout=3) as page:
                     self.assertEqual(page.headers['Referrer-Policy'],'strict-origin-when-cross-origin')
                     body = page.read()
                     self.assertIn(b'<iframe', body)
-                    self.assertIn(b'autoplay=1&amp;', body)
+                    self.assertEqual(b'autoplay=1&amp;' in body, name != 'Vimeo click')
                     self.assertIn(b'allow="autoplay; fullscreen"', body)
 
 

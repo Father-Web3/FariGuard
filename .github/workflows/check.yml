@@ -67,12 +67,13 @@ jobs:
       matrix:
         profile: >-
           ${{ fromJSON((inputs.suite == 'vimeo' || contains(github.event.head_commit.message, '[vimeo]'))
-            && '["vimeo","vimeo-offset","vimeo-secondary"]' || contains(github.event.head_commit.message, '[video-mac]')
+            && '["vimeo","vimeo-offset","vimeo-secondary"]' || contains(github.event.head_commit.message, '[vimeo-start]')
+            && '["vimeo-click","vimeo-progressive","vimeo-secondary"]' || contains(github.event.head_commit.message, '[video-mac]')
             && '["local","live","mac"]' || '["local","live"]') }}
     if: >-
       inputs.suite == 'video' || inputs.suite == 'vimeo' || inputs.suite == 'batch' || inputs.suite == 'full' ||
       (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      (contains(github.event.head_commit.message, '[video]') || contains(github.event.head_commit.message, '[vimeo]') ||
+      (contains(github.event.head_commit.message, '[vimeo-start]') || contains(github.event.head_commit.message, '[video]') || contains(github.event.head_commit.message, '[vimeo]') ||
        contains(github.event.head_commit.message, '[batch]') ||
        contains(github.event.head_commit.message, '[full]')))
     runs-on: ${{ matrix.profile == 'mac' && 'macos-latest' || 'ubuntu-latest' }}
@@ -99,6 +100,10 @@ jobs:
           fi
           if [[ "${{ matrix.profile }}" == vimeo ]]; then
             xvfb-run -a .venv/bin/python tests/video.py --live --headed --player Vimeo
+          elif [[ "${{ matrix.profile }}" == vimeo-click ]]; then
+            xvfb-run -a .venv/bin/python tests/video.py --live --headed --player "Vimeo click"
+          elif [[ "${{ matrix.profile }}" == vimeo-progressive ]]; then
+            FARI_DISABLE_MSE=1 xvfb-run -a .venv/bin/python tests/video.py --live --headed --player Vimeo
           elif [[ "${{ matrix.profile }}" == vimeo-offset ]]; then
             xvfb-run -a .venv/bin/python tests/video.py --live --headed --reverse --player "Vimeo offset"
           elif [[ "${{ matrix.profile }}" == vimeo-secondary ]]; then
