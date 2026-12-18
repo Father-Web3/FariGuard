@@ -13,11 +13,11 @@ from urllib.parse import urlsplit
 from selenium.common.exceptions import TimeoutException, WebDriverException
 
 from effectiveness import browser
+from video_public import player_host, test_tag, DIAGNOSIS, EMBEDS
 
 PLAYERS = {
     'YouTube watch': 'https://www.youtube.com/watch?v=jNQXAC9IVRw',
-    'YouTube embed': 'https://www.youtube.com/embed/M7lc1UVf-VE',
-    'Vimeo': 'https://player.vimeo.com/video/76979871',
+    **EMBEDS,
     'HLS.js demo': 'https://hlsjs.video-dev.org/demo/',
     'MDN WebM': 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.webm',
     'HTML video': 'https://www.w3schools.com/html/html5_video.asp',
@@ -107,12 +107,15 @@ def local(folder, xpi):
             'and four-chunk Media Source Extensions playback.']
 
 
-def sample(driver, url):
+def sample(driver, url, wrapper=None):
     ad_seen = False
     try:
-        driver.get(url)
+        driver.switch_to.window(driver.current_window_handle)
+        driver.get(wrapper or url)
+        if wrapper:
+            driver.switch_to.frame(driver.find_element('css selector', 'iframe'))
         host = urlsplit(url).hostname
-        if host in BUTTONS and urlsplit(driver.current_url).hostname == host:
+        if host in BUTTONS and urlsplit(driver.execute_script('return location.href')).hostname == host:
             time.sleep(1)
             for button in driver.find_elements('css selector', BUTTONS[host]):
                 if button.is_displayed() and driver.execute_script(
@@ -127,8 +130,12 @@ def sample(driver, url):
         attempted = 0
         state = 'waiting'
         while time.monotonic() < deadline:
-            if urlsplit(driver.current_url).hostname != urlsplit(url).hostname:
+            if urlsplit(driver.execute_script('return location.href')).hostname != host:
                 return 'redirect', ad_seen
+            if time.monotonic() > deadline - 9:
+                diagnostic = driver.execute_script(DIAGNOSIS)
+                if diagnostic in ('verification prompt','player configuration error','embedding restricted'):
+                    return diagnostic, ad_seen
             row = driver.execute_script(SAMPLE, time.monotonic() >= attempted)
             if not row:
                 return 'navigation changed', ad_seen
@@ -160,19 +167,20 @@ def sample(driver, url):
             elif state == 'waiting':
                 state = 'insufficient progress'
             print('Media sample', host, state, round(row['seconds'],1), row['frames'], flush=True)
-        return state, ad_seen
+        return driver.execute_script(DIAGNOSIS) or state, ad_seen
     except TimeoutException:
         return 'timeout', ad_seen
     except WebDriverException:
         return 'browser error', ad_seen
 
 
-def live(xpi):
+def live(xpi, headed):
     lines = ['## Public video playback', '',
              '| Player | Clean | Fari Guard | Outcome | Ad indicator (clean / Fari) |',
              '| --- | --- | --- | --- | --- |']
     usable = 0
-    with browser(None, allow_muted=True) as clean, browser(xpi, allow_muted=True) as fari:
+    with player_host() as (tag, wrappers), browser(None, allow_muted=True, headed=headed) as clean, \
+            browser(xpi, allow_muted=True, headed=headed) as fari:
         assert clean.capabilities['browserVersion'] == fari.capabilities['browserVersion']
         print('Firefox', clean.capabilities['browserVersion'], flush=True)
         codecs = clean.execute_script("""
@@ -185,7 +193,8 @@ def live(xpi):
             profiles = [('clean',clean),('fari',fari)]
             results = {}
             for mode, driver in profiles[::(-1 if i%2 else 1)]:
-                results[mode] = sample(driver, url)
+                results[mode] = sample(driver, url, wrappers.get(name))
+                driver.switch_to.default_content()
                 driver.get('about:blank')
             (a, ad_a), (b, ad_b) = results['clean'], results['fari']
             outcome = 'inconclusive' if a != 'playing' else 'pass' if b == 'playing' else 'review'
@@ -193,6 +202,13 @@ def live(xpi):
             indicator = f'{ad_a} / {ad_b}' if name.startswith('YouTube') else 'unmeasured'
             lines.append(f'| {name} | {a} | {b} | {outcome} | {indicator} |')
             print(lines[-1], flush=True)
+        samples = []
+        for label, driver in [('Clean',clean),('Fari Guard',fari)]:
+            driver.switch_to.window(driver.current_window_handle)
+            result = test_tag(driver, tag)
+            print('VAST', label, result, flush=True)
+            samples.append(result)
+        lines.append(f'| Google VAST sample | {samples[0]} | {samples[1]} | diagnostic | — |')
     lines.append(f'\n{usable} playback pairs passed.')
     lines.extend(['', 'A missing ad indicator does not establish ad blocking. '
                   'Review differences before attributing them to the extension.'])
@@ -202,12 +218,13 @@ def live(xpi):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--live', action='store_true')
+    parser.add_argument('--headed', action='store_true')
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as temp:
         folder = Path(temp)
         xpi = folder/'fari.xpi'
         shutil.copyfile('dist/FariGuard.zip', xpi)
-        lines = live(xpi) if args.live else local(folder, xpi)
+        lines = live(xpi, args.headed) if args.live else local(folder, xpi)
     summary = '\n'.join(lines)
     print(summary)
     if os.getenv('GITHUB_STEP_SUMMARY'):

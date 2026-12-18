@@ -88,7 +88,7 @@ jobs:
             sudo apt-get install -y -qq --no-install-recommends ffmpeg
           fi
           if [[ "${{ matrix.profile }}" == live ]]; then
-            .venv/bin/python tests/video.py --live
+            xvfb-run -a .venv/bin/python tests/video.py --live --headed
           else
             .venv/bin/python tests/video.py
           fi
