@@ -1,0 +1,74 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Local playback probe</title>
+<video muted playsinline controls></video>
+<div class="ad-banner">Promotion</div><p id="caption">Program caption</p>
+<script>
+'use strict';
+const player = document.querySelector('video');
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+async function until(condition, label) {
+  const deadline = performance.now() + 6000;
+  while (!condition()) {
+    if (performance.now() > deadline) throw Error(label);
+    await delay(50);
+  }
+}
+function once(target, type) {
+  return new Promise((resolve, reject) => {
+    target.addEventListener(type, resolve, {once:true});
+    target.addEventListener('error', () => reject(Error(type)), {once:true});
+  });
+}
+const frames = () => player.getVideoPlaybackQuality().totalVideoFrames;
+async function advancing() {
+  const t = player.currentTime, n = frames();
+  await player.play();
+  await until(() => player.currentTime >= t + 0.4 && frames() > n && player.videoWidth > 0, 'stalled');
+}
+async function stream() {
+  const source = new MediaSource();
+  const opened = once(source, 'sourceopen');
+  player.src = URL.createObjectURL(source);
+  await opened;
+  const buffer = source.addSourceBuffer('video/webm; codecs="vp8"');
+  // Split the same WebM into ordered chunks. A chunk need not end at a frame.
+  for (let i = 0; i < 4; i++) {
+    const response = await fetch('/part/'+i);
+    if (!response.ok) throw Error('missing segment');
+    const bytes = await response.arrayBuffer();
+    const appended = once(buffer, 'updateend');
+    buffer.appendBuffer(bytes);
+    await appended;
+    if (i === 1) await advancing();
+  }
+  source.endOfStream();
+  await until(() => player.currentTime > 3.5 && !player.paused, 'stream stalled');
+  player.pause();
+}
+async function exercise() {
+  let ad = false;
+  player.src = '/pagead/preroll.webm';
+  try {
+    await advancing();
+    ad = true;
+  } catch (error) {
+    if (!player.error) throw error;
+  }
+  player.src = '/program.webm';
+  await advancing();
+  player.pause();
+  const t = player.currentTime;
+  await delay(300);
+  if (Math.abs(player.currentTime - t) > 0.1) throw Error('pause failed');
+  const sought = once(player, 'seeked');
+  player.currentTime = 3;
+  await sought;
+  if (Math.abs(player.currentTime - 3) > 0.2) throw Error('seek failed');
+  await advancing();
+  player.pause();
+  await stream();
+  return {ad, overlay:!!document.querySelector('.ad-banner').offsetHeight,
+          caption:!!document.querySelector('#caption').offsetHeight};
+}
+</script>
