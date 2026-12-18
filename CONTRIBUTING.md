@@ -9,6 +9,7 @@ Group related changes and their regression tests in one push. [Firefox checks](h
 | quick | none | Standard checks only |
 | quality | `[quality]` | Live lists, benchmarks and public page smoke tests |
 | effectiveness | `[effectiveness]` | Paired live ad and tracker measurements |
+| vimeo | `[vimeo]` | Independent Firefox comparisons for both Vimeo clips |
 | video | `[video]` | Controlled pre-roll, Media Source Extensions and public video playback |
 | batch | `[batch]` | Quality, effectiveness, video and the saved follow-up panel |
 | full | `[full]` | Quality, effectiveness, video and the complete global panel |

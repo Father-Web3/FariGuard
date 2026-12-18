@@ -60,7 +60,7 @@ return {state:v.error?'media error':v.paused?'paused':'waiting',ad,
         reason:['NotAllowedError','NotSupportedError','AbortError'].includes(probe.error)?probe.error:'',
         source:!!v.currentSrc, network:v.networkState, mediaError:v.error?.code || 0,
         visible:document.visibilityState==='visible', nodes:videos.length, candidates:candidates.length,
-        decoder:videos.indexOf(v),
+        width:v.videoWidth, height:v.videoHeight, decoder:videos.indexOf(v),
         ready:v.readyState>=2 && v.videoWidth>0, ended:v.ended};
 """
 
@@ -193,7 +193,8 @@ def sample(driver, url, wrapper=None, *, retry=False):
                         start = row
                     if row['seconds']-start['seconds'] >= 2 and row['frames']-start['frames'] >= 10:
                         print('Playback confirmed', host, round(row['seconds']-start['seconds'],2),
-                              'seconds', row['frames']-start['frames'], 'frames', flush=True)
+                              'seconds', row['frames']-start['frames'], 'frames',
+                              row['width'], row['height'], flush=True)
                         return 'playing', ad_seen
                 else:
                     start = None

@@ -11,6 +11,9 @@ class RecoveryTests(unittest.TestCase):
         quiet = patch.object(video, 'print', create=True)
         quiet.start()
         self.addCleanup(quiet.stop)
+        warmup = patch.object(video.time, 'sleep')
+        warmup.start()
+        self.addCleanup(warmup.stop)
 
     def run_profile(self, events):
         driver = MagicMock()
