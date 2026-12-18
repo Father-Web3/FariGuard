@@ -119,3 +119,19 @@ test('nested text checks have bounded paths and reject selector injection',()=>{
   for(const s of ['body {display:none!important}','html {height:0!important}','body {padding:0!important}'])
     assert.equal(Filters.parse('paper.ge#$#'+s),undefined);
 });
+
+test('entity prefix collisions and repeated URL tokens still require an exact match',()=>{
+  const rules=Filters.compile({A:[
+    '||a.*/path/', '||sub.ads.*/path/', '||abc.*/path/', '||abd.*/path/',
+    '/tracker/tracker', '@@/tracker/tracker/allowed'
+  ].join('\n')});
+  const query=(host,path='/path/test')=>rules.match({
+    url:'https://'+host+path,type:'script',thirdParty:true
+  },'paper.ge',host)?.allow;
+  for(const host of ['a.org','sub.ads.co.uk','another.sub.ads.com','abc.ge','abd.co.uk'])
+    assert.equal(query(host),false,host);
+  for(const host of ['aa.org','ads.co.uk','sub.ads.com.other.org','abcd.ge','abx.co.uk'])
+    assert.equal(query(host),undefined,host);
+  assert.equal(query('abx.com','/tracker/tracker/'),false);
+  assert.equal(query('abx.com','/tracker/tracker/allowed'),true);
+});

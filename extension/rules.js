@@ -12,7 +12,10 @@ const Filters = (() => {
   const parties=new Map([['third-party',true],['3p',true],['first-party',false],['1p',false]]);
   const validDomain=s=>s.length<=253 && s.split('.').every(v=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(v));
   const within=(h,base)=>{
-    if(base.endsWith('.*')) h=syntax.entity(h);
+    if(base.charCodeAt(base.length-1)===42) {
+      if(!h.includes(base.slice(0,-1))) return false;
+      h=syntax.entity(h);
+    }
     return h===base || h.endsWith('.'+base);
   };
   function normalize(host) {
@@ -379,6 +382,11 @@ const Filters = (() => {
     }
     return {directives,disabled};
   }
+  // A two-byte prefix can rule out entity work. A positive hit must
+  // still pass the full public suffix and exact entity checks.
+  function prefixKey(name,start) {
+    return ((name.charCodeAt(start)&127)<<7) | (name.charCodeAt(start+1)&127);
+  }
   function compile(lists,onSkip) {
     let totalLines=0;
     for(const body of Object.values(lists)) {
@@ -394,7 +402,8 @@ const Filters = (() => {
     const external=cancellations(Object.keys(lists).filter(n=>!protectedList(n)).map(n=>lists[n]));
     let regexCount=0;
     const hosts=new Map(),tokens=new Map(),cosmetics=new Map(),seen=new Map(),stats={};
-    const entities=new Map(),entityLabels=new Set();
+    const entities=new Map();
+    let entityPrefixes;
     for(const [name,body] of Object.entries(lists)) {
       const local=protectedList(name),shared=[];
       const count=stats[name]={network:0,cosmetic:0,duplicates:0,conflicts:0,
@@ -439,7 +448,9 @@ const Filters = (() => {
           count.network++;
           if(r.yes.includes('main_frame')) count.documents++;
           if(r.host?.endsWith('.*')) {
-            entityLabels.add(r.host.split('.').at(-2));
+            entityPrefixes ??= new Uint8Array(16384);
+            const label=r.host.lastIndexOf('.',r.host.length-3)+1;
+            entityPrefixes[prefixKey(r.host,label)]=1;
             indexHost(entities,shared,r);
           } else if(r.host) indexHost(hosts,shared,r);
           else {
@@ -464,12 +475,16 @@ const Filters = (() => {
         for(const rule of rules) if(consider(rule)) return true;
         return false;
       };
-      for(const h of suffixes(host)) {
-        const bucket=hosts.get(h);
-        if(!bucket) continue;
-        if(check(bucket)) return result;
+      let candidate=false;
+      for(let start=0;start<host.length;) {
+        const bucket=hosts.get(host.slice(start));
+        if(bucket && check(bucket)) return result;
+        if(entityPrefixes && entityPrefixes[prefixKey(host,start)]) candidate=true;
+        const dot=host.indexOf('.',start);
+        if(dot===-1) break;
+        start=dot+1;
       }
-      if(entities.size && host.split('.').some(label=>entityLabels.has(label))) {
+      if(candidate) {
         for(const key of suffixes(syntax.entity(host))) {
           const bucket=entities.get(key);
           if(bucket && check(bucket)) return result;
@@ -478,14 +493,18 @@ const Filters = (() => {
       if(!tokens.size) return result;
       const fallback=tokens.get('');
       if(fallback && check(fallback)) return result;
-      let used;
+      let first,used;
       for(let i=0;i+2<ctx.lower.length;i++) {
         const k=trigram(ctx.lower,i);
         const bucket=tokens.get(k);
         if(!bucket) continue;
-        used ??= new Set();
-        if(used.has(k)) continue;
-        used.add(k);
+        if(first===undefined) first=k;
+        else {
+          if(k===first) continue;
+          used ??= new Set();
+          if(used.has(k)) continue;
+          used.add(k);
+        }
         if(check(bucket)) break;
       }
       return result;
