@@ -232,7 +232,7 @@ def public_probe(driver, name, url):
         return f'{phase} browser error'
 
 
-def live(xpi):
+def live(xpi, strict=False):
     lines = ['## Public interactions','', '| Task | Clean | Fari Guard | Outcome |','| --- | --- | --- | --- |']
     passed = review = 0
     with browser(None) as clean, browser(xpi) as fari:
@@ -247,17 +247,22 @@ def live(xpi):
             review += outcome == 'review'
             lines.append(f'| {name} | {a} | {b} | {outcome} |')
             print(lines[-1], flush=True)
-    return lines, passed >= 3 and review == 0
+    lines.extend(['', f'{passed} of {len(SITES)} pairs passed. {review} need review. '
+                  f'{len(SITES)-passed-review} were inconclusive.'])
+    return lines, passed >= (len(SITES) if strict else 3) and review == 0
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--live', action='store_true')
+    parser.add_argument('--strict', action='store_true', help='Require all public comparisons to pass')
     args = parser.parse_args()
+    if args.strict and not args.live:
+        parser.error('--strict requires --live')
     with tempfile.TemporaryDirectory() as folder:
         xpi = Path(folder)/'fari.xpi'
         shutil.copyfile('dist/FariGuard.zip', xpi)
-        lines, passed = live(xpi) if args.live else local(xpi)
+        lines, passed = live(xpi, args.strict) if args.live else local(xpi)
     if os.getenv('GITHUB_STEP_SUMMARY'):
         with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as out:
             print('\n'.join(lines),file=out)

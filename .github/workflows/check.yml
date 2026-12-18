@@ -108,6 +108,39 @@ jobs:
           else
             .venv/bin/python tests/video.py
           fi
+  vimeo-platform:
+    if: >-
+      inputs.suite == 'vimeo' || (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      contains(github.event.head_commit.message, '[vimeo-platform]'))
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+        clip: [Vimeo, 'Vimeo second clip']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Compare embedded playback in desktop Firefox
+        shell: bash
+        env:
+          PYTHONUTF8: '1'
+          CLIP: ${{ matrix.clip }}
+        run: |
+          if [[ "$RUNNER_OS" == macOS && ! -d /Applications/Firefox.app ]]; then
+            brew install --cask firefox
+          fi
+          python3 -m venv .venv
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            source .venv/Scripts/activate
+          else
+            source .venv/bin/activate
+          fi
+          python build.py
+          python -m pip install -q selenium==4.35.0
+          python tests/video.py --live --headed --player "$CLIP"
   interactions:
     if: >-
       inputs.suite == 'interactions' || inputs.suite == 'batch' || inputs.suite == 'full' ||
@@ -126,7 +159,10 @@ jobs:
           python3 build.py
           python3 -m venv .venv
           .venv/bin/pip install -q selenium==4.35.0
-          .venv/bin/python tests/interaction.py --live
+          .venv/bin/python tests/interaction.py --live --strict
+      - name: Report early and settled homepage observations
+        if: always() && !cancelled() && hashFiles('dist/FariGuard.zip') != ''
+        run: .venv/bin/python tests/interaction_followup.py
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 10
