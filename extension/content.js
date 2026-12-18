@@ -8,8 +8,8 @@
     '.ad-unit','.ad-slot','.ad-leaderboard','.ad-placeholder','aside[aria-label="Advertisement"]',
     'ytd-ad-slot-renderer','ytd-display-ad-renderer','ytd-promoted-sparkles-web-renderer'
   ];
-  // The background sends operation names only. Declarations always come
-  // from this local table, never from a subscription or a page.
+  // Common effects use this table. Other declarations pass through the
+  // same restricted layout parser here and in the background.
   const styles=new Map([
     ['invisible','visibility:hidden'],['clearBackground','background:none'],
     ['clearImage','background-image:none'],['resetMargin','margin-top:0'],

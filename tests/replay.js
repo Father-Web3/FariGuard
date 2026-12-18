@@ -16,7 +16,10 @@
       const index = parser.compile(filters.lists);
       const compileMs = Math.round(performance.now() - start);
       const decide = engine.compile(engine.defaults, pack, index);
-      const check = ({request, site}) => Boolean(decide(request, site, 'balanced')?.cancel);
+      const check = ({request, site}) => {
+        const result = decide(request, site, 'balanced');
+        return result?.cancel ? true : result?.redirectUrl || false;
+      };
       // Both parsers validate CSS in Firefox against the exact same in-memory lists.
       const lists = {};
       for (const [name, counts] of Object.entries(index.stats)) {
@@ -49,7 +52,8 @@
     }
     function stats({compileMs,decisions,times,lists}) {
       times.sort((a,b) => a-b);
-      return {compileMs, blocked:decisions.filter(Boolean).length,
+      return {compileMs, blocked:decisions.filter(v=>v===true).length,
+        substituted:decisions.filter(v=>typeof v==='string').length,
         medianBatchUsPerRequest:times[10], p95BatchUsPerRequest:times[19], lists};
     }
     return {requests:sample.length, sites:new Set(sample.map(item=>item.site)).size,
@@ -72,8 +76,8 @@
     }
     const site = sites.get(d.tabId);
     if (site && sample.length<3000) {
-      const {url,type,thirdParty,urlClassification} = d;
-      sample.push({site,request:{url,type,thirdParty,urlClassification}});
+      const {url,type,method,thirdParty,urlClassification} = d;
+      sample.push({site,request:{url,type,method,thirdParty,urlClassification}});
     }
   }
   browser.webRequest.onBeforeRequest.addListener(observe,

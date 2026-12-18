@@ -247,12 +247,12 @@ const Filters = (() => {
     let mask=pattern,host='',start=false,end=false,wildcard,glob;
     if(mask.startsWith('||')) {
       const anchor=mask.slice(2).match(/^[\p{L}\p{M}\p{N}.*-]+/u)?.[0].toLowerCase();
-      if(!anchor || (!anchor.includes('.') && !(anchor.length>=6 && pattern.includes('/')))) return;
+      if(!anchor || !anchor.includes('.') || anchor.includes('**')) return;
       mask=mask.slice(2+anchor.length);
       host=normalize(anchor);
       // More complex DNS masks use a required literal for indexing. Match
       // each label independently against the parsed hostname only.
-      if(!host && !documentRule && !all && !anchor.includes('**') &&
+      if(!host && !documentRule && !all &&
          (/^[a-z0-9.-]+\*\.[*]$/.test(anchor) || anchor.indexOf('*')>anchor.indexOf('.') ||
           (anchor.endsWith('.') && anchor.length>=6) || anchor.endsWith('*'))) {
         const entity=anchor.endsWith('.*'),prefix=anchor.endsWith('.');
@@ -271,7 +271,7 @@ const Filters = (() => {
         const dot=anchor.indexOf('.');
         host=anchor.slice(dot+1);
         const label=anchor.slice(0,dot);
-        if(!validDomain(label.replace('*','x')) || !label.includes('*')) return;
+        if(!validDomain(label.replace('*','x')) || label.split('*').length!==2) return;
         const [prefix,suffix]=label.split('*');
         if(!host.includes('.') && prefix.length+suffix.length<3) return;
         wildcard={prefix,suffix};
@@ -422,7 +422,10 @@ const Filters = (() => {
       start=end<0?body.length:end+1;
       if(s.startsWith('!#')) branches.directive(s);
       if(!s || s.startsWith('!') || s.startsWith('[') || s.startsWith('# ')) continue;
-      yield {s,eligible:branches.active && (s.length<=1200 || (s.length<=8192 && /^[^#]{900,}#/.test(s) && s.includes(','))),inactive:!branches.active,unknown:branches.unknown};
+      // A long domain list may precede a normal-sized cosmetic payload.
+      const hash=s.length>1200 && s.length<=8192 ? s.indexOf('#') : -1;
+      const bounded=s.length<=1200 || (hash>0 && s.length-hash<=1200 && s.slice(0,hash).includes(','));
+      yield {s,eligible:branches.active && bounded,inactive:!branches.active,unknown:branches.unknown};
     }
     branches.finish();
   }
@@ -540,7 +543,7 @@ const Filters = (() => {
         } else {
           if(r.compiled && ++regexCount>256) throw Error('Too many regular expression filters');
           count.network++;
-          if(r.yes.includes('main_frame')) count.documents++;
+          if(r.all || r.yes.includes('main_frame')) count.documents++;
           if(r.glob) add(tokens,tokenFor(r.token,tokens),r);
           else if(r.host?.endsWith('.*')) {
             entityPrefixes ??= new Uint8Array(16384);

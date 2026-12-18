@@ -44,7 +44,7 @@ const FariLayout=(()=>{
     const css=out.join(';');
     // Only allow absolute positioning as a complete off-screen recipe.
     if(seen.has('opacity') && !seen.has('pointer-events')) return;
-    if(css.includes('position:absolute') || /(?:left|top):-/.test(css)) {
+    if(css.includes('position:absolute') || /(?:^|;)(?:left|top):-/.test(css)) {
       if(!/^position:absolute!important;(left|top):-(3000|9999|10000)px!important(;height:\d+px!important)?$/.test(css)) return;
     }
     return css;

@@ -171,15 +171,19 @@ def run(mode, xpi=None, port=None):
             network = sum(c['network'] for c in counts)
             net_skipped = sum(c['networkSkipped'] for c in counts)
             assert 0 <= inactive <= skipped and 0 <= net_skipped <= skipped - inactive
+            applicable = active + skipped - inactive
+            passed = applicable > 0 and 100 * active >= 99 * applicable
             report(coverage={
                 'active': active, 'skipped': skipped, 'knownInactive': inactive,
                 'overallPercent': round(100 * active / (active + skipped), 3),
                 'overallTargetMet': 100 * active >= 99 * (active + skipped),
-                'firefoxTargetMet': 100 * active >= 99 * (active + skipped - inactive),
-                'firefoxPercent': round(100 * active / (active + skipped - inactive), 3),
+                'firefoxTargetMet': passed, 'firefoxApplicable': applicable,
+                'firefoxPercent': round(100 * active / applicable, 3),
                 'networkPercent': round(100 * network / (network + net_skipped), 3),
                 'network': network, 'networkSkipped': net_skipped
             })
+            if not passed:
+                raise RuntimeError('Firefox-applicable acceptance below 99%')
             if Result.replay.get('sites', 0) < 3:
                 raise RuntimeError('Insufficient replay sample')
     return results
