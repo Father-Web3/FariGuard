@@ -117,6 +117,7 @@ jobs:
         run: |
           python3 -m venv .venv
           .venv/bin/pip install selenium==4.35.0
+          .venv/bin/python tests/video_recovery.py
           .venv/bin/python tests/firefox.py
       - name: Verify blocking and legitimate controls on loopback
         run: .venv/bin/python tests/effectiveness.py

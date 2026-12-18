@@ -9,4 +9,8 @@ python3 -m venv "$tmp/venv"
 "$tmp/venv/bin/python" -m pip install --disable-pip-version-check -q selenium==4.35.0
 export SE_AVOID_STATS=true
 export SE_CACHE_PATH="$tmp/selenium"
-"$tmp/venv/bin/python" tests/video.py --live --headed --interactive --strict
+args=(--strict)
+if [[ "${1:-}" == "vimeo" ]]; then
+  args=(--player Vimeo)
+fi
+"$tmp/venv/bin/python" -u tests/video.py --live --headed --interactive "${args[@]}"

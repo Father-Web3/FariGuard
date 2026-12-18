@@ -12,7 +12,8 @@ from pathlib import Path
 from threading import Thread
 from urllib.parse import urlsplit
 
-from selenium.common.exceptions import TimeoutException, WebDriverException
+from selenium.common.exceptions import (InvalidSessionIdException, NoSuchWindowException,
+                                         TimeoutException, WebDriverException)
 
 from effectiveness import browser, Handler, package
 from video_public import player_host, test_tag, DIAGNOSIS, EMBEDS, ad_outcome, playback_outcome
@@ -200,6 +201,8 @@ def sample(driver, url, wrapper=None, *, retry=False):
                   'network', row['network'], 'visible', row['visible'],
                   'nodes', row['nodes'], 'candidates', row['candidates'], flush=True)
         return driver.execute_script(DIAGNOSIS) or state, ad_seen
+    except (InvalidSessionIdException, NoSuchWindowException):
+        raise
     except TimeoutException:
         return 'timeout', ad_seen
     except WebDriverException:
@@ -226,38 +229,48 @@ def measured_ad(folder, tag, headed):
             sink.shutdown()
 
 
-def live(xpi, headed, interactive=False):
+def profile_sample(addon, headed, interactive, name, url, wrapper):
+    # Each measurement owns its window. Losing one session must not abort later sites.
+    mode = 'fari' if addon else 'clean'
+    for attempt in range(2):
+        try:
+            with browser(addon, allow_muted=True, headed=headed) as driver:
+                version = driver.capabilities['browserVersion']
+                result = sample(driver, url, wrapper)
+                if interactive and result[0] != 'playing' and (name in EMBEDS or name == 'YouTube watch'):
+                    print(f'{name} ({mode}): {result[0]}. Leave the test window open.')
+                    print('If prompted, verify manually or start playback. Do not sign in or skip ads.')
+                    choice = input('Press Return to measure again, or s to keep the result: ')
+                    if not choice.strip():
+                        driver.switch_to.default_content()
+                        state, seen = sample(driver, url, wrapper, retry=True)
+                        result = state, seen or result[1]
+                return result, version
+        except (InvalidSessionIdException, NoSuchWindowException):
+            print(name, mode, 'window lost', 'retrying' if not attempt else 'inconclusive', flush=True)
+    return ('window lost', False), None
+
+
+def live(xpi, headed, interactive=False, only=None):
     lines = ['## Public video playback', '',
              '| Player | Clean | Fari Guard | Outcome | Ad indicator (clean / Fari) |',
              '| --- | --- | --- | --- | --- |']
     usable = 0
     review = 0
-    with player_host() as (tag, wrappers), browser(None, allow_muted=True, headed=headed) as clean, \
-            browser(xpi, allow_muted=True, headed=headed) as fari:
-        assert clean.capabilities['browserVersion'] == fari.capabilities['browserVersion']
-        print('Firefox', clean.capabilities['browserVersion'], flush=True)
-        codecs = clean.execute_script("""
-          const v = document.createElement('video');
-          return ['video/mp4; codecs="avc1.42E01E"', 'video/webm; codecs="vp8"']
-            .map(type => v.canPlayType(type) || 'unsupported');
-        """)
-        print('Codecs H.264 / VP8', codecs, flush=True)
-        for i, (name,url) in enumerate(PLAYERS.items()):
-            profiles = [('clean',clean),('fari',fari)]
+    players = {only:PLAYERS[only]} if only else PLAYERS
+    versions = set()
+    with player_host() as (tag, wrappers):
+        for i, (name,url) in enumerate(players.items()):
+            profiles = [('clean',None),('fari',xpi)]
             results = {}
-            for mode, driver in profiles[::(-1 if i%2 else 1)]:
-                result = sample(driver, url, wrappers.get(name))
-                driver.switch_to.default_content()
-                if interactive and result[0] != 'playing' and (name in EMBEDS or name == 'YouTube watch'):
-                    print(f'{name} ({mode}): {result[0]}. Use only the temporary Firefox window.')
-                    print('If prompted, verify manually or start playback. Do not sign in or skip ads.')
-                    choice = input('Press Return to measure the open player again, or s to keep the result: ')
-                    if not choice.strip():
-                        state, seen = sample(driver, url, wrappers.get(name), retry=True)
-                        result = state, seen or result[1]
-                        driver.switch_to.default_content()
-                results[mode] = result
-                driver.get('about:blank')
+            for mode, addon in profiles[::(-1 if i%2 else 1)]:
+                results[mode], version = profile_sample(addon, headed, interactive, name, url, wrappers.get(name))
+                if version:
+                    if not versions:
+                        print('Firefox',version,flush=True)
+                    versions.add(version)
+                    if len(versions) > 1:
+                        raise RuntimeError('Firefox version changed during comparison')
             (a, ad_a), (b, ad_b) = results['clean'], results['fari']
             outcome = playback_outcome(a,b)
             review += int(outcome=='review')
@@ -265,8 +278,11 @@ def live(xpi, headed, interactive=False):
             indicator = f'{ad_a} / {ad_b}' if name.startswith('YouTube') else 'unmeasured'
             lines.append(f'| {name} | {a} | {b} | {outcome} | {indicator} |')
             print(lines[-1], flush=True)
-        clean.switch_to.window(clean.current_window_handle)
-        control = test_tag(clean, tag)
+        if only:
+            lines.append('Single-player retry only. Other players and ad blocking were not tested.')
+            return lines, usable, review, 'not tested'
+        with browser(None, allow_muted=True, headed=headed) as clean:
+            control = test_tag(clean, tag)
         print('VAST clean',control,flush=True)
     with player_host() as (tag, _):
         protected, counts = measured_ad(xpi.parent, tag, headed)
@@ -286,7 +302,10 @@ def main():
                         help='Allow one manual retry on the open YouTube or Vimeo player')
     parser.add_argument('--strict', action='store_true',
                         help='Require every public pair and a confirmed sample ad cancellation')
+    parser.add_argument('--player', choices=list(PLAYERS), help='Retry one public player only')
     args = parser.parse_args()
+    if args.player and (not args.live or args.strict):
+        parser.error('--player requires --live and cannot satisfy --strict')
     if args.interactive and (not args.live or not args.headed or os.environ.get('CI')):
         parser.error('--interactive requires --live --headed outside CI')
     if args.strict and not args.live:
@@ -296,7 +315,7 @@ def main():
         xpi = folder/'fari.xpi'
         shutil.copyfile('dist/FariGuard.zip', xpi)
         if args.live:
-            lines, usable, review, status = live(xpi, args.headed, args.interactive)
+            lines, usable, review, status = live(xpi, args.headed, args.interactive, args.player)
         else:
             lines = local(folder, xpi)
     summary = '\n'.join(lines)
