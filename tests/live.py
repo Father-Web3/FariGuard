@@ -124,6 +124,18 @@ def probe(driver, url, selector):
         try:
             links = len(driver.find_elements('css selector','a[href]'))
             markers = len(driver.find_elements('css selector',selector))
+            # Keep navigation diagnostics aggregate. Never publish page text,
+            # redirected URLs or challenge tokens. A failed marker still fails.
+            status = driver.execute_script("""
+                const nav = performance.getEntriesByType('navigation')[0];
+                return {response: Number(nav?.responseStatus) || 0,
+                        articles: document.querySelectorAll('article').length,
+                        challenge: Boolean(document.querySelector(
+                            '#challenge-form, #challenge-running, #captcha, iframe[src*="challenges.cloudflare.com"]'
+                        ))};
+            """)
+            report(site=host, sameHost=urlsplit(driver.current_url).hostname == host,
+                   navigation=status)
             return f'inconclusive ({links} links, {markers} matching elements)'
         except WebDriverException:
             return phase
