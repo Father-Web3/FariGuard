@@ -6,7 +6,18 @@ Stage 3 measured filter compatibility. This phase checks what happens when Firef
 
 [Batch 1 blocking effectiveness results](EFFECTIVENESS.md) · [Batch 2 video playback](VIDEO.md)
 
-## How the checks work
+## Batch 3 · Interactive compatibility
+
+[Firefox checks](https://github.com/Father-Web3/FariGuard/actions/workflows/check.yml) runs a local interaction fixture in the standard verification job. Select **interactions** or push to main with `[interactions]` to run the public comparison alongside it. The batch and full suites include both. See [the original run](https://github.com/Father-Web3/FariGuard/actions/runs/50320433992).
+
+- The local test uses synthetic credentials on loopback, declines an optional cookie and verifies persistence, registers a mock user, checks rejected and accepted logins, searches a catalog, updates a basket, validates a delivery field and stops at checkout review. It expands replies and checks that a bookmark survives reload. A legitimate script and an editorial element must survive while a similarly named ad is blocked.
+- Two cross-origin test frames simulate verification and payment callbacks. These checks cover iframe loading, message handling and button state. They cannot establish compatibility with a specific CAPTCHA provider, bank or payment processor.
+- Five public tasks cover a fixed Python search, OpenStreetMap zoom, displaying the GitHub login form without entering data, Wikipedia navigation and opening a Hacker News discussion. No public account creation, sign-in, comment, checkout or CAPTCHA solving is performed.
+- Each public task runs once in clean Firefox and once with the default build. A failed control is inconclusive. If only the protected visit fails, the comparison flags it for review. The job requires three or more passing pairs and zero review flags. This is a smoke-test threshold, not a completion criterion for Stage 3.5.
+
+Run `python3 build.py`, then `python3 tests/interaction.py` for loopback and `python3 tests/interaction.py --live` for the public tasks. Use the same Firefox and Selenium setup as the homepage panel.
+
+## How the homepage checks work
 
 - Each group contributes 50 homepages. Groups include social, streaming and media, news, shopping, technology, search and reference, four regional groups and ad-supported sites. Georgia contributes five sites.
 - Twenty jobs distribute the panel across isolated Firefox processes. Each batch uses separate clean profiles for each configuration, visits the same hosts in the same order, and rotates which configuration runs first. Profiles restart after at most seven sites. Cookies can persist within a batch. No accounts, searches, form submissions or ad clicks are used.

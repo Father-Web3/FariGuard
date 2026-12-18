@@ -9,12 +9,13 @@ Group related changes and their regression tests in one push. [Firefox checks](h
 | quick | none | Standard checks only |
 | quality | `[quality]` | Live lists, benchmarks and public page smoke tests |
 | effectiveness | `[effectiveness]` | Paired live ad and tracker measurements |
+| interactions | `[interactions]` | Public Firefox interaction checks |
 | vimeo | `[vimeo]` | Independent Firefox comparisons for both Vimeo clips |
 | video | `[video]` | Controlled pre-roll, Media Source Extensions and public video playback |
-| batch | `[batch]` | Quality, effectiveness, video and the saved follow-up panel |
-| full | `[full]` | Quality, effectiveness, video and the complete global panel |
+| batch | `[batch]` | Quality, effectiveness, video, interactions and the saved follow-up panel |
+| full | `[full]` | Quality, effectiveness, video, interactions and the complete global panel |
 
-The standard Firefox checks include the controlled ad, tracker, popup, redirect and legitimate-content fixture. The existing `[global]` and `[global-recheck]` markers run their respective panels alongside standard checks. Inspect the run summary and open logs for failures. A completed global test can still have sites needing review.
+The standard Firefox checks include the controlled ad, tracker, popup, redirect and legitimate-content fixture. They also exercise the local account, cart and widget checks. The existing `[global]` and `[global-recheck]` markers run their respective panels alongside standard checks. Inspect the run summary and open logs for failures. A completed global test can still have sites needing review.
 
 ## Development
 

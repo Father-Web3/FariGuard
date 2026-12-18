@@ -10,6 +10,7 @@ from threading import Thread
 from urllib.parse import urlsplit
 
 from selenium.common.exceptions import WebDriverException, TimeoutException
+from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support import expected_conditions as ec
 from selenium.webdriver.support.ui import WebDriverWait
 
@@ -149,8 +150,11 @@ def local(xpi):
 
 def public_probe(driver, name, url):
     wait = WebDriverWait(driver, 8)
+    phase = 'navigation'
+
     def visible(selector):
-        return wait.until(ec.visibility_of_element_located(('css selector', selector)))
+        return wait.until(lambda d: next((e for e in d.find_elements('css selector', selector)
+                                          if e.is_displayed()), False))
 
     host = urlsplit(url).hostname
     try:
@@ -159,14 +163,20 @@ def public_probe(driver, name, url):
             return 'redirect'
         if driver.execute_script("return !!document.querySelector('#captcha,#challenge-form,#challenge-running')"):
             return 'challenge'
+        phase = 'control'
         if name == 'Python search':
             field = visible('#id-search-field')
-            field.send_keys('asyncio', '\ue007')
+            field.send_keys('asyncio', Keys.ENTER)
+            phase = 'search results'
             wait.until(lambda d: '/search/' in d.current_url)
             visible('ul.list-recent-events li a, .list-recent-events a, main a[href*="asyncio"]')
         elif name == 'OpenStreetMap zoom':
-            visible('.leaflet-control-zoom-in').click()
+            panel = visible('#map.leaflet-container')
+            driver.execute_script('arguments[0].focus()',panel)
+            panel.send_keys(Keys.ADD)
+            phase = 'zoom'
             wait.until(lambda d: '#map=6/' in d.current_url)
+            phase = 'tile'
             visible('img.leaflet-tile-loaded')
         elif name == 'GitHub login form':
             wait.until(lambda d: next((a for a in d.find_elements('css selector','a[href="/login"]')
@@ -174,21 +184,40 @@ def public_probe(driver, name, url):
             visible('#login_field')
             visible('#password')
         elif name == 'Wikipedia navigation':
-            visible('#mw-content-text a[href="/wiki/Mozilla"], #mw-content-text a[href="./Mozilla"]').click()
-            wait.until(lambda d: urlsplit(d.current_url).path == '/wiki/Mozilla')
+            link = visible('#mw-content-text p a[href^="/wiki/"], #mw-content-text p a[href^="./"]')
+            target = urlsplit(link.get_attribute('href'))
+            if target.hostname != host or not target.path.startswith('/wiki/'):
+                return 'unexpected link'
+            old = driver.current_url
+            link.click()
+            phase = 'article'
+            wait.until(lambda d: urlsplit(d.current_url).path != urlsplit(old).path)
+            visible('#mw-content-text p')
             visible('h1')
         elif name == 'Hacker News discussion':
-            wait.until(lambda d: next((a for a in d.find_elements('css selector','.subline a[href^="item?id="]')
-                                       if 'comment' in a.text), False)).click()
+            link = wait.until(lambda d: d.execute_script('''
+                return [...document.querySelectorAll('.subline a[href^="item?id="]')].find(
+                  a=>/^[1-9][0-9]*\\s+comments?/i.test(a.innerText.trim()) && a.getClientRects().length
+                ) || null;
+            '''))
+            link.click()
+            phase = 'discussion navigation'
             wait.until(lambda d: urlsplit(d.current_url).path == '/item')
+            phase = 'comment'
             visible('.comment-tree .commtext')
         else:
             raise ValueError('Unknown probe')
         return 'pass' if urlsplit(driver.current_url).hostname == host else 'redirect'
     except TimeoutException:
-        return 'timeout'
+        try:
+            status = driver.execute_script("return performance.getEntriesByType('navigation')[0]?.responseStatus || 0")
+            if status >= 400:
+                return f'{phase} HTTP {status}'
+        except WebDriverException:
+            pass
+        return f'{phase} timeout'
     except WebDriverException:
-        return 'browser error'
+        return f'{phase} browser error'
 
 
 def live(xpi):
@@ -222,4 +251,3 @@ if __name__ == '__main__':
             print('\n'.join(lines),file=out)
     if not passed:
         raise RuntimeError('Review flagged interactions or insufficient usable pairs')
-EOF
