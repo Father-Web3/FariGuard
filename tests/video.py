@@ -19,21 +19,35 @@ PLAYERS = {
     'YouTube embed': 'https://www.youtube.com/embed/M7lc1UVf-VE',
     'Vimeo': 'https://player.vimeo.com/video/76979871',
     'HLS.js demo': 'https://hlsjs.video-dev.org/demo/',
-    'Video.js demo': 'https://videojs.com/',
+    'MDN WebM': 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.webm',
     'HTML video': 'https://www.w3schools.com/html/html5_video.asp',
+}
+BUTTONS = {
+    'www.youtube.com': '.ytp-large-play-button, .ytp-play-button[data-title-no-tooltip="Play"]',
+    'player.vimeo.com': 'button[aria-label="Play"], button[aria-label="Play (k)"]',
 }
 SAMPLE = """
 const videos = Array.from(document.querySelectorAll('video'));
 const v = videos.find(el => el.getClientRects().length && el.clientWidth >= 120);
 const ad = !!document.querySelector('.html5-video-player.ad-showing,.html5-video-player.ad-interrupting');
 if (!v) return {state:'no visible player',ad};
+if (!window.__fgProbe || window.__fgProbe.video !== v) {
+  const probe = window.__fgProbe = {video:v, frames:0, error:''};
+  if (v.requestVideoFrameCallback) {
+    const tick=()=>{probe.frames++; if (window.__fgProbe===probe) v.requestVideoFrameCallback(tick);};
+    v.requestVideoFrameCallback(tick);
+  }
+}
+const probe = window.__fgProbe;
 if (arguments[0] && v.paused && !v.ended && !ad) {
   v.muted = true;
-  v.play().catch(()=>{});
+  v.play().catch(e=>{probe.error=e.name;});
 }
 const q = v.getVideoPlaybackQuality();
 return {state:v.error?'media error':v.paused?'paused':'waiting',ad,
-        seconds:v.currentTime,frames:q.totalVideoFrames-q.droppedVideoFrames,
+        seconds:v.currentTime,frames:Math.max(probe.frames,q.totalVideoFrames-q.droppedVideoFrames),
+        reason:['NotAllowedError','NotSupportedError','AbortError'].includes(probe.error)?probe.error:'',
+        source:!!v.currentSrc,
         ready:v.readyState>=2 && v.videoWidth>0, ended:v.ended};
 """
 
@@ -97,14 +111,25 @@ def sample(driver, url):
     ad_seen = False
     try:
         driver.get(url)
-        deadline = time.monotonic()+14
+        host = urlsplit(url).hostname
+        if host in BUTTONS and urlsplit(driver.current_url).hostname == host:
+            time.sleep(1)
+            for button in driver.find_elements('css selector', BUTTONS[host]):
+                if button.is_displayed() and driver.execute_script(
+                        "return !document.querySelector('.ad-showing') && document.querySelector('video')?.paused"):
+                    try:
+                        button.click()
+                    except WebDriverException:
+                        pass
+                    break
+        deadline = time.monotonic()+12
         start = None
-        attempted = False
+        attempted = 0
         state = 'waiting'
         while time.monotonic() < deadline:
             if urlsplit(driver.current_url).hostname != urlsplit(url).hostname:
                 return 'redirect', ad_seen
-            row = driver.execute_script(SAMPLE, not attempted)
+            row = driver.execute_script(SAMPLE, time.monotonic() >= attempted)
             if not row:
                 return 'navigation changed', ad_seen
             state = row['state']
@@ -113,7 +138,8 @@ def sample(driver, url):
                 start = None
                 state = 'ad indicator'
             elif 'seconds' in row:
-                attempted = True
+                if state == 'paused' and time.monotonic() >= attempted:
+                    attempted = time.monotonic()+4
                 if row['ready'] and state == 'waiting' and not row['ended']:
                     if start is None or row['seconds'] < start['seconds']:
                         start = row
@@ -122,6 +148,18 @@ def sample(driver, url):
                 else:
                     start = None
             time.sleep(0.4)
+        if 'seconds' in row and not row['ad']:
+            if row['reason'] and state == 'paused':
+                state = row['reason']
+            elif not row['source']:
+                state = 'no media source'
+            elif row['ended']:
+                state = 'ended before sample'
+            elif not row['ready']:
+                state = 'not ready'
+            elif state == 'waiting':
+                state = 'insufficient progress'
+            print('Media sample', host, state, round(row['seconds'],1), row['frames'], flush=True)
         return state, ad_seen
     except TimeoutException:
         return 'timeout', ad_seen
@@ -133,6 +171,7 @@ def live(xpi):
     lines = ['## Public video playback', '',
              '| Player | Clean | Fari Guard | Outcome | Ad indicator (clean / Fari) |',
              '| --- | --- | --- | --- | --- |']
+    usable = 0
     with browser(None, allow_muted=True) as clean, browser(xpi, allow_muted=True) as fari:
         assert clean.capabilities['browserVersion'] == fari.capabilities['browserVersion']
         print('Firefox', clean.capabilities['browserVersion'], flush=True)
@@ -144,9 +183,11 @@ def live(xpi):
                 driver.get('about:blank')
             (a, ad_a), (b, ad_b) = results['clean'], results['fari']
             outcome = 'inconclusive' if a != 'playing' else 'pass' if b == 'playing' else 'review'
+            usable += int(outcome == 'pass')
             indicator = f'{ad_a} / {ad_b}' if name.startswith('YouTube') else 'unmeasured'
             lines.append(f'| {name} | {a} | {b} | {outcome} | {indicator} |')
             print(lines[-1], flush=True)
+    lines.append(f'\n{usable} playback pairs passed.')
     lines.extend(['', 'A missing ad indicator does not establish ad blocking. '
                   'Review differences before attributing them to the extension.'])
     return lines
@@ -166,6 +207,8 @@ def main():
     if os.getenv('GITHUB_STEP_SUMMARY'):
         with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as out:
             print(summary, file=out)
+    if args.live and not any(' | pass | ' in line or ' | review | ' in line for line in lines):
+        raise RuntimeError('No usable public video controls')
 
 
 if __name__ == '__main__':
