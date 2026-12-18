@@ -23,6 +23,8 @@ class Fixture(BaseHTTPRequestHandler):
             mime = 'text/html'
             data = b'''<!doctype html><div class="ad-banner">ad</div><div id="news" class="should-stay">news</div>
             <div class="sponsor-box">sponsor</div>
+            <div id="layout" class="noscroll" style="margin-top:45px;display:none">test</div>
+            <div class="discard">ad</div><article id="labeled"><h3>Sponsored</h3></article>
             <article class="offer" id="promoted"><header><span>Sponsored</span></header></article>
             <article class="offer" id="editorial"><header><span>News</span></header>Sponsored</article>
             <div class="promo" style="color: red;">promo</div>
@@ -113,6 +115,11 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.Temporar
     '/normal.js$script', '/normal.js$script,badfilter',
     '127.0.0.1##.sponsor-label:has-text(რეკლამა)',
     '127.0.0.1#%#//scriptlet("remove-attr", "ping", "a[ping]")',
+    '127.0.0.1#$##layout { margin-top:10px !important; display:block !important; }',
+    '127.0.0.1#$?#.discard { remove: true; }',
+    '127.0.0.1#?#h3:contains(/^Sponsored$/):upward(1)',
+    '127.0.0.1#%#//scriptlet("remove-class", "noscroll", "#layout")',
+    '/noop-test.js$script,redirect=noopjs',
     '127.0.0.1##.sponsor-box', '127.0.0.1#@#.ad-banner',
     '##.should-stay', '@@||127.0.0.1^$generichide',
     '127.0.0.1#$#.promo[style*="color: red;"] { display:none !important; }',
@@ -129,7 +136,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.Temporar
     '127.0.0.1#$##legitimate { color:red; display:none !important; }'
   ].join('\n');
   id('saveRules').click();
-  await until(()=>id('report').textContent.includes('21 active') && id('report').textContent.includes('2 skipped'));
+  await until(()=>id('report').textContent.includes('26 active') && id('report').textContent.includes('2 skipped'));
   // Report cancellation from Firefox itself. Waiting for a blocked page
   // to load can otherwise stall WebDriver until its page-load timeout.
   browser.webRequest.onErrorOccurred.addListener(d=>{
@@ -159,6 +166,20 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.Temporar
         assert driver.find_element('id','spacer').value_of_css_property('margin-top') == '0px'
         assert driver.find_element('id','saved').value_of_css_property('margin-top') == '32px'
         print('Firefox passed logo decoding, utility classes and scoped spacing exceptions')
+        layout = driver.find_element('id','layout')
+        wait.until(lambda _: layout.is_displayed() and not layout.get_attribute('class'))
+        assert layout.value_of_css_property('margin-top') == '10px'
+        wait.until(lambda d: not d.find_elements('css selector','.discard'))
+        wait.until(lambda d: not d.find_element('id','labeled').is_displayed())
+        assert driver.execute_async_script("""
+          const done=arguments[0], script=document.createElement('script');
+          script.onload=()=>done(true);
+          script.onerror=()=>done(false);
+          script.src='/noop-test.js';
+          document.head.append(script);
+        """)
+        assert '/noop-test.js' not in hits, hits
+        print('Firefox passed local script substitution, removal, class cleanup and label traversal')
         promoted = driver.find_element('id','promoted')
         wait.until(lambda _: not promoted.is_displayed())
         assert driver.find_element('id','editorial').is_displayed()

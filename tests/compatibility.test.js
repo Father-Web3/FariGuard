@@ -188,7 +188,7 @@ test('declaration and native extended selectors are scoped and independently rev
 });
 
 test('list declarations never inject styles, procedural rules or global page hiding', () => {
-  const lines = ['a.test#$#.ad {display:none}', 'a.test#$#.ad {display:block!important}',
+  const lines = ['a.test#$#.ad {display:none}', 'a.test#$#.ad {display:grid!important}',
     'a.test#$#.ad {display:none!important;background:red}', 'a.test#$#.ad {display:none!important} .x{}',
     '#$#.ad {display:none!important}', '~only.test#$#.ad {display:none!important}',
     'a.test#$#body {display:none!important}', 'a.test##.ad;body',

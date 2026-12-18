@@ -81,13 +81,13 @@
       }
       return {};
     }
-    if(result.redirectUrl) {
+    if(result.redirectUrl && d.type==='main_frame') {
       p.redirectId=d.requestId;p.cleaned=1;
       return {redirectUrl:result.redirectUrl};
     }
     if(currentTest(id,site)?.key===h+'|'+d.type) return {};
     record(id,p,h,d.type,result.reason);
-    return {cancel:true};
+    return result.redirectUrl?{redirectUrl:result.redirectUrl}:{cancel:true};
   }
   const ready=(async()=>{
     const read=path=>fetch(api.runtime.getURL(path)).then(r=>r.text());

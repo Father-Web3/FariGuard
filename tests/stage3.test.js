@@ -101,8 +101,8 @@ test('fixed cosmetic operations are independent of hiding, scoped and reversible
 test('utility classes and quoted attributes work without accepting arbitrary CSS', () => {
   const selectors=['.md\\:hidden','.w-1\\/2','.mt-\\[15px\\]','a[href*="@sponsor"]'];
   const invalid=['.ad\\3a root','.ad\\;body','.ad\\{x','@import','a[href=x]@media'];
-  const declarations=['margin-top:10px','margin-top:0; padding-top:0','background:url(https://bad.test)',
-    'overflow:auto','visibility:visible','display:block','margin-top:var(--x)','opacity:0'];
+  const declarations=['margin-top:99999px','margin-top:0; padding-top:0','background:url(https://bad.test)',
+    'overflow:scroll','visibility:visible','display:contents','margin-top:var(--x)','opacity:0'];
   const lines=[...selectors,...invalid].map(s=>'news.test##'+s);
   for (const d of declarations) lines.push('news.test#$#.box { '+d+'!important; }');
   const index=Filters.compile({A:lines.join('\n')});

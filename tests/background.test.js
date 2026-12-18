@@ -16,7 +16,7 @@ const browser={
 const engine=require('../extension/engine.js');
 const context=vm.createContext({Engine:engine,browser,console,structuredClone,setTimeout,clearTimeout,URL,
   fetch:async url=>({text:async()=>fs.readFileSync('extension/'+new URL(url).pathname.slice(1),'utf8')})});
-for (const name of ['syntax','rules','dns','feeds','background']) vm.runInContext(fs.readFileSync('extension/'+name+'.js','utf8'),context);
+for (const name of ['syntax','layout','rules','dns','feeds','background']) vm.runInContext(fs.readFileSync('extension/'+name+'.js','utf8'),context);
 const msg=(action,extra={})=>listeners.message({id:1,site:'news.test',action,...extra},{url:'moz-extension://test/popup.html'});
 const request=(extra={})=>listeners.filter({tabId:1,url:'https://ads.doubleclick.net/pixel',type:'image',thirdParty:true,...extra});
 test('startup, per-tab protection, repair, persistence and reset',async()=>{

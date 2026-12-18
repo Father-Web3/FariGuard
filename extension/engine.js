@@ -84,7 +84,7 @@ const Engine = (() => {
         // user must enable this independently of popup and redirect checks.
         if(config.documents && d.method==='GET' && !permits(h,d.type,site)) {
           const rule=extra?.match(d,site,h);
-          if(rule?.yes?.includes('main_frame') && !rule.allow) {
+          if((rule?.all || rule?.yes?.includes('main_frame')) && !rule.allow) {
             return {cancel:true,reason:rule.name+' · document filter'};
           }
         }
@@ -104,6 +104,10 @@ const Engine = (() => {
       if(suffix(h,block)) return deny('Your blocklist');
       // A redirect is a navigation, never an ordinary subresource.
       const matched=d.type==='redirect'?null:extra?.match(d,site,h);
+      if(matched?.substitute && !matched.allow && d.method==='GET' &&
+         !['websocket','popup','redirect'].includes(d.type)) {
+        return {redirectUrl:matched.substitute,reason:matched.name+' · local substitute'};
+      }
       if(matched && !matched.allow) return deny(matched.name+' · filter');
       if(h===site && !d.thirdParty && !/\/(?:pagead|gampad|adsbygoogle|prebid)/i.test(d.url)) return null;
       if(suffix(h,builtin)) return deny('Ad or tracker domain');

@@ -20,15 +20,27 @@
     ['clearMinHeight','min-height:0'],['autoMinHeight','min-height:auto'],
     ['transparent','background:transparent']
   ]);
-  function applyStyles(selectors,declaration='display:none') {
+  function applyStyles(selectors,declaration='display:none!important') {
     if(!selectors.length) return;
     const style=document.createElement('style');
-    style.textContent=selectors.map(s=>s+'{'+declaration+'!important}').join('\n');
+    style.textContent=selectors.map(s=>s+'{'+declaration+'}').join('\n');
     (document.head||document.documentElement).append(style);
   }
   // Only pages with matching opt-in filters need a DOM observer.
+  function contains(node,rule) {
+    let value=node.textContent;
+    if(!rule.choices) return value.includes(rule.text);
+    if(rule.fold) value=value.toLowerCase();
+    return rule.choices.some(c=>{
+      const needle=rule.fold?c.value.toLowerCase():c.value;
+      if(c.start) return c.end?value===needle:value.startsWith(needle);
+      return c.end?value.endsWith(needle):value.includes(needle);
+    });
+  }
   function watch(tasks) {
+    const mutations=tasks.filter(t=>t.mutation);
     const textRules=tasks.filter(t=>t.base);
+    const removals=tasks.filter(t=>t.remove);
     const removePing=tasks.some(t=>t.removePing);
     const marker='data-fari-'+crypto.getRandomValues(new Uint32Array(2)).join('-');
     let previous=new Set(), timer;
@@ -36,24 +48,43 @@
     function scan() {
       timer=undefined;
       const next=new Set();
-      for(const {base,text,relative} of textRules) {
+      for(const rule of textRules) {
+        const {base,relative}=rule;
+        function mark(node) {
+          for(let i=0;i<rule.up && node;i++) node=node.parentElement;
+          if(node && node!==document.body && node!==document.documentElement) next.add(node);
+        }
         const matches=document.querySelectorAll(base);
         for(let i=0;i<Math.min(matches.length,200);i++) {
           const node=matches[i];
           if(node===document.body || node===document.documentElement) continue;
           if(!relative) {
-            if(node.textContent.includes(text)) next.add(node);
+            if(contains(node,rule)) mark(node);
             continue;
           }
           const labels=node.querySelectorAll(relative);
           for(let j=0;j<Math.min(labels.length,20);j++) {
-            if(labels[j].textContent.includes(text)) {next.add(node);break;}
+            if(contains(labels[j],rule)) {mark(node);break;}
           }
         }
       }
       for(const node of previous) if(!next.has(node)) node.removeAttribute(marker);
       for(const node of next) if(!previous.has(node)) node.setAttribute(marker,'');
       previous=next;
+      for(const {selector,key,mutation} of mutations) {
+        const nodes=document.querySelectorAll(selector);
+        for(let i=0;i<Math.min(nodes.length,200);i++) {
+          if(mutation==='attr') nodes[i].removeAttribute(key);
+          else if(nodes[i].classList.contains(key)) nodes[i].classList.remove(key);
+        }
+      }
+      for(const {remove} of removals) {
+        const nodes=document.querySelectorAll(remove);
+        for(let i=0;i<Math.min(nodes.length,100);i++) {
+          const node=nodes[i];
+          if(node!==document.body && node!==document.head && node!==document.documentElement) node.remove();
+        }
+      }
       if(removePing) {
         const links=document.querySelectorAll('a[ping]');
         for(let i=0;i<Math.min(links.length,500);i++) links[i].removeAttribute('ping');
@@ -61,8 +92,10 @@
     }
     const attributes=new Set(['class','id']);
     if(removePing) attributes.add('ping');
-    for(const {base,relative=''} of textRules) {
-      for(const attr of (base+' '+relative).matchAll(/\[([\w-]+)/g)) attributes.add(attr[1].toLowerCase());
+    for(const t of mutations) if(t.mutation==='attr') attributes.add(t.key);
+    for(const {base,relative='',selector,remove} of tasks) {
+      if(!base && !selector && !remove) continue;
+      for(const attr of ((base||selector||remove)+' '+relative).matchAll(/\[([\w-]+)/g)) attributes.add(attr[1].toLowerCase());
     }
     const observer=new MutationObserver(()=>{
       if(timer===undefined) timer=setTimeout(scan,250);
@@ -87,8 +120,13 @@
     applyStyles([...(p.ads?selectors:[]),...p.hidden]);
     if(p.ads) {
       for(const group of p.extra.adjustments||[]) {
+        if(group.effect.startsWith('css:')) {
+          const css=FariLayout.parse(group.effect.slice(4));
+          if(css) applyStyles(group.selectors,css);
+          continue;
+        }
         const declaration=styles.get(group.effect);
-        if(declaration) applyStyles(group.selectors,declaration);
+        if(declaration) applyStyles(group.selectors,declaration+'!important');
       }
     }
     if(p.ads && p.extra.tasks?.length) watch(p.extra.tasks);

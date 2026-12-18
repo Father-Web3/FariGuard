@@ -74,7 +74,7 @@ def with_lists(xpi, target, port):
             root = Path(baseline)
             original = '\n'.join((root / f).read_text() for f in ('engine.js', 'syntax.js', 'rules.js'))
             out.writestr('original.js', 'const Original=(()=>{\n' + original +
-                         '\nreturn {engine:Engine,rules:Filters};})();')
+                         '\nreturn {engine:Engine,rules:Filters,syntax:FilterSyntax};})();')
             hosts = [urlsplit(url).hostname for url in PAGES]
             out.writestr('replay.js',
                          f'const replayEndpoint="http://127.0.0.1:{port}/replay";\n'
@@ -175,6 +175,7 @@ def run(mode, xpi=None, port=None):
                 'active': active, 'skipped': skipped, 'knownInactive': inactive,
                 'overallPercent': round(100 * active / (active + skipped), 3),
                 'overallTargetMet': 100 * active >= 99 * (active + skipped),
+                'firefoxTargetMet': 100 * active >= 99 * (active + skipped - inactive),
                 'firefoxPercent': round(100 * active / (active + skipped - inactive), 3),
                 'networkPercent': round(100 * network / (network + net_skipped), 3),
                 'network': network, 'networkSkipped': net_skipped

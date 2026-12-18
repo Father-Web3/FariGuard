@@ -25,6 +25,7 @@
       }
       return {check, compileMs, lists, decisions:sample.map(check), times:[]};
     };
+    Original.syntax.installSuffixes(await fetch(browser.runtime.getURL('public_suffix_list.dat')).then(r=>r.text()));
     const baseline = build(Original.engine, Original.rules);
     const current = build(Engine, Filters);
     const repetitions = Math.ceil(2000 / sample.length);

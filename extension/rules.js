@@ -1,8 +1,19 @@
 /* Fari Guard • GPL-3.0 • Independent parser for a bounded subset of text filters. */
 'use strict';
 const Filters = (() => {
+  const layout=typeof module==='undefined'?FariLayout:require('./layout.js');
   const syntax=typeof module==='undefined'?FilterSyntax:require('./syntax.js');
   const empty=Object.freeze([]),separator=Object.freeze(['^']);
+  // Local responses only. No filter text is copied into a redirect.
+  const substitutes=new Map([
+    ['noopjs','data:application/javascript,%2F%2A%20%2A%2F'],
+    ['nooptext','data:text/plain,'],['noopjson','data:application/json,%7B%7D'],
+    ['noopframe','data:text/html,%3C!doctype%20html%3E'],
+    ['noopvast-2.0','data:application/xml,%3CVAST%20version=%222.0%22/%3E'],
+    ['noopvast-3.0','data:application/xml,%3CVAST%20version=%223.0%22/%3E'],
+    ['noopvmap-1.0','data:application/xml,%3Cvmap:VMAP%20xmlns:vmap=%22http://www.iab.net/videosuite/vmap%22%20version=%221.0%22/%3E'],
+    ['1x1-transparent.gif','data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7']
+  ]);
   const resources=new Map(Object.entries({
     script:'script', image:'image', stylesheet:'stylesheet', object:'object',
     subdocument:'sub_frame', frame:'sub_frame', xhr:'xmlhttprequest',
@@ -42,43 +53,71 @@ const Filters = (() => {
   // Only native selectors enter the stylesheet. Text checks and ping removal
   // are separate, fixed local operations.
   function validSelector(s) {
-    if(!s || s.length>320 || /[{}\x00-\x1f]|\/\*|\*\/|\+js\(|:style\(|:has-text\(|:matches-|:-abp-|:xpath\(|:contains\(|:remove\(/i.test(s)) return false;
+    if(!s || s.length>640 || /[{}\x00-\x1f]|\/\*|\*\/|\+js\(|:style\(|:has-text\(|:matches-|:-abp-|:xpath\(|:contains\(|:remove\(/i.test(s)) return false;
     // Style attribute values frequently contain semicolons. Outside quoted
     // attribute values they must never enter a generated stylesheet.
     // Only escaped punctuation and leading decimal digits in class/ID
     // names. Hex escapes for structural characters remain unsupported.
-    if(s.includes('\\') && /\\(?![:.\[\]\/!%&])/.test(s.replace(/[.#]\\3[0-9] /g,'.x'))) return false;
+    if(s.includes('\\') && /\\(?![:.\[\]\/!%&#()])/.test(s.replace(/[.#]\\3[0-9] /g,'.x'))) return false;
     const unquoted=/[;@]|url\(/i.test(s) ? s.replace(/\[\s*[\w-]+\s*[*^$|~]?=\s*(?:"[^"]*"|'[^']*')\s*[is]?\s*\]/gi,'[]') : s;
     if(/[;@]|url\(/i.test(unquoted) || !/^[.#[:a-zA-Z_*]/.test(s) ||
        /(?:^|,)\s*(?:\*|body|html|:root)\s*(?:,|$)/i.test(unquoted)) return false;
     if(/\[-(?:ext|abp)-/i.test(s)) return false;
-    if(typeof CSS!=='undefined') return CSS.supports('selector('+s+')');
+    if(typeof CSS!=='undefined') {
+      if(CSS.supports('selector('+s+')')) return true;
+      if(!s.includes(',') || typeof document==='undefined') return false;
+      try {document.createDocumentFragment().querySelector(s);return true;} catch {return false;}
+    }
     return true;
   }
   // Restrict procedural matching to simple CSS paths. A nested text
   // test always runs relative to the outer node, never its siblings.
   function textPath(s) {
-    if(!validSelector(s) || s.length>200 || /[,():+\\]/.test(s)) return false;
-    const pieces=s.split(/\s*>\s*|\s+/);
-    return pieces.length<=6 && pieces.every(p=>p.length<=90 &&
-      /^(?:[a-z][\w-]*)?(?:[.#][\w-]+|\[[\w-]+(?:[*^$|~]?=(?:"[^"]*"|'[^']*'))?\]){0,4}$/i.test(p) && p.length);
+    if(!validSelector(s) || s.length>220 || /[,\\]/.test(s)) return false;
+    const stripped=s.replace(/\[[\w-]+(?:[*^$|~]?=(?:"[^"]*"|'[^']*'))?\]/g,'.attr');
+    return /^[\w.# >~-]+$/.test(stripped) && !/^[>~]|[>~]$/.test(stripped) &&
+      stripped.split(/\s*[>~]\s*|\s+/).every(p=>/^(?:[a-z][\w-]*)?(?:[.#][\w-]+)*$/i.test(p) && p);
   }
   function textTask(selector) {
-    if(selector.length>320) return;
+    if(selector.length>420) return;
+    const upward=selector.match(/:upward\(([1-3])\)$/);
+    if(upward) selector=selector.slice(0,-upward[0].length);
     const nested=selector.endsWith('))') && selector.includes(':has(');
     const path=nested?selector.slice(0,-1):selector;
-    const match=path.match(/^(.+):(?:contains|has-text|-abp-contains)\(([^()\\/\x00-\x1f]{2,80})\)$/);
+    const match=path.match(/^(.+):(?:contains|has-text|-abp-contains)\(([^()\\\x00-\x1f]{2,100})\)$/);
     if(!match) return;
     const [,prefix,text]=match;
     if(text!==text.trim()) return;
     const [base,relative,extra]=prefix.split(':has(');
-    if(extra!==undefined || !textPath(base) || /^(?:body|html)(?:[.#\[][^ >]*)?$/i.test(base)) return;
-    if(!nested) {
-      if(relative!==undefined || !/[.#\[]/.test(base)) return;
-      return {base,text};
+    if(extra!==undefined || !textPath(base) || /^(?:body|html|head)(?:[.#\[][^ >]*)?$/i.test(base)) return;
+    const task={base,text};
+    if(text.includes('/')) {
+      const literal=text.match(/^\/([^/]+)\/(i?)$/);
+      if(!literal) return;
+      const choices=literal[1].split('|');
+      if(choices.length>6 || choices.some(s=>!/^(\^)?[\p{L}\p{N} #:_!,–-]{2,80}\$?$/u.test(s))) return;
+      task.choices=choices.map(s=>({start:s.startsWith('^'),end:s.endsWith('$'),
+        value:s.replace(/^\^|\$$/g,'')}));
+      task.fold=!!literal[2];
     }
-    if(!relative || !textPath(relative.replace(/^>\s*/,'')) || !/[.#\[]/.test(prefix)) return;
-    return {base,text,relative:':scope '+relative};
+    if(upward) task.up=Number(upward[1]);
+    if(!nested) {
+      if(relative!==undefined || (!/[.#\[]/.test(base) && !/(?:^|[ >])h[1-6]$/i.test(base))) return;
+    } else {
+      if(!relative || !textPath(relative.replace(/^>\s*/,''))) return;
+      task.relative=':scope '+relative;
+    }
+    return task;
+  }
+  function attributeTask(raw) {
+    const m=raw.match(/^([^#]+)#(@?)%#\/\/scriptlet\(\s*(['"])remove-(class|attr)\3\s*,\s*(['"])([\w-]+)\5\s*,\s*(['"])([^\\\n]+)\7\s*\)$/);
+    if(!m || m[8].includes(m[7])) return;
+    const sites=scope(m[1],','),key=m[6],base=m[8];
+    if(!sites?.yes.length || sites.yes.some(h=>!h.includes('.')) ||
+       (base!=='body' && !validSelector(base))) return;
+    if(m[4]==='attr' && !/^(?:style|data-[\w-]+|onclick|onload|placeholder)$/.test(key)) return;
+    return {sites,kind:'#%#',selector:[m[4],key,base].join(':'),allow:!!m[2],
+      task:{mutation:m[4],key,selector:base}};
   }
   // Only a fixed local operation is recognized. Reject other function names,
   // arguments and selectors rather than evaluating list-provided JavaScript.
@@ -102,8 +141,16 @@ const Filters = (() => {
   function parse(raw) {
     const allow=raw.startsWith('@@');
     if(allow) raw=raw.slice(2);
-    if(!allow && raw.includes('%#')) return pingTask(raw);
+    if(!allow && raw.includes('%#')) return pingTask(raw)||attributeTask(raw);
     const cosmetic=raw.match(/^([^#]*?)(#@?[$?]?#)(.+)$/);
+    if(!allow && raw.includes('$?#')) {
+      const removal=raw.match(/^([^#]+)#(@?)\$\?#([^{}]+)\{\s*remove\s*:\s*true\s*;?\s*\}$/);
+      if(!removal) return;
+      const sites=scope(removal[1],','),selector=removal[3].trim();
+      if(!sites?.yes.length || !sites.yes.every(h=>h.includes('.')) || !validSelector(selector) ||
+         /^(?:html|body|head)(?!\s+)|,|:root/i.test(selector) || !/[.#\[]|iframe/.test(selector)) return;
+      return {sites,selector,kind:'#$?#',allow:!!removal[2],task:{remove:selector}};
+    }
     if(cosmetic) {
       if(allow) return;
       const [,domains,operator,payload]=cosmetic;
@@ -113,15 +160,24 @@ const Filters = (() => {
       let kind=operator.replace('@','');
       if(kind!=='##' && !sites?.yes.length) return;
       if(kind==='#$#') {
-        const declaration=selector.match(/^([^{}]+)\{\s*([a-z-]+)\s*:\s*([a-z0-9]+)\s*!\s*important\s*;?\s*\}$/i);
-        if(!declaration) return;
-        const property=declaration[2].toLowerCase();
-        const value=declaration[3].toLowerCase().replace(/^0px$/,'0');
-        const effect=effects.get(property+':'+value);
-        if(!effect) return;
+
+        const parts=selector.match(/^([^{}]+)\{([^{}]+)\}$/);
+        if(!parts) return;
+        const css=layout.parse(parts[2]);
+        if(!css) return;
+        const target=parts[1].trim();
+        const root=/^(body|html)$/i.test(target);
+        const effect=effects.get(css.slice(0,-'!important'.length).replace(/:0px$/,':0'));
+        if(!effect) {
+          if(!sites.yes.every(h=>h.includes('.'))) return;
+          if(root && /(?:^|;)(?:height|padding):0/.test(css)) return;
+          if(root ? !css.split(';').every(p=>/^(overflow|background|background-image|background-color|padding(-right|-top)?|margin(-right|-top)?|cursor|height):/.test(p)) :
+             !validSelector(target)) return;
+          return {selector:target,sites,kind:'#$#css:'+css,allow:operator.includes('@')};
+        }
         // Exceptions apply to one operation, even when a selector is reused.
         kind='#$#'+effect;
-        selector=declaration[1].trim();
+        selector=target;
       } else if(sites?.yes.length && selector.endsWith(')')) {
         const task=textTask(selector);
         if(task) return {selector,sites,kind,allow:operator.includes('@'),task};
@@ -146,9 +202,14 @@ const Filters = (() => {
       return {cosmeticException:domain,kind:options,allow};
     }
     const yes=[],no=[];
+    let substitute,all=false;
     for(const opt of options?options.toLowerCase().split(','):[]) {
       const neg=opt.startsWith('~'),key=neg?opt.slice(1):opt;
-      if(resources.has(key)) (neg?no:yes).push(resources.get(key));
+      if(opt==='all' && !all) all=true;
+      else if(opt.startsWith('redirect=') && !substitute && !allow && !regex) {
+        substitute=substitutes.get(opt.slice(9));
+        if(!substitute) return;
+      } else if(resources.has(key)) (neg?no:yes).push(resources.get(key));
       else if(parties.has(key) && party===undefined) party=parties.get(key)!==neg;
       else if(opt==='match-case') matchCase=true;
       else if(opt==='important' && !important) important=true;
@@ -166,6 +227,8 @@ const Filters = (() => {
         if(!sites) return;
       } else return; // Unsupported modifiers must never broaden a rule.
     }
+    if(all && (yes.length || no.length || regex || !source || pattern.replace(/[|^*]/g,'').length<4)) return;
+    if(substitute && (all || yes.includes('main_frame') || yes.includes('popup'))) return;
     if(yes.some(t=>no.includes(t))) return;
     // Document rules have a separate opt-in navigation path. Never let
     // implicit matches, broad wildcards or negations opt a request in.
@@ -181,12 +244,28 @@ const Filters = (() => {
       return {sites,targets,party,yes,no,allow,compiled,token:compiled.literal,
         priority:(important?2:0)+(allow?1:0)};
     }
-    let mask=pattern,host='',start=false,end=false,wildcard;
+    let mask=pattern,host='',start=false,end=false,wildcard,glob;
     if(mask.startsWith('||')) {
       const anchor=mask.slice(2).match(/^[\p{L}\p{M}\p{N}.*-]+/u)?.[0].toLowerCase();
-      if(!anchor?.includes('.')) return;
+      if(!anchor || (!anchor.includes('.') && !(anchor.length>=6 && pattern.includes('/')))) return;
       mask=mask.slice(2+anchor.length);
       host=normalize(anchor);
+      // More complex DNS masks use a required literal for indexing. Match
+      // each label independently against the parsed hostname only.
+      if(!host && !documentRule && !all && !anchor.includes('**') &&
+         (/^[a-z0-9.-]+\*\.[*]$/.test(anchor) || anchor.indexOf('*')>anchor.indexOf('.') ||
+          (anchor.endsWith('.') && anchor.length>=6) || anchor.endsWith('*'))) {
+        const entity=anchor.endsWith('.*'),prefix=anchor.endsWith('.');
+        const stem=(entity?anchor.slice(0,-2):prefix?anchor.slice(0,-1):anchor);
+        const labels=stem.split('.');
+        const literal=stem.split('*').sort((a,b)=>b.length-a.length)[0];
+        if(!syntax.ready || literal.length<3 || !/[a-z]/.test(literal) ||
+           !validDomain(stem.replaceAll('*','x')) || (entity && !mask.startsWith('/')) ||
+           (stem.endsWith('*') && !entity && !mask.startsWith('/')) ||
+           labels.some(l=>l.split('*').length>2)) return;
+        glob={entity,prefix,literal,labels:labels.map(l=>l.split('*'))};
+        host=anchor;
+      }
       if(host?.endsWith('.*') && (documentRule || !mask.startsWith('/') || mask.length<3)) return;
       if(!host && anchor.includes('*')) {
         const dot=anchor.indexOf('.');
@@ -211,9 +290,9 @@ const Filters = (() => {
     if(!host && literal.length<3 && !(pattern==='*' && (yes.length || sites?.yes.length || targets?.yes.length))) return;
     // Only fixed strings and single separators are matched within each segment.
     // '*' is handled without concatenating user input into regular expressions.
-    return {host,wildcard,sites,targets,party,yes:yes.length?yes:empty,no:no.length?no:empty,
+    return {host,wildcard,glob,all,substitute,sites,targets,party,yes:yes.length?yes:empty,no:no.length?no:empty,
       start,end,matchCase,parts,allow,
-      priority:(important?2:0)+(allow?1:0),token:host?'':literal};
+      priority:(important?2:0)+(allow?1:0),token:glob?glob.literal:host?'':literal};
   }
   function findPart(url,part,offset,start,end) {
     const sep=part.indexOf('^');
@@ -244,7 +323,7 @@ const Filters = (() => {
   // Share immutable decisions within each list, preserving list attribution.
   function indexHost(hosts,shared,r) {
     let value=r;
-    if(!r.wildcard && !r.end && !r.sites && !r.targets && !r.yes.length && !r.no.length &&
+    if(!r.all && !r.substitute && !r.wildcard && !r.end && !r.sites && !r.targets && !r.yes.length && !r.no.length &&
        (r.parts===separator || !r.parts.length)) {
       const key=r.priority+(r.party===undefined?0:r.party?4:8);
       value=shared[key] ??= Object.freeze({simple:true,name:r.name,priority:r.priority,
@@ -255,14 +334,29 @@ const Filters = (() => {
     else if(Array.isArray(existing)) existing.push(value);
     else hosts.set(r.host,[existing,value]);
   }
+  function globMatches(glob,host) {
+    const name=glob.entity?syntax.entity(host).slice(0,-2):host;
+    if(!name) return false;
+    const labels=name.split('.'),n=glob.labels.length;
+    const end=labels.length-n-(glob.prefix?1:0);
+    for(let i=glob.prefix?0:end;i>=0 && i<=end;i++) {
+      if(glob.labels.every(([left,right],j)=>{
+        const label=labels[i+j];
+        return right===undefined ? label===left :
+          label.length>=left.length+right.length && label.startsWith(left) && label.endsWith(right);
+      })) return true;
+    }
+    return false;
+  }
   function matches(rule,ctx) {
-    if(ctx.type==='main_frame' && (rule.simple || !rule.yes.includes('main_frame'))) return false;
+    if(ctx.type==='main_frame' && !rule.all && (rule.simple || !rule.yes.includes('main_frame'))) return false;
     if(rule.simple) return ctx.type!=='popup' && (rule.party===undefined || rule.party===ctx.third);
-    if(ctx.type==='popup' && !rule.yes.includes('popup')) return false;
+    if(ctx.type==='popup' && !rule.all && !rule.yes.includes('popup')) return false;
     if(rule.party!==undefined && rule.party!==ctx.third) return false;
     if((rule.yes.length && !rule.yes.includes(ctx.type)) || rule.no.includes(ctx.type)) return false;
     if(!applies(ctx.site,rule.sites) || !applies(ctx.host,rule.targets)) return false;
     if(rule.compiled) return ctx.lower.includes(rule.compiled.literal) && rule.compiled.test(ctx.url);
+    if(rule.glob && !globMatches(rule.glob,ctx.host)) return false;
     if(rule.wildcard) {
       // Match a single DNS label immediately before the fixed suffix.
       const end=ctx.host.length-rule.host.length-1;
@@ -328,7 +422,7 @@ const Filters = (() => {
       start=end<0?body.length:end+1;
       if(s.startsWith('!#')) branches.directive(s);
       if(!s || s.startsWith('!') || s.startsWith('[') || s.startsWith('# ')) continue;
-      yield {s,eligible:branches.active && s.length<=1200,inactive:!branches.active,unknown:branches.unknown};
+      yield {s,eligible:branches.active && (s.length<=1200 || (s.length<=8192 && /^[^#]{900,}#/.test(s) && s.includes(','))),inactive:!branches.active,unknown:branches.unknown};
     }
     branches.finish();
   }
@@ -447,7 +541,8 @@ const Filters = (() => {
           if(r.compiled && ++regexCount>256) throw Error('Too many regular expression filters');
           count.network++;
           if(r.yes.includes('main_frame')) count.documents++;
-          if(r.host?.endsWith('.*')) {
+          if(r.glob) add(tokens,tokenFor(r.token,tokens),r);
+          else if(r.host?.endsWith('.*')) {
             entityPrefixes ??= new Uint8Array(16384);
             const label=r.host.lastIndexOf('.',r.host.length-3)+1;
             entityPrefixes[prefixKey(r.host,label)]=1;
