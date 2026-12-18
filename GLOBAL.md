@@ -4,7 +4,7 @@
 
 Stage 3 measured filter compatibility. This phase checks what happens when Firefox opens public sites. The first pass compares a clean browser with the packaged Fari Guard defaults. The [panel](tests/sites.txt) contains 550 distinct hostnames in 11 equally sized groups. It is a curated sample. Sites serve audiences around the world, but GitHub runners do not reproduce browsing from each country.
 
-[Batch 1 blocking effectiveness results](EFFECTIVENESS.md)
+[Batch 1 blocking effectiveness results](EFFECTIVENESS.md) · [Batch 2 video playback](VIDEO.md)
 
 ## How the checks work
 
