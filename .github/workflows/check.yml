@@ -11,7 +11,7 @@ on:
         description: Firefox test suite
         type: choice
         default: batch
-        options: [quick, quality, batch, full]
+        options: [quick, quality, effectiveness, batch, full]
 concurrency:
   group: firefox-checks-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && github.run_id || 'latest' }}
   cancel-in-progress: true
@@ -42,6 +42,25 @@ jobs:
          !contains(github.event.head_commit.message, '[global]') &&
          (contains(github.event.head_commit.message, '[batch]') ||
           contains(github.event.head_commit.message, '[global-recheck]'))) }}
+  effectiveness:
+    if: >-
+      inputs.suite == 'effectiveness' || inputs.suite == 'batch' || inputs.suite == 'full' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      (contains(github.event.head_commit.message, '[effectiveness]') ||
+       contains(github.event.head_commit.message, '[batch]') ||
+       contains(github.event.head_commit.message, '[full]')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Measure public ad and tracker requests in paired profiles
+        run: |
+          python3 build.py
+          python3 -m venv .venv
+          .venv/bin/pip install -q selenium==4.35.0
+          .venv/bin/python tests/effectiveness.py --live
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -60,6 +79,8 @@ jobs:
           python3 -m venv .venv
           .venv/bin/pip install selenium==4.35.0
           .venv/bin/python tests/firefox.py
+      - name: Verify blocking and legitimate controls on loopback
+        run: .venv/bin/python tests/effectiveness.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: FariGuard-test-build
