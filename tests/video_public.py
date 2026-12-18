@@ -11,8 +11,8 @@ SAMPLE_TAG = ('https://pubads.g.doubleclick.net/gampad/ads?iu=/21775744923/exter
               '&gdfp_req=1&output=vast&unviewed_position_start=1&env=vp&correlator=')
 
 EMBEDS = {
-    'YouTube embed': 'https://www.youtube.com/embed/M7lc1UVf-VE',
-    'Vimeo': 'https://player.vimeo.com/video/76979871',
+    'YouTube embed': 'https://www.youtube.com/embed/M7lc1UVf-VE?autoplay=1&playsinline=1',
+    'Vimeo': 'https://player.vimeo.com/video/76979871?autoplay=1&muted=1&playsinline=1',
 }
 
 

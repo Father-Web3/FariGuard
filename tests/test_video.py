@@ -29,7 +29,10 @@ class PlayerChecks(unittest.TestCase):
             for url in wrappers.values():
                 with client.open(url, timeout=3) as page:
                     self.assertEqual(page.headers['Referrer-Policy'],'strict-origin-when-cross-origin')
-                    self.assertIn(b'<iframe',page.read())
+                    body = page.read()
+                    self.assertIn(b'<iframe', body)
+                    self.assertIn(b'autoplay=1&amp;', body)
+                    self.assertIn(b'allow="autoplay; fullscreen"', body)
 
 
 if __name__ == '__main__':

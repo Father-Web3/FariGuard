@@ -49,7 +49,8 @@ const q = v.getVideoPlaybackQuality();
 return {state:v.error?'media error':v.paused?'paused':'waiting',ad,
         seconds:v.currentTime,frames:Math.max(probe.frames,q.totalVideoFrames-q.droppedVideoFrames),
         reason:['NotAllowedError','NotSupportedError','AbortError'].includes(probe.error)?probe.error:'',
-        source:!!v.currentSrc,
+        source:!!v.currentSrc, network:v.networkState, mediaError:v.error?.code || 0,
+        visible:document.visibilityState==='visible',
         ready:v.readyState>=2 && v.videoWidth>0, ended:v.ended};
 """
 
@@ -133,6 +134,7 @@ def sample(driver, url, wrapper=None, *, retry=False):
             return 'redirect', ad_seen
         if host in BUTTONS:
             time.sleep(1)
+            driver.execute_script("const v=document.querySelector('video'); if(v) v.muted=true;")
             for button in driver.find_elements('css selector', BUTTONS[host]):
                 if button.is_displayed() and driver.execute_script(
                         "return !document.querySelector('.ad-showing') && document.querySelector('video')?.paused"):
@@ -174,6 +176,9 @@ def sample(driver, url, wrapper=None, *, retry=False):
         if 'seconds' in row and not row['ad']:
             if row['reason'] and state == 'paused':
                 state = row['reason']
+            elif row['mediaError']:
+                state = {1:'aborted',2:'network error',3:'decode error',4:'unsupported media'}.get(
+                    row['mediaError'], 'media error')
             elif not row['source']:
                 state = 'no media source'
             elif row['ended']:
@@ -182,7 +187,8 @@ def sample(driver, url, wrapper=None, *, retry=False):
                 state = 'not ready'
             elif state == 'waiting':
                 state = 'insufficient progress'
-            print('Media sample', host, state, round(row['seconds'],1), row['frames'], flush=True)
+            print('Media sample', host, state, round(row['seconds'],1), row['frames'],
+                  'network', row['network'], 'visible', row['visible'], flush=True)
         return driver.execute_script(DIAGNOSIS) or state, ad_seen
     except TimeoutException:
         return 'timeout', ad_seen
