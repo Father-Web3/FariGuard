@@ -52,13 +52,31 @@ class GlobalTests(unittest.TestCase):
                         dict(state='timeout'), dict(state='challenge-or-http')]:
             self.assertEqual(verdict(self.sample, dict(self.sample, **changes)), 'review')
 
+    def test_distinct_browser_shards_keep_paired_profiles_together(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            expected = {}
+            logs = []
+            for v in ('161.0','162.0'):
+                host = 'paper'+v[:3]+'.test'
+                expected[host] = 'news'
+                row = dict(site=host, group='news', control=self.sample, fari=self.sample)
+                log = Path(tmp) / host
+                log.write_text(f'PROFILE control {v}\nPROFILE fari {v}\nGLOBAL '+json.dumps(row)+'\n')
+                logs.append(log)
+            rows, versions, build = read_logs(logs, expected, 'fari')
+            self.assertEqual(versions, '161.0 / 162.0')
+            self.assertIn('Firefox 161.0 · 1 pairs', render(rows, versions, build, 'fari'))
+            log.write_text(log.read_text().replace('fari 162.0', 'fari 161.0'))
+            with self.assertRaises(ValueError):
+                read_logs(logs, expected, 'fari')
+
     def test_report_rechecks_verdict_and_rejects_incomplete_or_duplicate_inputs(self):
         expected = {'paper.test': 'news'}
         item = dict(site='paper.test', group='news', control=self.sample,
                     fari=dict(self.sample, links=0), result='pass')
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'sample.log'
-            path.write_text('PROFILE control 162.0\nGLOBAL '+json.dumps(item)+'\n')
+            path.write_text('PROFILE control 162.0\nPROFILE fari 162.0\nGLOBAL '+json.dumps(item)+'\n')
             records, version, build = read_logs([path], expected, 'fari')
             self.assertIn('paper.test — fewer links', render(records, version, build, 'fari'))
             with self.assertRaises(ValueError):

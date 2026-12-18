@@ -12,9 +12,14 @@ def read_logs(paths, expected, candidate):
     versions = set()
     builds = set()
     for path in paths:
+        local_versions = set()
+        profiles = set()
         for line in path.read_text(encoding='utf8').splitlines():
             if line.startswith('PROFILE '):
-                versions.add(line.split()[-1])
+                _, mode, version = line.split()
+                profiles.add(mode)
+                versions.add(version)
+                local_versions.add(version)
             if line.startswith('BUILD '):
                 builds.add(line)
             if not line.startswith('GLOBAL '):
@@ -25,13 +30,18 @@ def read_logs(paths, expected, candidate):
                 raise ValueError('Unrecognized site or group')
             if host in records:
                 raise ValueError('Duplicate observation for ' + host)
+            if len(local_versions) != 1 or not {'control', candidate} <= profiles:
+                raise ValueError('Profiles must use one Firefox version per log')
+            item['version'] = version
             item['result'] = verdict(item['control'], item[candidate])
             records[host] = item
-    if len(versions) != 1 or len(builds) > 1:
+        if len(local_versions) != 1:
+            raise ValueError('Missing or mixed browser versions within a shard')
+    if not versions or len(builds) > 1:
         raise ValueError('Missing or inconsistent browser version or mixed builds')
     if records.keys() != expected.keys():
         raise ValueError(f'Incomplete comparison: {len(records)} of {len(expected)}')
-    return [records[h] for h in expected], versions.pop(), next(iter(builds), '')
+    return [records[h] for h in expected], ' / '.join(sorted(versions)), next(iter(builds), '')
 
 
 def render(records, version, build, candidate):
@@ -58,14 +68,17 @@ def render(records, version, build, candidate):
     for state, n in sorted(states.items()):
         if state != 'visible':
             result.append(f'- {state} ({n})')
-    samples = [row for row in passed if all(row[m]['dom'] > 0 for m in ('control', candidate))]
-    if samples:
-        result += ['', '## DOMContentLoaded timing', '',
-                   f'Median over {len(samples)} passing pairs with positive timings in both profiles.', '']
-        for mode in ('control', candidate):
-            result.append(f"- {mode} {median(r[mode]['dom'] for r in samples):g} ms")
-        result += ['', 'Network conditions, redirects and changing content affect timing. '
-                   'One visit per profile cannot establish a speed advantage.']
+    result += ['', '## Firefox versions and DOMContentLoaded timing', '',
+               'Each pair used the same Firefox version. Medians use passing pairs with positive '
+               'timings for both profiles. Network conditions and changing content affect timing. '
+               'One visit per profile cannot establish a speed advantage.', '']
+    for v in sorted({r['version'] for r in records}):
+        pairs = [r for r in records if r['version'] == v]
+        samples = [r for r in pairs if r['result'] == 'pass' and
+                   all(r[m]['dom'] > 0 for m in ('control', candidate))]
+        timing = ', '.join(f"{m} {median(r[m]['dom'] for r in samples):g} ms"
+                           for m in ('control', candidate)) if samples else 'no timing data'
+        result.append(f"- Firefox {v} · {len(pairs)} pairs · {len(samples)} timed · {timing}")
     result += ['', '## Review queue', '',
                'These differences require repeat visits. A challenge, redirect or timeout '
                'can also occur independently of filtering.', '']

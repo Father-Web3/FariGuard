@@ -14,7 +14,7 @@ Stage 3 measured filter compatibility. This phase checks what happens when Firef
 
 Run [Global Firefox compatibility](https://github.com/Father-Web3/FariGuard/actions/workflows/global.yml) manually or include `[global]` in a push to main. Select the recheck option for the saved follow-up subset. A green workflow means the runner completed and the input was accounted for. Review the report separately.
 
-For a local run, use Firefox, geckodriver, Python and Selenium 4.35.0. The full panel contacts every listed host twice. Add `--limit 5` for a quick smoke test. The report intentionally rejects incomplete panel logs, duplicate sites and mixed Firefox versions.
+For a local run, use Firefox, geckodriver, Python and Selenium 4.35.0. The full panel contacts every listed host twice. Add `--limit 5` for a quick smoke test. The report intentionally rejects incomplete panel logs, duplicate sites and mixed Firefox versions within a shard. Timing results are separated by browser version.
 
 ```sh
 python3 build.py
