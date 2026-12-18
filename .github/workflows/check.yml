@@ -1,11 +1,47 @@
 name: Firefox checks
 on:
   push:
+    paths-ignore:
+      - '**/*.md'
+      - 'tests/global-baseline.csv'
   pull_request:
   workflow_dispatch:
+    inputs:
+      suite:
+        description: Firefox test suite
+        type: choice
+        default: batch
+        options: [quick, quality, batch, full]
+concurrency:
+  group: firefox-checks-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && github.run_id || 'latest' }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
+  quality:
+    if: >-
+      inputs.suite == 'quality' || inputs.suite == 'batch' || inputs.suite == 'full' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      (contains(github.event.head_commit.message, '[quality]') ||
+       contains(github.event.head_commit.message, '[batch]') ||
+       contains(github.event.head_commit.message, '[full]')))
+    uses: ./.github/workflows/quality.yml
+  global-sites:
+    if: >-
+      inputs.suite == 'batch' || inputs.suite == 'full' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      (contains(github.event.head_commit.message, '[global]') ||
+       contains(github.event.head_commit.message, '[global-recheck]') ||
+       contains(github.event.head_commit.message, '[batch]') ||
+       contains(github.event.head_commit.message, '[full]')))
+    uses: ./.github/workflows/global.yml
+    with:
+      recheck: >-
+        ${{ inputs.suite == 'batch' ||
+        (github.event_name == 'push' && !contains(github.event.head_commit.message, '[full]') &&
+         !contains(github.event.head_commit.message, '[global]') &&
+         (contains(github.event.head_commit.message, '[batch]') ||
+          contains(github.event.head_commit.message, '[global-recheck]'))) }}
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 10

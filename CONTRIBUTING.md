@@ -1,5 +1,20 @@
 # Contribute to Fari Guard
 
+## Background tests
+
+Group related changes and their regression tests in one push. [Firefox checks](https://github.com/Father-Web3/FariGuard/actions/workflows/check.yml) runs the standard tests, build and temporary installation for pull requests and code pushes. Pushes limited to Markdown and the baseline CSV skip this workflow. To run extra checks in parallel, choose a manual suite or include one marker in the latest main commit message.
+
+| Manual suite | Main push marker | Added checks |
+| --- | --- | --- |
+| quick | none | Standard checks only |
+| quality | `[quality]` | Live lists, benchmarks and public page smoke tests |
+| batch | `[batch]` | Quality plus the saved follow-up panel |
+| full | `[full]` | Quality plus the complete global panel |
+
+The existing `[global]` and `[global-recheck]` markers run their respective panels alongside standard checks. Inspect the run summary and open logs for failures. A completed global test can still have sites needing review.
+
+## Development
+
 Fork the repository, create a branch, make a focused change and open a pull request against main. Describe the behavior before and after, identify permissions or data flow changes and add a regression test. Contributions are under GPL-3.0. Anyone can propose changes. Maintainers review and merge them.
 
 - extension/engine.js implements matching and link cleaning.

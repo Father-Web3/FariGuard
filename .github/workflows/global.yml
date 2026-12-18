@@ -6,15 +6,17 @@ on:
         description: Run only the saved follow-up panel
         type: boolean
         default: false
-  push:
-    branches: [main]
+  workflow_call:
+    inputs:
+      recheck:
+        type: boolean
+        default: false
 permissions:
   contents: read
 env:
-  RECHECK: ${{ inputs.recheck || contains(github.event.head_commit.message, '[global-recheck]') }}
+  RECHECK: ${{ inputs.recheck }}
 jobs:
   public:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[global]') || contains(github.event.head_commit.message, '[global-recheck]')
     runs-on: ubuntu-latest
     timeout-minutes: 24
     strategy:
