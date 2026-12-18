@@ -1,5 +1,6 @@
 """Stage 3.5. Public homepages only. Never record page content or redirect URLs."""
 import argparse
+import hashlib
 import json
 import re
 import tempfile
@@ -64,6 +65,13 @@ def verdict(control, candidate):
     return 'pass'
 
 
+def observation(host, final, sample, after):
+    if not isinstance(sample, dict) or final != after:
+        return {'state': 'navigation-changed'}
+    state = classify(host, final, sample)
+    return dict(sample, state=state, host=final if state == 'visible' else None)
+
+
 def probe(driver, host):
     from selenium.common.exceptions import WebDriverException, TimeoutException
     try:
@@ -71,8 +79,7 @@ def probe(driver, host):
         time.sleep(1.5)
         final = urlsplit(driver.current_url).hostname
         sample = driver.execute_script(PROBE)
-        state = classify(host, final, sample)
-        return dict(sample, state=state, host=final if state == 'visible' else None)
+        return observation(host, final, sample, urlsplit(driver.current_url).hostname)
     except TimeoutException:
         return {'state': 'timeout'}
     except WebDriverException:
@@ -96,16 +103,30 @@ def run(sites, addon, mode):
         time.sleep(3)
         print('PROFILE', mode, driver.capabilities['browserVersion'], flush=True)
         results = {}
+        main = driver.current_window_handle
+        from selenium.common.exceptions import NoSuchWindowException
         for _, host in sites:
-            main = driver.current_window_handle
             driver.switch_to.new_window('tab')
             results[host] = probe(driver, host)
             for handle in driver.window_handles:
                 if handle != main:
-                    driver.switch_to.window(handle)
-                    driver.close()
+                    try:
+                        driver.switch_to.window(handle)
+                        driver.close()
+                    except NoSuchWindowException:
+                        pass
             driver.switch_to.window(main)
         return results
+
+
+def select_sites(sites, subset):
+    if subset is None:
+        return sites
+    wanted = subset.read_text().splitlines()
+    selected = [(group, host) for group, host in sites if host in wanted]
+    if not selected or len(selected) != len(wanted):
+        raise ValueError('Provide a nonempty subset of unique panel hosts')
+    return selected
 
 
 def main():
@@ -113,22 +134,40 @@ def main():
     parser.add_argument('--shard', type=int, default=0)
     parser.add_argument('--count', type=int, default=1)
     parser.add_argument('--limit', type=int)
+    parser.add_argument('--subset', type=Path, help='One panel host per line')
+    parser.add_argument('--reverse', action='store_true')
+    for label in ('ubo', 'adguard', 'ghostery'):
+        parser.add_argument('--'+label, type=Path, help='Trusted local Firefox XPI')
     args = parser.parse_args()
     if not 0 <= args.shard < args.count:
         parser.error('Invalid shard')
-    sites = corpus()[args.shard::args.count][:args.limit]
+    panel = select_sites(corpus(), args.subset)
+    sites = panel[args.shard::args.count][:args.limit]
+    if not sites:
+        parser.error('Empty sample')
     with tempfile.TemporaryDirectory() as tmp:
         xpi = Path(tmp) / 'fari.xpi'
         shutil.copyfile('dist/FariGuard.zip', xpi)
         modes = [('control', None), ('fari', xpi)]
+        for label in ('ubo', 'adguard', 'ghostery'):
+            path = getattr(args, label)
+            if path:
+                modes.append((label, path.resolve(strict=True)))
+        fingerprints = [label+'='+hashlib.sha256(path.read_bytes()).hexdigest()
+                        for label, path in modes if path]
+        print('BUILD', *fingerprints, flush=True)
         for offset in range(0, len(sites), 7):
             batch = sites[offset:offset+7]
-            order = modes[::-1] if (args.shard + offset) % 2 else modes
+            shift = (args.shard + offset // 7) % len(modes)
+            order = modes[shift:] + modes[:shift]
+            if args.reverse:
+                order = order[::-1]
             data = {name: run(batch, addon, name) for name, addon in order}
             for group, host in batch:
-                control, fari = data['control'][host], data['fari'][host]
-                print('GLOBAL', json.dumps(dict(group=group, site=host, control=control,
-                                                fari=fari, result=verdict(control, fari))), flush=True)
+                profiles = {name: results[host] for name, results in data.items()}
+                result = verdict(profiles['control'], profiles['fari'])
+                print('GLOBAL', json.dumps(dict(group=group, site=host, result=result,
+                                                **profiles)), flush=True)
 
 
 if __name__ == '__main__':

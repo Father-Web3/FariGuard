@@ -1,13 +1,20 @@
 name: Global Firefox compatibility
 on:
   workflow_dispatch:
+    inputs:
+      recheck:
+        description: Run only the saved follow-up panel
+        type: boolean
+        default: false
   push:
     branches: [main]
 permissions:
   contents: read
+env:
+  RECHECK: ${{ inputs.recheck || contains(github.event.head_commit.message, '[global-recheck]') }}
 jobs:
   public:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[global]')
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[global]') || contains(github.event.head_commit.message, '[global-recheck]')
     runs-on: ubuntu-latest
     timeout-minutes: 24
     strategy:
@@ -23,7 +30,11 @@ jobs:
           python3 build.py
           python3 -m venv .venv
           .venv/bin/pip install -q selenium==4.35.0
-          .venv/bin/python tests/global_firefox.py --count 20 --shard ${{ matrix.shard }} | tee global-${{ matrix.shard }}.log
+          args=()
+          if [[ "$RECHECK" == true ]]; then
+            args+=(--subset tests/recheck.txt --reverse)
+          fi
+          .venv/bin/python tests/global_firefox.py --count 20 --shard ${{ matrix.shard }} "${args[@]}" | tee global-${{ matrix.shard }}.log
         shell: bash
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
@@ -31,3 +42,31 @@ jobs:
           name: sites-${{ matrix.shard }}
           path: global-*.log
           if-no-files-found: error
+  report:
+    needs: public
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: sites-*
+          path: results
+          merge-multiple: true
+      - name: Validate all results and summarize
+        shell: bash
+        run: |
+          args=()
+          if [[ "$RECHECK" == true ]]; then
+            args+=(--subset tests/recheck.txt)
+          fi
+          python3 tests/global_report.py results/global-*.log "${args[@]}" --review-file review.txt > global.md
+          cat global.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: global-report
+          path: |
+            global.md
+            review.txt

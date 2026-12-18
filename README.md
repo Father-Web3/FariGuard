@@ -5,7 +5,7 @@
 **0.3.4 · Stage 3 · Firefox desktop 140+**  
 The development build is unsigned. Mozilla submissions and GitHub development builds have separate lifecycles. The previous 0.1.0 tag is unchanged.
 
-[Firefox quality report](QUALITY.md) · [Automated checks](https://github.com/Father-Web3/FariGuard/actions/workflows/check.yml)
+[Stage 3.5 global testing](GLOBAL.md) · [Firefox quality report](QUALITY.md) · [Automated checks](https://github.com/Father-Web3/FariGuard/actions/workflows/check.yml)
 
 [Firefox icon](brand/fari-guard-128.png) · [Fari Guard logo](extension/shield.svg) · [Small toolbar icon](extension/toolbar.svg)
 
