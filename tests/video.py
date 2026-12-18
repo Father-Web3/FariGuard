@@ -30,7 +30,14 @@ BUTTONS = {
 }
 SAMPLE = """
 const videos = Array.from(document.querySelectorAll('video'));
-const v = videos.find(el => el.getClientRects().length && el.clientWidth >= 120);
+// Players can retain a poster or standby video next to the active decoder.
+const candidates = videos.filter(el => el.clientWidth >= 120 && el.clientHeight >= 60 &&
+  el.checkVisibility({visibilityProperty:true,opacityProperty:true}));
+function score(el) {
+  return (el.readyState >= 2 && el.videoWidth ? 8 : 0) +
+         (!el.paused && !el.ended ? 4 : 0) + (el.currentSrc ? 2 : 0) + (el.currentTime > 0 ? 1 : 0);
+}
+const v = candidates.sort((a,b)=>score(b)-score(a))[0];
 const ad = !!document.querySelector('.html5-video-player.ad-showing,.html5-video-player.ad-interrupting');
 if (!v) return {state:'no visible player',ad};
 if (!window.__fgProbe || window.__fgProbe.video !== v) {
@@ -50,7 +57,8 @@ return {state:v.error?'media error':v.paused?'paused':'waiting',ad,
         seconds:v.currentTime,frames:Math.max(probe.frames,q.totalVideoFrames-q.droppedVideoFrames),
         reason:['NotAllowedError','NotSupportedError','AbortError'].includes(probe.error)?probe.error:'',
         source:!!v.currentSrc, network:v.networkState, mediaError:v.error?.code || 0,
-        visible:document.visibilityState==='visible',
+        visible:document.visibilityState==='visible', nodes:videos.length, candidates:candidates.length,
+        decoder:videos.indexOf(v),
         ready:v.readyState>=2 && v.videoWidth>0, ended:v.ended};
 """
 
@@ -166,7 +174,8 @@ def sample(driver, url, wrapper=None, *, retry=False):
                 if state == 'paused' and time.monotonic() >= attempted:
                     attempted = time.monotonic()+4
                 if row['ready'] and state == 'waiting' and not row['ended']:
-                    if start is None or row['seconds'] < start['seconds']:
+                    if (start is None or row['decoder'] != start['decoder'] or
+                            row['seconds'] < start['seconds']):
                         start = row
                     if row['seconds']-start['seconds'] >= 2 and row['frames']-start['frames'] >= 10:
                         return 'playing', ad_seen
@@ -188,7 +197,8 @@ def sample(driver, url, wrapper=None, *, retry=False):
             elif state == 'waiting':
                 state = 'insufficient progress'
             print('Media sample', host, state, round(row['seconds'],1), row['frames'],
-                  'network', row['network'], 'visible', row['visible'], flush=True)
+                  'network', row['network'], 'visible', row['visible'],
+                  'nodes', row['nodes'], 'candidates', row['candidates'], flush=True)
         return driver.execute_script(DIAGNOSIS) or state, ad_seen
     except TimeoutException:
         return 'timeout', ad_seen
