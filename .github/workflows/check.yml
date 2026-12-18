@@ -11,7 +11,7 @@ on:
         description: Firefox test suite
         type: choice
         default: batch
-        options: [quick, quality, effectiveness, video, vimeo, batch, full]
+        options: [quick, quality, effectiveness, video, vimeo, interactions, batch, full]
 concurrency:
   group: firefox-checks-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && github.run_id || 'latest' }}
   cancel-in-progress: true
@@ -108,6 +108,25 @@ jobs:
           else
             .venv/bin/python tests/video.py
           fi
+  interactions:
+    if: >-
+      inputs.suite == 'interactions' || inputs.suite == 'batch' || inputs.suite == 'full' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      (contains(github.event.head_commit.message, '[interactions]') ||
+       contains(github.event.head_commit.message, '[batch]') ||
+       contains(github.event.head_commit.message, '[full]')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Compare public Firefox interactions
+        run: |
+          python3 build.py
+          python3 -m venv .venv
+          .venv/bin/pip install -q selenium==4.35.0
+          .venv/bin/python tests/interaction.py --live
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -130,6 +149,8 @@ jobs:
           .venv/bin/python tests/firefox.py
       - name: Verify blocking and legitimate controls on loopback
         run: .venv/bin/python tests/effectiveness.py
+      - name: Exercise local accounts, cart, checkout and widgets
+        run: .venv/bin/python tests/interaction.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: FariGuard-test-build

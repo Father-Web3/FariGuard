@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Fari Guard local interaction checks</title>
+<style>body{font:16px sans-serif} section,form{margin:12px} iframe{width:340px;height:65px} </style>
+<main>
+  <dialog id="consent">Optional cookies
+    <button id="reject">Decline</button>
+  </dialog>
+  <form id="account">
+    <label>Test email <input id="email" type="email" required></label>
+    <label>Test passphrase <input id="pass" type="password" required minlength="8"></label>
+    <button id="register">Register</button><button id="login">Log in</button>
+    <output id="accountStatus"></output>
+  </form>
+  <section>
+    <label>Find a book <input id="query" type="search"></label>
+    <button id="search">Search</button>
+    <div id="results"></div>
+  </section>
+  <section class="ad-slotting">
+    <button id="minus">Remove one</button><output id="basket">0</output>
+    <button id="checkout" disabled>Checkout</button>
+  </section>
+  <form id="order" hidden>
+    <label>Delivery email <input type="email" required id="delivery"></label>
+    <iframe id="challenge" title="Mock verification"></iframe>
+    <iframe id="payment" title="Mock payment option"></iframe>
+    <button id="review" disabled>Review only</button>
+    <output id="receipt"></output>
+  </form>
+  <section><button id="expand" aria-expanded="false">Show replies</button>
+    <div id="replies" hidden><button id="save">Bookmark locally</button></div>
+  </section>
+  <div class="ad-banner">Test advertisement</div>
+  <div id="editor" class="ad-banner-guide">Editorial guide</div>
+</main>
+<script src="/pageadmin.js"></script>
+<script src="/pagead/fixture.js"></script>
+<script>
+'use strict';
+const el = id => document.getElementById(id);
+const other = location.origin.replace('127.0.0.1','localhost');
+if (!document.cookie.includes('optional=no')) el('consent').showModal();
+el('reject').onclick = () => {
+  document.cookie='optional=no; path=/; SameSite=Lax';
+  el('consent').close();
+};
+el('account').onsubmit = async event => {
+  event.preventDefault();
+  const action = event.submitter.id;
+  const response = await fetch('/'+action, {method:'POST',
+    body:JSON.stringify([el('email').value,el('pass').value])});
+  el('accountStatus').textContent = await response.text();
+};
+let quantity = 0;
+function change(delta) {
+  quantity = Math.max(0,quantity+delta);
+  el('basket').textContent = String(quantity);
+  el('checkout').disabled = !quantity;
+}
+el('search').onclick = async () => {
+  const data = await (await fetch('/catalog.json')).json();
+  el('results').replaceChildren();
+  for (const book of data.filter(x=>x.includes(el('query').value))) {
+    const item = document.createElement('button');
+    item.textContent = book;
+    item.onclick = () => change(1);
+    el('results').append(item);
+  }
+};
+const frames = ['challenge','payment'];
+const accepted = new Set();
+el('checkout').onclick = () => {
+  el('order').hidden = false;
+  for (const name of frames) el(name).src=other+'/'+name;
+};
+addEventListener('message', e => {
+  if (e.origin!==other || !frames.includes(e.data) || e.source!==el(e.data).contentWindow) return;
+  accepted.add(e.data);
+  el('review').disabled = accepted.size!==2;
+});
+el('minus').onclick = () => change(-1);
+el('order').onsubmit = event => {
+  event.preventDefault();
+  el('receipt').textContent = 'Review '+quantity+' item';
+};
+el('expand').onclick = () => {
+  el('replies').hidden = !el('replies').hidden;
+  el('expand').setAttribute('aria-expanded',String(!el('replies').hidden));
+};
+el('save').onclick = () => {
+  localStorage.setItem('bookmark','saved');
+  el('save').textContent = 'Saved';
+};
+</script>
+</html>
