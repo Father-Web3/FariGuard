@@ -2,7 +2,48 @@
 
 Feature work is on hold while we check filter behavior, site compatibility and runtime cost. Fari Guard uses its own parser. The numbers below compare two versions of that parser.
 
-## Stage 3 progress · 0.3.2
+## Stage 3 progress · 0.3.3
+
+**The overall 99% target remains open.** The [live Firefox comparison](https://github.com/Father-Web3/FariGuard/actions/runs/50205447447) measured 97.225% acceptance across the four optional lists. Version 0.3.3 compiled 1,850 more rules than 0.3.2 on the same inputs. It adds internationalized domain names, entity matching with a local Public Suffix List, more scoped layout fixes and nested label checks. Explicit document blocking requires a separate opt-in. The extension ID and permissions are unchanged.
+
+| Scope | Compiled | Denominator | Acceptance |
+| --- | ---: | ---: | ---: |
+| All four lists, historical measure | 160,767 | 165,356 | 97.225% |
+| Firefox-applicable lines | 160,767 | 163,180 | 98.521% |
+| Firefox network rules only | 121,681 | 122,396 | 99.416% |
+
+The historical denominator includes 2,176 lines in known inactive branches. Activating all other skipped rules would yield at most 98.68% on this snapshot. Enabling rules intended for another platform would violate their conditions. The Firefox-specific measure excludes only known inactive lines and keeps unknown conditions in scope. It would take 782 more accepted lines to reach 99% even on that narrower measure at a fixed denominator.
+
+Network coverage estimates the subset that controls requests. It excludes recognized cosmetic, scriptlet and HTML operators from skipped lines. It does not replace the overall target. Counts include exceptions and 614 opt-in document rules. Duplicate, cancelled and cancellation lines are reported separately. None of these measurements establish what fraction of ads disappeared.
+
+| List | 0.3.2 compiled | 0.3.3 compiled | Skipped | Known inactive |
+| --- | ---: | ---: | ---: | ---: |
+| EasyList | 81,358 | 82,329 | 266 | 0 |
+| EasyPrivacy | 56,889 | 56,943 | 137 | 0 |
+| Turkish | 5,222 | 5,503 | 1,096 | 450 |
+| Russian | 15,448 | 15,992 | 3,090 | 1,726 |
+
+### Regression checks
+
+The [installation run](https://github.com/Father-Web3/FariGuard/actions/runs/50205447504) covered 67 automated tests and a temporary Firefox installation. The browser decoded both icons, checked that a promoted card reappeared after a label change, and reported the cancellation of an explicitly blocked navigation. The allowed navigation before and after the block reached the test server.
+
+| Same-input comparison | 0.3.2 | 0.3.3 |
+| --- | ---: | ---: |
+| Firefox four-list compilation | 588 ms | 578 ms |
+| Firefox median batch time per request | 19.9 µs | 20.9 µs |
+| Firefox 95th percentile batch time per request | 22.39 µs | 22.89 µs |
+| Node.js estimated retained heap | 33.56 MiB | 35.52 MiB |
+| Node.js median batch time per request | 6.4 µs | 7.2 µs |
+
+Firefox replayed 335 requests with 0 changed decisions. The two builds blocked 26 and 26 requests respectively. The Node.js test returned identical hashes across 1,000 synthetic decisions. Firefox times omit page rendering, network delays and initial loading of the bundled suffix table. The Node.js measurement includes suffix initialization. Measurements vary with runner and traffic. An [earlier run](https://github.com/Father-Web3/FariGuard/actions/runs/50150118867) measured 18.84 µs against 19.81 µs in Firefox before the lookup optimization.
+
+The latest Firefox 162 replay was about 5% slower at the median and used about 2 MiB more retained heap in the separate Node.js test. Keep that overhead visible when evaluating further syntax support.
+
+Civil Georgia, Wikipedia, Python, MDN, Hacker News and The Guardian passed all three profiles. 1TV Georgia returned HTTP 403 in every profile. The [preceding run](https://github.com/Father-Web3/FariGuard/actions/runs/50205127479) lost the Publika marker in the full-list profile. On the diagnostic rerun of the identical ZIP, the control instead reached an HTTP 403 on a different host and both extension profiles passed. Keep both sites marked inconclusive. The test still fails when an extension profile loses a marker present in its control.
+
+Remaining work includes unsupported cosmetic declarations, procedural selectors, scriptlets and network modifiers. Keep untrusted JavaScript disabled. Require behavioral tests for each new operation.
+
+## Previous Stage 3 preview · 0.3.2
 
 [Preview 0.3.2](https://github.com/Father-Web3/FariGuard/commit/d6510c33bb489878f70fc7dfd0d7f0f518a6972d) reached **96.10% filter acceptance**, up from 95.90% for 0.3.1 on the same inputs. Stage 3 remains open against the 99% target. The preview is unsigned. The Firefox ID and permissions are unchanged.
 
@@ -152,6 +193,6 @@ The test holds requests in memory and replays only the Balanced decision functio
 ## Reproduction and review
 
 1. Run `node --test tests/*.test.js` and `python3 build.py`. Run `python tests/firefox.py` with Selenium 4.35.0, Firefox and geckodriver in a disposable environment.
-2. Run `node --expose-gc tests/benchmark.cjs --live` for all four publishers. Replace `--live` with local text file paths to test saved inputs offline. No arguments tests the bundled pack alone. To compare engines, point `BASELINE_DIR` at a trusted checkout's extension directory containing `engine.js`, `syntax.js` and `rules.js`.
+2. Run `node --expose-gc tests/benchmark.cjs --live` for all four publishers. Replace `--live` with local text file paths to test saved inputs offline. No arguments tests the bundled pack alone. To compare engines, point `BASELINE_DIR` at a trusted checkout's extension directory containing `engine.js`, `syntax.js` and `rules.js`. Versions starting at 0.3.3 also need `public_suffix_list.dat`.
 3. Run [Firefox quality](https://github.com/Father-Web3/FariGuard/actions/workflows/quality.yml) manually, or include `[quality]` in a push to main. Search the log for `QUALITY`. This job contacts public websites and filter publishers. It uses a pinned baseline and publishes aggregate results. The public feeds and websites can change between runs.
 4. Before resuming feature work, investigate changes in allow/block decisions, reproduce any lost page markers, compare timing and memory against the same inputs, and document remaining limitations. Keep browsing data out of issue reports and test fixtures.
