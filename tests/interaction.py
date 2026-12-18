@@ -184,16 +184,19 @@ def public_probe(driver, name, url):
             visible('#login_field')
             visible('#password')
         elif name == 'Wikipedia navigation':
-            link = visible('#mw-content-text p a[href^="/wiki/"], #mw-content-text p a[href^="./"]')
-            target = urlsplit(link.get_attribute('href'))
-            if target.hostname != host or not target.path.startswith('/wiki/'):
-                return 'unexpected link'
-            old = driver.current_url
+            # Resolve both relative and absolute URLs to the same destination.
+            phase = 'article link'
+            link = wait.until(lambda d: d.execute_script("""
+                const candidates = [...document.links].filter(a =>
+                  a.origin === location.origin && a.getClientRects().length &&
+                  a.pathname === '/wiki/Mozilla' && !a.hash);
+                return candidates.find(a=>a.closest('p')) || candidates[0] || null;
+            """))
             link.click()
             phase = 'article'
-            wait.until(lambda d: urlsplit(d.current_url).path != urlsplit(old).path)
-            visible('#mw-content-text p')
-            visible('h1')
+            wait.until(lambda d: urlsplit(d.current_url).path == '/wiki/Mozilla')
+            visible('main p, #mw-content-text p, .mw-parser-output p, section p')
+            visible('h1, .mw-page-title-main')
         elif name == 'Hacker News discussion':
             link = wait.until(lambda d: d.execute_script('''
                 return [...document.querySelectorAll('.subline a[href^="item?id="]')].find(
@@ -211,6 +214,15 @@ def public_probe(driver, name, url):
     except TimeoutException:
         try:
             status = driver.execute_script("return performance.getEntriesByType('navigation')[0]?.responseStatus || 0")
+            if name == 'Wikipedia navigation':
+                stats = driver.execute_script("""
+                  const links = [...document.links].filter(a=>a.origin===location.origin &&
+                      a.pathname.startsWith('/wiki/'));
+                  return {articles:links.length, status:performance.getEntriesByType('navigation')[0]?.responseStatus,
+                          paragraphs:document.querySelectorAll('p').length,
+                          target:links.filter(a=>a.pathname==='/wiki/Mozilla').length};
+                """)
+                print('Wiki diagnostics', stats, flush=True)
             if status >= 400:
                 return f'{phase} HTTP {status}'
         except WebDriverException:

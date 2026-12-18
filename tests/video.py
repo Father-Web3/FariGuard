@@ -142,7 +142,8 @@ def sample(driver, url, wrapper=None, *, retry=False):
             if origin == 'accounts.google.com':
                 return 'sign-in prompt', ad_seen
             return 'redirect', ad_seen
-        if host in BUTTONS:
+        vimeo = host == 'player.vimeo.com'
+        if host in BUTTONS and not vimeo:
             time.sleep(1)
             driver.execute_script("const v=document.querySelector('video'); if(v) v.muted=true;")
             for button in driver.find_elements('css selector', BUTTONS[host]):
@@ -158,7 +159,7 @@ def sample(driver, url, wrapper=None, *, retry=False):
         startup = 30 if host == 'player.vimeo.com' else 12
         deadline = time.monotonic()+startup
         start = None
-        player_attempt = 0
+        player_attempt = time.monotonic()+4
         attempted = 0
         state = 'waiting'
         while time.monotonic() < deadline:
@@ -168,15 +169,15 @@ def sample(driver, url, wrapper=None, *, retry=False):
                 diagnostic = driver.execute_script(DIAGNOSIS)
                 if diagnostic in ('verification prompt','player configuration error','embedding restricted'):
                     return diagnostic, ad_seen
-            if wrapper and host == 'player.vimeo.com' and time.monotonic() >= player_attempt:
-                driver.switch_to.default_content()
-                driver.execute_script('''
-                    const player = document.querySelector('iframe').contentWindow;
-                    player.postMessage({method:'play'},'https://player.vimeo.com');
-                ''')
-                driver.switch_to.frame(driver.find_element('css selector', 'iframe'))
-                player_attempt = time.monotonic() + 6
-            row = driver.execute_script(SAMPLE, time.monotonic() >= attempted)
+            if vimeo and time.monotonic() >= player_attempt:
+                # Leave startup to Vimeo. Use its visible control only if paused.
+                player_attempt = deadline
+                if driver.execute_script("return ![...document.querySelectorAll('video')].some(v=>!v.paused)"):
+                    for button in driver.find_elements('css selector', BUTTONS[host]):
+                        if button.is_displayed() and button.is_enabled():
+                            button.click()
+                            break
+            row = driver.execute_script(SAMPLE, not vimeo and time.monotonic() >= attempted)
             if not row:
                 return 'navigation changed', ad_seen
             state = row['state']
@@ -203,7 +204,10 @@ def sample(driver, url, wrapper=None, *, retry=False):
             stats = driver.execute_script("""
               const entries = performance.getEntriesByType('resource');
               const chunks = entries.filter(r=>/\\.(m4s|mp4|m3u8|mpd)([?#]|$)|\\/segment(s)?\\//i.test(r.name));
-              return {chunks:chunks.length, errors:chunks.filter(r=>r.responseStatus>=400).length,
+              return {media:Array.from(document.querySelectorAll('video')).map(v=>({
+                        ready:v.readyState,paused:v.paused,width:v.videoWidth,playing:v.played.length,
+                        source:v.currentSrc.split(':')[0]==='blob'?'MSE':'direct',error:v.error?.code||0})),
+                      chunks:chunks.length, errors:chunks.filter(r=>r.responseStatus>=400).length,
                       buffered:Array.from(document.querySelectorAll('video')).map(v=>
                         v.buffered.length ? [v.buffered.start(0),v.buffered.end(0)] : [])};
             """)
