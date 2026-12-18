@@ -8,14 +8,16 @@ Stage 3 measured filter compatibility. This phase checks what happens when Firef
 
 ## Batch 3 · Interactive compatibility
 
+**Batch 3 complete.** Five of five paired public tasks passed on [Firefox 162](https://github.com/Father-Web3/FariGuard/actions/runs/50410308922/job/155534789907). The [local checks](https://github.com/Father-Web3/FariGuard/actions/runs/50410308922/job/155534789494) passed with and without Fari Guard 0.3.4. The [strict rerun](https://github.com/Father-Web3/FariGuard/actions/runs/50411170377/job/155537688771) passed all five again after increasing the navigation timeout from 12 to 30 seconds in both profiles. The [same build passed local verification](https://github.com/Father-Web3/FariGuard/actions/runs/50411170377/job/155537688363). An earlier Wikipedia timeout in both profiles exposed a test selector that missed relative links. The check now resolves the link, clicks it and requires article text and a heading on the destination page.
+
 [Firefox checks](https://github.com/Father-Web3/FariGuard/actions/workflows/check.yml) runs a local interaction fixture in the standard verification job. Select **interactions** or push to main with `[interactions]` to run the public comparison alongside it. The batch and full suites include both. See [the original run](https://github.com/Father-Web3/FariGuard/actions/runs/50320433992).
 
 - The local test uses synthetic credentials on loopback, declines an optional cookie and verifies persistence, registers a mock user, checks rejected and accepted logins, searches a catalog, updates a basket, validates a delivery field and stops at checkout review. It expands replies and checks that a bookmark survives reload. A legitimate script and an editorial element must survive while a similarly named ad is blocked.
 - Two cross-origin test frames simulate verification and payment callbacks. These checks cover iframe loading, message handling and button state. They cannot establish compatibility with a specific CAPTCHA provider, bank or payment processor.
 - Five public tasks cover a fixed Python search, OpenStreetMap zoom, displaying the GitHub login form without entering data, Wikipedia navigation and opening a Hacker News discussion. No public account creation, sign-in, comment, checkout or CAPTCHA solving is performed.
-- Each public task runs once in clean Firefox and once with the default build. A failed control is inconclusive. If only the protected visit fails, the comparison flags it for review. The job requires three or more passing pairs and zero review flags. This is a smoke-test threshold, not a completion criterion for Stage 3.5.
+- Each public task runs once in clean Firefox and once with the default build. A failed control is inconclusive. If only the protected visit fails, the comparison flags it for review. GitHub Actions requires all five pairs to pass. A separate diagnostic compares visible link counts and content markers on NHL, Stack Overflow and Correio Braziliense at 1.5 and 6.5 seconds after navigation. It cannot turn a failed interaction into a pass.
 
-Run `python3 build.py`, then `python3 tests/interaction.py` for loopback and `python3 tests/interaction.py --live` for the public tasks. Use the same Firefox and Selenium setup as the homepage panel.
+Run `python3 build.py`, then `python3 tests/interaction.py` for loopback and `python3 tests/interaction.py --live --strict` for the public tasks. Use the same Firefox and Selenium setup as the homepage panel.
 
 ## How the homepage checks work
 

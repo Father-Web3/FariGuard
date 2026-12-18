@@ -50,6 +50,14 @@ The [47-site follow-up](https://github.com/Father-Web3/FariGuard/actions/runs/50
 | telegraaf.nl | challenge-or-http | Pass | Pass |
 | merriam-webster.com | challenge-or-http | Pass | — |
 
-NHL.com showed 119 visible links in the control and one with Fari Guard on two visits. The middle visit reversed the counts. Stack Overflow lacked a usable final control. The follow-up also flagged a timeout on correiobraziliense.com.br after an earlier pass. Prioritize these three sites for interactive checks.
+NHL.com showed 119 visible links in the control and one with Fari Guard on two visits. The middle visit reversed the counts. Stack Overflow lacked a usable final control. The follow-up also flagged a timeout on correiobraziliense.com.br after an earlier pass. A [paired follow-up](https://github.com/Father-Web3/FariGuard/actions/runs/50410722915/job/155536215471) compared early and settled page structure.
+
+| Site | 1.5 s clean / protected | 6.5 s clean / protected |
+| --- | --- | --- |
+| NHL | 119 / 1 | 1 / 1 |
+| Stack Overflow | 119 / 119 | 119 / 119 |
+| Correio Braziliense | 148 / 148 | 148 / 148 |
+
+These are counts of visible links among the first 150 anchors. All three settled samples passed the homepage comparison. NHL changed during loading, so an early count alone cannot establish breakage. Equal counts do not prove that every link works. The separate GitHub login control timed out in this run. On the [strict rerun](https://github.com/Father-Web3/FariGuard/actions/runs/50411170377/job/155537688771) all five public interactions passed. NHL and Correio repeated their counts. Stack Overflow returned a challenge or HTTP error in the protected profile and the clean page became visible only at the late sample. This repeat remains inconclusive.
 
 Challenge pages, HTTP errors and changing content need manual diagnosis before attributing a cause. No site-specific exceptions were added. Keep the control failures visible, especially for shopping, where 23 of 50 sites lacked a reliable control. These tests do not rank blockers or measure the percentage of ads removed.
