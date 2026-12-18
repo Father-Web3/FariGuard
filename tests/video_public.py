@@ -82,8 +82,11 @@ def test_tag(driver, url):
           node.getAttribute('type')==='video/mp4' && node.getAttribute('delivery')==='progressive');
         if (!media) return finish('no MP4 creative');
         const src = new URL(media.textContent.trim());
-        if (src.protocol!=='https:' || !/(^|\\.)(googleapis\\.com|doubleclick\\.net|gstatic\\.com|googlevideo\\.com)$/.test(src.hostname))
-          return finish('unapproved media host');
+        if (src.protocol!=='https:' || src.port || src.username || src.password)
+          return finish('invalid media origin');
+        const known=['gcdn.2mdn.net','s0.2mdn.net','redirector.gvt1.com','pagead2.googlesyndication.com'];
+        if (!known.includes(src.hostname) && !/(^|\\.)(googleapis\\.com|doubleclick\\.net|gstatic\\.com|googlevideo\\.com)$/.test(src.hostname))
+          return finish('unapproved media host '+src.hostname);
         const v = document.querySelector('video');
         v.src = src.href;
         v.muted = true;
@@ -100,3 +103,20 @@ def test_tag(driver, url):
         finish('creative stalled');
       })().catch(()=>finish('request failed'));
     """, SAMPLE_TAG+str(secrets.randbelow(10**12)))
+
+
+def playback_outcome(control, protected):
+    if control != 'playing':
+        return 'inconclusive'
+    return 'pass' if protected == 'playing' else 'review'
+
+
+def ad_outcome(control, protected, counts):
+    # Only a successfully played control and an explicit cancellation count.
+    if control != 'sample playing':
+        return 'inconclusive'
+    if protected == 'sample playing':
+        return 'review'
+    if protected == 'request failed' and counts and counts['ad'] == counts['adBlocked'] == 1:
+        return 'blocked'
+    return 'inconclusive'

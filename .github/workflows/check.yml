@@ -65,14 +65,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [local, live]
+        profile: ${{ fromJSON(contains(github.event.head_commit.message, '[video-mac]') && '["local","live","mac"]' || '["local","live"]') }}
     if: >-
       inputs.suite == 'video' || inputs.suite == 'batch' || inputs.suite == 'full' ||
       (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
       (contains(github.event.head_commit.message, '[video]') ||
        contains(github.event.head_commit.message, '[batch]') ||
        contains(github.event.head_commit.message, '[full]')))
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.profile == 'mac' && 'macos-latest' || 'ubuntu-latest' }}
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -83,6 +83,13 @@ jobs:
           python3 build.py
           python3 -m venv .venv
           .venv/bin/pip install -q selenium==4.35.0
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            if [[ ! -d /Applications/Firefox.app ]]; then
+              brew install --cask firefox
+            fi
+            .venv/bin/python tests/video.py --live
+            exit 0
+          fi
           if ! command -v ffmpeg >/dev/null; then
             sudo apt-get update -qq
             sudo apt-get install -y -qq --no-install-recommends ffmpeg
@@ -104,6 +111,7 @@ jobs:
           for file in extension/*.js; do node --check "$file"; done
           node --test tests/*.test.js
           python3 tests/test_global.py
+          python3 tests/test_video.py
           python3 build.py
       - name: Test temporary installation in Firefox
         run: |
