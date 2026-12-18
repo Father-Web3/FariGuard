@@ -11,7 +11,7 @@ on:
         description: Firefox test suite
         type: choice
         default: batch
-        options: [quick, quality, effectiveness, video, batch, full]
+        options: [quick, quality, effectiveness, video, vimeo, batch, full]
 concurrency:
   group: firefox-checks-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && github.run_id || 'latest' }}
   cancel-in-progress: true
@@ -65,11 +65,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: ${{ fromJSON(contains(github.event.head_commit.message, '[video-mac]') && '["local","live","mac"]' || '["local","live"]') }}
+        profile: >-
+          ${{ fromJSON((inputs.suite == 'vimeo' || contains(github.event.head_commit.message, '[vimeo]'))
+            && '["vimeo"]' || contains(github.event.head_commit.message, '[video-mac]')
+            && '["local","live","mac"]' || '["local","live"]') }}
     if: >-
-      inputs.suite == 'video' || inputs.suite == 'batch' || inputs.suite == 'full' ||
+      inputs.suite == 'video' || inputs.suite == 'vimeo' || inputs.suite == 'batch' || inputs.suite == 'full' ||
       (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      (contains(github.event.head_commit.message, '[video]') ||
+      (contains(github.event.head_commit.message, '[video]') || contains(github.event.head_commit.message, '[vimeo]') ||
        contains(github.event.head_commit.message, '[batch]') ||
        contains(github.event.head_commit.message, '[full]')))
     runs-on: ${{ matrix.profile == 'mac' && 'macos-latest' || 'ubuntu-latest' }}
@@ -94,7 +97,9 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y -qq --no-install-recommends ffmpeg
           fi
-          if [[ "${{ matrix.profile }}" == live ]]; then
+          if [[ "${{ matrix.profile }}" == vimeo ]]; then
+            xvfb-run -a .venv/bin/python tests/video.py --live --headed --player "Vimeo second clip"
+          elif [[ "${{ matrix.profile }}" == live ]]; then
             xvfb-run -a .venv/bin/python tests/video.py --live --headed
           else
             .venv/bin/python tests/video.py

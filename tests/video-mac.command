@@ -12,5 +12,7 @@ export SE_CACHE_PATH="$tmp/selenium"
 args=(--strict)
 if [[ "${1:-}" == "vimeo" ]]; then
   args=(--player Vimeo)
+elif [[ "${1:-}" == "second" ]]; then
+  args=(--player "Vimeo second clip")
 fi
 "$tmp/venv/bin/python" -u tests/video.py --live --headed --interactive "${args[@]}"

@@ -20,7 +20,8 @@ from video_public import player_host, test_tag, DIAGNOSIS, EMBEDS, ad_outcome, p
 
 PLAYERS = {
     'YouTube watch': 'https://www.youtube.com/watch?v=jNQXAC9IVRw',
-    **EMBEDS,
+    'YouTube embed': EMBEDS['YouTube embed'],
+    'Vimeo': EMBEDS['Vimeo'],
     'HLS.js demo': 'https://hlsjs.video-dev.org/demo/',
     'MDN WebM': 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.webm',
     'HTML video': 'https://www.w3schools.com/html/html5_video.asp',
@@ -183,6 +184,14 @@ def sample(driver, url, wrapper=None, *, retry=False):
                 else:
                     start = None
             time.sleep(0.4)
+        if host == 'player.vimeo.com':
+            stats = driver.execute_script("""
+              const entries = performance.getEntriesByType('resource');
+              const chunks = entries.filter(r=>/\\.(m4s|mp4|m3u8|mpd)([?#]|$)|\\/segment(s)?\\//i.test(r.name));
+              return {chunks:chunks.length, errors:chunks.filter(r=>r.responseStatus>=400).length,
+                      buffered:Array.from(document.querySelectorAll('video')).some(v=>v.buffered.length>0)};
+            """)
+            print('Video network', stats, flush=True)
         if 'seconds' in row and not row['ad']:
             if row['reason'] and state == 'paused':
                 state = row['reason']
@@ -257,7 +266,7 @@ def live(xpi, headed, interactive=False, only=None):
              '| --- | --- | --- | --- | --- |']
     usable = 0
     review = 0
-    players = {only:PLAYERS[only]} if only else PLAYERS
+    players = {only:{**PLAYERS, **EMBEDS}[only]} if only else PLAYERS
     versions = set()
     with player_host() as (tag, wrappers):
         for i, (name,url) in enumerate(players.items()):
@@ -302,7 +311,7 @@ def main():
                         help='Allow one manual retry on the open YouTube or Vimeo player')
     parser.add_argument('--strict', action='store_true',
                         help='Require every public pair and a confirmed sample ad cancellation')
-    parser.add_argument('--player', choices=list(PLAYERS), help='Retry one public player only')
+    parser.add_argument('--player', choices=list({**PLAYERS, **EMBEDS}), help='Retry one public player only')
     args = parser.parse_args()
     if args.player and (not args.live or args.strict):
         parser.error('--player requires --live and cannot satisfy --strict')
