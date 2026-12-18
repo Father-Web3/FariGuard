@@ -153,17 +153,29 @@ def sample(driver, url, wrapper=None, *, retry=False):
                     except WebDriverException:
                         pass
                     break
-        deadline = time.monotonic()+12
+        # A newly embedded player may still be initializing its MediaSource.
+        # Only the startup window changes. Playback still requires time and frames.
+        startup = 30 if host == 'player.vimeo.com' else 12
+        deadline = time.monotonic()+startup
         start = None
+        player_attempt = 0
         attempted = 0
         state = 'waiting'
         while time.monotonic() < deadline:
             if driver.execute_script('return window.location.hostname') != host:
                 return 'redirect', ad_seen
-            if time.monotonic() > deadline - 9:
+            if time.monotonic() > deadline - startup + 3:
                 diagnostic = driver.execute_script(DIAGNOSIS)
                 if diagnostic in ('verification prompt','player configuration error','embedding restricted'):
                     return diagnostic, ad_seen
+            if wrapper and host == 'player.vimeo.com' and time.monotonic() >= player_attempt:
+                driver.switch_to.default_content()
+                driver.execute_script('''
+                    const player = document.querySelector('iframe').contentWindow;
+                    player.postMessage({method:'play'},'https://player.vimeo.com');
+                ''')
+                driver.switch_to.frame(driver.find_element('css selector', 'iframe'))
+                player_attempt = time.monotonic() + 6
             row = driver.execute_script(SAMPLE, time.monotonic() >= attempted)
             if not row:
                 return 'navigation changed', ad_seen
@@ -180,6 +192,8 @@ def sample(driver, url, wrapper=None, *, retry=False):
                             row['seconds'] < start['seconds']):
                         start = row
                     if row['seconds']-start['seconds'] >= 2 and row['frames']-start['frames'] >= 10:
+                        print('Playback confirmed', host, round(row['seconds']-start['seconds'],2),
+                              'seconds', row['frames']-start['frames'], 'frames', flush=True)
                         return 'playing', ad_seen
                 else:
                     start = None
@@ -244,6 +258,9 @@ def profile_sample(addon, headed, interactive, name, url, wrapper):
     for attempt in range(2):
         try:
             with browser(addon, allow_muted=True, headed=headed) as driver:
+                # Match the two-second installation wait in the protected profile.
+                if not addon:
+                    time.sleep(2)
                 version = driver.capabilities['browserVersion']
                 result = sample(driver, url, wrapper)
                 if interactive and result[0] != 'playing' and (name in EMBEDS or name == 'YouTube watch'):

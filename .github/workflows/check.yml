@@ -67,7 +67,7 @@ jobs:
       matrix:
         profile: >-
           ${{ fromJSON((inputs.suite == 'vimeo' || contains(github.event.head_commit.message, '[vimeo]'))
-            && '["vimeo"]' || contains(github.event.head_commit.message, '[video-mac]')
+            && '["vimeo","vimeo-secondary"]' || contains(github.event.head_commit.message, '[video-mac]')
             && '["local","live","mac"]' || '["local","live"]') }}
     if: >-
       inputs.suite == 'video' || inputs.suite == 'vimeo' || inputs.suite == 'batch' || inputs.suite == 'full' ||
@@ -98,6 +98,8 @@ jobs:
             sudo apt-get install -y -qq --no-install-recommends ffmpeg
           fi
           if [[ "${{ matrix.profile }}" == vimeo ]]; then
+            xvfb-run -a .venv/bin/python tests/video.py --live --headed --player Vimeo
+          elif [[ "${{ matrix.profile }}" == vimeo-secondary ]]; then
             xvfb-run -a .venv/bin/python tests/video.py --live --headed --player "Vimeo second clip"
           elif [[ "${{ matrix.profile }}" == live ]]; then
             xvfb-run -a .venv/bin/python tests/video.py --live --headed
