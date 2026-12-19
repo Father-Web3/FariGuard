@@ -68,42 +68,10 @@ const Engine = (() => {
     if(keep.length===parts.length) return url;
     return base.slice(0,i)+(keep.length?'?'+keep.join('&'):'')+(url.includes('#')?'#'+hash:'');
   }
-  // Original local stand-ins. Only exact, already blocked HTTPS script endpoints qualify.
-  const replacements=new Map([
-    ['www.google-analytics.com/analytics.js', `(()=>{
-      const name=window.GoogleAnalyticsObject||'ga';
-      if(name!=='ga')return;
-      const queue=window[name]?.q||[];
-      const ga=(...args)=>{
-        const last=args[args.length-1];
-        const cb=typeof args[0]==='function'?args[0]:last?.hitCallback||
-          (args[1]==='hitCallback'?last:null);
-        if(typeof cb==='function')setTimeout(()=>cb(),0);
-      };
-      ga.loaded=true;ga.getAll=()=>[];ga.getByName=()=>undefined;
-      window[name]=ga;
-      if(Array.isArray(queue))for(const entry of queue)ga(...entry);
-    })();`],
-    ['www.googletagmanager.com/gtm.js', `(()=>{
-      const layer=window.dataLayer=window.dataLayer||[];
-      if(!Array.isArray(layer))return;
-      const notify=item=>{if(typeof item?.eventCallback==='function')setTimeout(()=>item.eventCallback(),0);};
-      layer.forEach(notify);
-      const push=layer.push.bind(layer);
-      layer.push=(...items)=>{items.forEach(notify);return push(...items);};
-    })();`],
-    ['securepubads.g.doubleclick.net/tag/js/gpt.js', `(()=>{
-      const tag=window.googletag=window.googletag||{};
-      const queue=tag.cmd||[];
-      const run=fn=>{if(typeof fn==='function')setTimeout(fn,0);return 1;};
-      const slot={addService(){return this},setTargeting(){return this},setCollapseEmptyDiv(){return this}};
-      const service={...slot,refresh(){},enableSingleRequest(){},getSlots(){return []},addEventListener(){}};
-      Object.assign(tag,{cmd:{push:run},display(){},enableServices(){},destroySlots:()=>true,
-        pubads:()=>service,defineSlot:()=>slot,defineOutOfPageSlot:()=>slot});
-      if(Array.isArray(queue))queue.forEach(run);
-    })();`]
-  ].map(([key,body])=>[key,'data:application/javascript,'+encodeURIComponent(body)]));
-  const replacementHosts=new Set([...replacements.keys()].map(path=>path.split('/')[0]));
+  // Local stand-ins for already blocked tag scripts live in stand-ins.js.
+  // Base protection keeps working if that file is missing.
+  const standIns=typeof module!=='undefined'?require('./stand-ins.js'):
+    typeof StandIns!=='undefined'?StandIns:null;
   function compile(config,pack,extra,profile=site=>config.sites[site]) {
     const allow=new Set(config.allow), block=new Set(config.block);
     function permits(h,type,site) {
@@ -150,8 +118,8 @@ const Engine = (() => {
       if(!matched?.allow) {
         const reason=listBlock?matched.name+' · filter':suffix(h,builtin)?'Ad or tracker domain':suffix(h,pack)?'HaGeZi Light':'';
         if(reason) {
-          if(d.type==='script' && d.method==='GET' && replacementHosts.has(h) && d.url.startsWith('https://'+h+'/')) {
-            const redirectUrl=replacements.get(h+new URL(d.url).pathname);
+          if(d.type==='script' && d.method==='GET' && standIns) {
+            const redirectUrl=standIns.find(h,d.url);
             if(redirectUrl) return {redirectUrl,reason:'Local compatibility script'};
           }
           return deny(reason);
