@@ -46,6 +46,8 @@ def check(name, data):
         (text.count('\n') > 10_000, 'too few lines'),
     ) if not ok]
     if problems:
+        header = [line for line in head.splitlines()[:20] if line.startswith(('!', '['))]
+        print(f'{name} header:', *header, sep='\n  ', file=sys.stderr)
         raise SystemExit(f'{name}: ' + '; '.join(problems))
     return version.group(1)
 
