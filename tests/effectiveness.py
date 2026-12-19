@@ -77,7 +77,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body.encode())
 
 
-def package(folder, mode, server):
+def package(folder, mode, server, *, video_probe=False):
     target = Path(folder) / (mode+'.xpi')
     with zipfile.ZipFile('dist/FariGuard.zip') as src, zipfile.ZipFile(target, 'w') as out:
         manifest = json.loads(src.read('manifest.json'))
@@ -88,7 +88,8 @@ def package(folder, mode, server):
             assert js.count(anchor) == 1
             js = js.replace(anchor, "let config={...structuredClone(Engine.defaults),redirects:true,block:['127.0.0.1']}")
         else:
-            sensor = (f'const snapshotUrl={json.dumps(server.home+"/snapshot")},'
+            sensor = (f'const videoProbe={json.dumps(video_probe)};\n'
+                      f'const snapshotUrl={json.dumps(server.home+"/snapshot")},'
                       f'reportUrl={json.dumps(server.home+server.secret)};\n'
                       + (ROOT / 'effectiveness.js').read_text())
             if mode == 'control':
@@ -223,6 +224,8 @@ def live(folder, server):
     pairs = []
     with browser(package(folder, 'control', server)) as clean, browser(package(folder, 'fari', server)) as fari:
         assert clean.capabilities['browserVersion'] == fari.capabilities['browserVersion']
+        for driver in (clean, fari):
+            driver.set_page_load_timeout(30)
         for i, host in enumerate(SITES):
             order = [('control', clean), ('fari', fari)]
             rows = {k:visit(d, host, server) for k, d in (order[::-1] if i%2 else order)}

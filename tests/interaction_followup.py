@@ -16,7 +16,7 @@ HOSTS = ('nhl.com', 'stackoverflow.com', 'correiobraziliense.com.br')
 
 def inspect_page(driver, host):
     early = probe(driver, host)
-    if early.get('state') in ('timeout', 'browser-error', 'redirect', 'challenge-or-http'):
+    if early.get('state') in ('timeout', 'browser-error', 'redirect'):
         return early, None
     time.sleep(5)
     try:
@@ -42,6 +42,8 @@ def main():
         shutil.copyfile('dist/FariGuard.zip', xpi)
         with browser(None) as clean, browser(xpi) as fari:
             assert clean.capabilities['browserVersion'] == fari.capabilities['browserVersion']
+            for driver in (clean, fari):
+                driver.set_page_load_timeout(30)
             for i, host in enumerate(HOSTS):
                 profiles = [('clean',clean),('fari',fari)]
                 rows = {k:inspect_page(d,host) for k,d in profiles[::(-1 if i%2 else 1)]}

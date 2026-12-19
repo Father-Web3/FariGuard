@@ -69,7 +69,8 @@ jobs:
           ${{ fromJSON((inputs.suite == 'vimeo' || contains(github.event.head_commit.message, '[vimeo]'))
             && '["vimeo","vimeo-offset","vimeo-secondary"]' || contains(github.event.head_commit.message, '[vimeo-start]')
             && '["vimeo-click","vimeo-progressive","vimeo-compact","vimeo-secondary"]' || contains(github.event.head_commit.message, '[video-mac]')
-            && '["local","live","mac"]' || '["local","live"]') }}
+            && '["local","live","mac"]' || contains(github.event.head_commit.message, '[retest]')
+            && '["local","live","vimeo-secondary","vimeo-standalone","youtube"]' || '["local","live"]') }}
     if: >-
       inputs.suite == 'video' || inputs.suite == 'vimeo' || inputs.suite == 'batch' || inputs.suite == 'full' ||
       (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
@@ -77,7 +78,7 @@ jobs:
        contains(github.event.head_commit.message, '[batch]') ||
        contains(github.event.head_commit.message, '[full]')))
     runs-on: ${{ matrix.profile == 'mac' && 'macos-latest' || 'ubuntu-latest' }}
-    timeout-minutes: 12
+    timeout-minutes: 28
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -106,6 +107,10 @@ jobs:
             xvfb-run -a .venv/bin/python tests/video.py --live --headed --player "Vimeo click"
           elif [[ "${{ matrix.profile }}" == vimeo-progressive ]]; then
             FARI_DISABLE_MSE=1 xvfb-run -a .venv/bin/python tests/video.py --live --headed --player Vimeo
+          elif [[ "${{ matrix.profile }}" == vimeo-standalone ]]; then
+            xvfb-run -a .venv/bin/python tests/video.py --live --headed --player "Vimeo standalone"
+          elif [[ "${{ matrix.profile }}" == youtube ]]; then
+            xvfb-run -a .venv/bin/python tests/youtube_watch.py
           elif [[ "${{ matrix.profile }}" == vimeo-offset ]]; then
             xvfb-run -a .venv/bin/python tests/video.py --live --headed --reverse --player "Vimeo offset"
           elif [[ "${{ matrix.profile }}" == vimeo-secondary ]]; then
@@ -213,6 +218,7 @@ jobs:
           python3 -m venv .venv
           .venv/bin/pip install selenium==4.35.0
           .venv/bin/python tests/video_recovery.py
+          .venv/bin/python tests/test_youtube.py
           .venv/bin/python tests/firefox.py
       - name: Verify blocking and legitimate controls on loopback
         run: .venv/bin/python tests/effectiveness.py

@@ -26,7 +26,16 @@ const measureRequest = (() => {
     if (!counts) return result;
     counts.total++;
     if (result?.cancel) counts.cancelled++;
-    const host = new URL(d.url).hostname.toLowerCase().replace(/\.$/,'');
+    const url = new URL(d.url);
+    // Keep only coarse video ad request timing and decision, never URLs or IDs.
+    if (typeof videoProbe !== 'undefined' && videoProbe &&
+        /(^|\.)(doubleclick\.net|googlesyndication\.com)$/.test(url.hostname) &&
+        ['/gampad/ads', '/pagead/ads'].includes(url.pathname) &&
+        ['vast', 'xml_vast', 'xml_vast2', 'xml_vast3', 'xml_vast4'].includes(url.searchParams.get('output'))) {
+      const events = counts.video || (counts.video = []);
+      if (events.length < 12) events.push([Date.now(), result?.cancel ? 1 : 0]);
+    }
+    const host = url.hostname.toLowerCase().replace(/\.$/,'');
     for (const [name, domains] of Object.entries(groups)) {
       if (!domains.some(domain=>host===domain || host.endsWith('.'+domain))) continue;
       counts[name]++;

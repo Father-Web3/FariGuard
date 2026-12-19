@@ -27,6 +27,7 @@ PLAYERS = {
     'MDN WebM': 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.webm',
     'HTML video': 'https://www.w3schools.com/html/html5_video.asp',
 }
+EXTRA_PLAYERS = {**EMBEDS, 'Vimeo standalone': EMBEDS['Vimeo']}
 BUTTONS = {
     'www.youtube.com': '.ytp-large-play-button, .ytp-play-button[data-title-no-tooltip="Play"]',
 }
@@ -301,7 +302,7 @@ def live(xpi, headed, interactive=False, only=None, reverse=False):
              '| --- | --- | --- | --- | --- |']
     usable = 0
     review = 0
-    players = {only:{**PLAYERS, **EMBEDS}[only]} if only else PLAYERS
+    players = {only:{**PLAYERS, **EXTRA_PLAYERS}[only]} if only else PLAYERS
     versions = set()
     with player_host() as (tag, wrappers):
         for i, (name,url) in enumerate(players.items()):
@@ -346,7 +347,7 @@ def main():
                         help='Allow one manual retry on the open YouTube or Vimeo player')
     parser.add_argument('--strict', action='store_true',
                         help='Require every public pair and a confirmed sample ad cancellation')
-    parser.add_argument('--player', choices=list({**PLAYERS, **EMBEDS}), help='Retry one public player only')
+    parser.add_argument('--player', choices=list({**PLAYERS, **EXTRA_PLAYERS}), help='Retry one public player only')
     parser.add_argument('--reverse', action='store_true', help='Start with the protected profile')
     args = parser.parse_args()
     if args.player and (not args.live or args.strict):
