@@ -1,8 +1,9 @@
 name: Stage 4 comparison
 # FariGuard and uBlock Origin on the same public homepages, measured by one
 # independent observer. It takes several minutes, so it runs only when asked:
-# from the Actions tab, or once for a pushed commit whose message contains
-# "[compare]", on any branch. Later pushes and PR edits never repeat it.
+# from the Actions tab, or once for a pushed commit whose message starts
+# with "[compare]", on any branch. Later pushes and PR edits never repeat it,
+# and a message that only mentions the marker does not count.
 on:
   workflow_dispatch:
     inputs:
@@ -16,11 +17,11 @@ permissions:
 concurrency:
   # A newer comparison on the same branch replaces an older one. Pushes that
   # don't ask for one get their own group, so they never cancel a run.
-  group: compare-${{ github.ref }}-${{ (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[compare]')) && 'run' || github.sha }}
+  group: compare-${{ github.ref }}-${{ (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, '[compare]')) && 'run' || github.sha }}
   cancel-in-progress: true
 jobs:
   ubo:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[compare]')
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, '[compare]')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
