@@ -1,5 +1,20 @@
 # Firefox quality report
 
+## 0.3.5 development check · December 19
+
+The [Firefox 162 run](https://github.com/Father-Web3/FariGuard/actions/runs/50419268122) tested [8c41505](https://github.com/Father-Web3/FariGuard/commit/8c415057cbad43685c5492710bf22bf92794932c) against the existing benchmark baseline. The four lists supplied 161,980 active rules out of 163,514 applicable to Firefox (99.062%). Including 2,178 known inactive entries gives 97.76%. These figures measure parser coverage. They cannot establish blocking effectiveness.
+
+| Measurement | Benchmark baseline | Development |
+| --- | ---: | ---: |
+| Node compile time | 475.74 ms | 490.82 ms |
+| Node heap | 36.05 MiB | 36.92 MiB |
+| Synthetic median / request | 4.57 µs | 4.97 µs |
+| Synthetic p95 / request | 5.57 µs | 5.94 µs |
+| Firefox replay median / request | 14.47 µs | 14.47 µs |
+| Firefox replay p95 / request | 14.97 µs | 17.47 µs |
+
+The Firefox replay saw zero decision changes among 334 requests from eight sites. The p95 increased in this sample. Timing figures are batch averages per request from a single run. Repeat before drawing conclusions about browsing speed. The Firefox fixture included an inline important display declaration on the ad element.
+
 ## Stage 3 complete · 0.3.4
 
 [Firefox quality run](https://github.com/Father-Web3/FariGuard/actions/runs/50208362626) · [Installation and behavior tests](https://github.com/Father-Web3/FariGuard/actions/runs/50208362568) · [Tested source](https://github.com/Father-Web3/FariGuard/commit/150c3181a905095d07a70ae67ac117ccf502719f)

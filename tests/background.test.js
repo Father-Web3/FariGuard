@@ -30,6 +30,11 @@ test('startup, per-tab protection, repair, persistence and reset',async()=>{
   assert.ok(request({type:'script'}).cancel);
   assert.ok(request({tabId:2,documentUrl:'https://news.test/'}).cancel);
   await msg('keep');assert.equal(request().cancel,undefined);
+  assert.ok((await msg('block',{key:p.rows[0].key})).ok);
+  assert.ok(request().cancel);
+  assert.equal((await msg('read')).blocks[0],p.rows[0].key);
+  await msg('remove',{key:p.rows[0].key});
+  assert.equal((await msg('read')).blocks.length,0);
   await msg('forget');assert.ok(request().cancel);
   await msg('profile',{mode:'off',types:[]});assert.equal(request().cancel,undefined);
   await msg('profile',{mode:'strict',types:[]});

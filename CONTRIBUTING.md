@@ -37,3 +37,11 @@ Run `node --test tests/*.test.js` and `python3 build.py`. For the integration ch
 Manually verify profile changes, exceptions, element hiding and undo, list update failure, and settings import/export. Test legitimate sign-in, payment and video flows using sample sites. Never post tokens, account details or raw browsing logs. Report security issues privately through GitHub when available.
 
 For a bundled data refresh, use the source linked in extension/NOTICE.md, preserve the file and its header, update the blob ID, version and README count, and run all tests. Do not fetch or execute remote scripts. No contributor needs a Mozilla signing key. Keep credentials out of the repository.
+
+## Release and signing
+
+Keep the Gecko ID unchanged. Increment the version in both `extension/manifest.json` and `package.json`. Run the checks above and build on a clean checkout. From `dist/`, verify `sha256sum -c SHA256SUMS` or `shasum -a 256 -c SHA256SUMS`. Tag the exact tested commit and attach `FariGuard.zip` and `SHA256SUMS` to its GitHub release. Never replace a published archive with a different build.
+
+Use the existing Fari Guard listing in the [Mozilla Developer Hub](https://addons.mozilla.org/developers/addons/). Choose **New Version**. For AMO-hosted updates use the listed channel. For independent distribution choose **On your own**, submit the reviewed ZIP, complete validation and wait for Mozilla to sign it. A submission or successful validation alone does not establish signing. Keep the source snapshot, build commands and third-party notices available for reviewers.
+
+Download the signed XPI, test installation and restart in a fresh Firefox profile, then publish it with a separate checksum. Keep the original ZIP checksum unchanged. This project does not bundle a self-hosted update URL. Plan manual upgrades for self-distributed builds. See [Mozilla's distribution guide](https://extensionworkshop.com/documentation/publish/signing-and-distribution-overview/).

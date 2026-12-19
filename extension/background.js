@@ -102,7 +102,7 @@
       return {};
     }
     if(result.redirectUrl && d.type==='main_frame') {
-      cleaned.set(id,{requestId:d.requestId,url:result.redirectUrl});
+      cleaned.set(id,{requestId:d.requestId,site:h});
       return {redirectUrl:result.redirectUrl};
     }
     if(currentTest(id,site)?.key===h+'|'+d.type) return {};
@@ -137,6 +137,9 @@
     const to=Engine.host(d.redirectUrl);
     if(to && to!==Engine.host(d.url)) redirects.set(d.tabId,{id:d.requestId,to,until:Date.now()+10000});
   },{urls:['http://*/*','https://*/*'],types:['main_frame']});
+  api.webRequest.onErrorOccurred?.addListener(d=>{
+    if(cleaned.get(d.tabId)?.requestId===d.requestId) cleaned.delete(d.tabId);
+  },{urls:['http://*/*','https://*/*'],types:['main_frame']});
   api.tabs.onRemoved.addListener(id=>{
     cleaned.delete(id);targets.delete(id);redirects.delete(id);
     for(const [key,t] of targets) if(t.id===id) targets.delete(key);
@@ -166,7 +169,7 @@
     if(!s) {pages.delete(d.tabId);tests.delete(d.tabId);badge(d.tabId);}
     else {
       const page=begin(d.tabId,s);
-      if(cleaned.get(d.tabId)?.url===d.url) page.cleaned=1;
+      if(cleaned.get(d.tabId)?.site===s) page.cleaned=1;
       ready.then(()=>{if(pages.get(d.tabId)===page) inject(d.tabId,page);});
     }
     cleaned.delete(d.tabId);
@@ -303,7 +306,8 @@
           const values={mode:m.mode,types:types.filter(t=>m.types.includes(t)),clean:!!m.clean};
           if(m.family===true) {
             next.families[family]=values;
-            if(pref.mode) next.sites[site]={rules:pref.rules};
+            if(Object.keys(pref.rules).length) next.sites[site]={rules:pref.rules};
+            else delete next.sites[site];
           } else next.sites[site]={...pref,...values};
           tests.delete(id);break;
         }
