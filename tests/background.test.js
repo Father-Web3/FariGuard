@@ -14,8 +14,16 @@ const browser={
   tabs:{onRemoved:event('closed'),get:async id=>({id,active:true,url:'https://news.test/'})}
 };
 const engine=require('../extension/engine.js');
+// Small stand-ins for the built-in lists keep these tests independent of list updates.
+const builtIn={'easylist.txt':'[Adblock Plus 2.0]\n! Version: 202612190700\n! Title: EasyList\n||bundled-ad.test^\n',
+  'easyprivacy.txt':'[Adblock Plus 2.0]\n! Version: 202612190700\n! Title: EasyPrivacy\n||bundled-tracker.test^\n'};
 const context=vm.createContext({Engine:engine,browser,console,structuredClone,setTimeout,clearTimeout,URL,crypto:globalThis.crypto,
-  fetch:async url=>({text:async()=>fs.readFileSync('extension/'+new URL(url).pathname.slice(1),'utf8')})});
+  fetch:async url=>{
+    const u=new URL(url);
+    if(u.protocol!=='moz-extension:') throw Error('Unexpected download of '+url);
+    const path=u.pathname.slice(1);
+    return {text:async()=>builtIn[path]??fs.readFileSync('extension/'+path,'utf8')};
+  }});
 for (const name of ['syntax','layout','rules','dns','feeds','cosmetics','background']) vm.runInContext(fs.readFileSync('extension/'+name+'.js','utf8'),context);
 const msg=(action,extra={})=>listeners.message({id:1,site:'news.test',action,...extra},{url:'moz-extension://test/popup.html'});
 const request=(extra={})=>listeners.filter({tabId:1,url:'https://ads.doubleclick.net/pixel',type:'image',thirdParty:true,...extra});
@@ -254,4 +262,21 @@ test('a blocked page visit is shown on the current page and can be tested and ke
     await msg('remove',{key:row.key});
     assert.ok(visit().cancel);
   } finally {await msg('forget');await settings({});await msg('rules',{custom:''});}
+});
+test('built-in lists apply from the first start and turn off and on without downloading',async()=>{
+  await msg('forget');await settings({});await startPage();
+  const ad=()=>request({url:'https://bundled-ad.test/x.js',type:'script'}).cancel;
+  const tracker=()=>request({url:'https://bundled-tracker.test/p.gif',type:'image'}).cancel;
+  assert.ok(ad());assert.ok(tracker());
+  let r=await msg('filters');
+  assert.ok(r.enabled.includes('EasyList') && r.enabled.includes('EasyPrivacy'));
+  assert.equal(r.builtIn.EasyList.inUse,true);
+  r=await msg('drop',{name:'EasyList'});
+  assert.ok(!r.error,r.error);assert.equal(r.enabled.includes('EasyList'),false);
+  assert.equal(ad(),undefined);assert.ok(tracker());
+  assert.deepEqual({...db.filters.off},{EasyList:true});
+  r=await msg('enable',{name:'EasyList'});
+  assert.ok(!r.error,r.error);assert.ok(r.enabled.includes('EasyList'));
+  assert.ok(ad());
+  assert.ok((await msg('enable',{name:'Turkish'})).error);
 });

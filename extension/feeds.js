@@ -25,6 +25,26 @@ const Feeds=(()=>{
     '/reklama/ads.js$script,domain=ge',
     '/reklama/popup/*$popup,domain=ge'
   ].join('\n');
+  // EasyList and EasyPrivacy ship inside the package and are on by default.
+  // The packaged copy is used until the user downloads a newer one, and
+  // nothing is fetched unless the user asks or turns on daily checks.
+  const bundled={EasyList:'easylist.txt',EasyPrivacy:'easyprivacy.txt'};
+  const packaged={};
+  // EasyList versions read as YYYYMMDDHHMM in UTC. A download without one
+  // counts from the moment it was saved.
+  const version=body=>Number(/^! Version: (\d{12})\s*$/m.exec(body.slice(0,4000))?.[1] || 0);
+  const stamp=ms=>Number.isFinite(ms) ? Number(new Date(ms).toISOString().slice(0,16).replace(/\D/g,'')) : 0;
+  function install(texts) {
+    for(const [name,body] of Object.entries(texts))
+      if(Object.hasOwn(bundled,name) && typeof body==='string' && body.slice(0,4000).includes('! Title: '+name)) packaged[name]=body;
+  }
+  // The text in use for a list, or undefined when it is off.
+  function current(saved,name) {
+    const stored=saved.lists[name], pack=Object.hasOwn(bundled,name) && !saved.off?.[name] ? packaged[name] : undefined;
+    if(stored && pack) return version(pack)>(version(stored) || stamp(saved.dates?.[name])) ? pack : stored;
+    return stored || pack;
+  }
+  const active=saved=>Object.keys(catalog).filter(name=>current(saved,name));
   async function readText(url,limit) {
     const r=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',
       redirect:'error',cache:'no-store',signal:AbortSignal.timeout(30000)});
@@ -59,7 +79,7 @@ const Feeds=(()=>{
     const input={};
     if(saved.custom) input.Personal=saved.custom;
     if(saved.ge) input.Georgian=georgian;
-    for(const n of Object.keys(catalog)) if(saved.lists[n]) input[n]=saved.lists[n];
+    for(const n of active(saved)) input[n]=current(saved,n);
     return input;
   }
   function build(saved) {
@@ -85,11 +105,17 @@ const Feeds=(()=>{
     }
   }
   function report(saved,index) {
-    return {custom:saved.custom,ge:saved.ge,enabled:Object.keys(saved.lists),
+    const builtIn={};
+    for(const name of Object.keys(bundled)) {
+      if(!packaged[name]) continue;
+      const text=current(saved,name);
+      builtIn[name]={version:String(version(packaged[name])),inUse:!!text && text===packaged[name]};
+    }
+    return {custom:saved.custom,ge:saved.ge,enabled:active(saved),builtIn,
       available:Object.keys(catalog),stats:index.stats,dates:saved.dates,failures:index.failures||{}};
   }
   async function edit(saved,m,previous) {
-    const next={...saved,lists:{...saved.lists},dates:{...saved.dates}};
+    const next={...saved,lists:{...saved.lists},dates:{...saved.dates},off:{...saved.off}};
     if(m.action==='rules') {
       if(typeof m.custom!=='string' || m.custom.length>200000) throw Error('Personal filters exceed 200,000 characters');
       next.custom=m.custom;next.ge=m.ge===true;
@@ -97,10 +123,16 @@ const Feeds=(()=>{
       if(!Object.hasOwn(catalog,m.name)) throw Error('Unknown list');
       if(m.action==='drop') {
         delete next.lists[m.name];delete next.dates[m.name];
+        if(Object.hasOwn(bundled,m.name)) next.off[m.name]=true;
+      } else if(m.action==='enable') {
+        // Turns a built-in list back on from the packaged copy, offline.
+        if(!Object.hasOwn(bundled,m.name) || !packaged[m.name]) throw Error('No built-in copy of '+m.name);
+        delete next.off[m.name];
       } else {
-        const body=await download(m.name);
-        if(saved.lists[m.name] && body.length<saved.lists[m.name].length*0.6) throw Error('List shrank unexpectedly. Previous version retained.');
-        next.lists[m.name]=body;next.dates[m.name]=Date.now();
+        const body=await download(m.name), previous=current(saved,m.name);
+        if(previous && body.length<previous.length*0.6) throw Error('List shrank unexpectedly. Previous version retained.');
+        if(packaged[m.name] && version(body) && version(body)<version(packaged[m.name])) throw Error('The built-in copy is newer. Kept it.');
+        next.lists[m.name]=body;next.dates[m.name]=Date.now();delete next.off[m.name];
       }
     }
     // A repair must pass normal validation. Never drop the stored text of
@@ -120,6 +152,6 @@ const Feeds=(()=>{
     }
     return {index,next};
   }
-  return {build,restore,report,edit,readBase};
+  return {build,restore,report,edit,readBase,install,active};
 })();
 if(typeof module!=='undefined') module.exports=Feeds;

@@ -41,7 +41,7 @@ A profile can cover a registrable domain and its subdomains, or only the current
 
 ## Filters and updates
 
-[Filter syntax and examples](FILTERS.md) cover optional subscriptions, personal rules, Georgian filters and supported substitutions. List updates are opt-in and run once a day. The schedule survives browser restarts. GitHub commits never install extension code in Firefox automatically.
+EasyList and EasyPrivacy are built in and on by default, next to HaGeZi's domain list. They are copies inside the extension, so nothing is downloaded until you choose to update. [Filter syntax and examples](FILTERS.md) cover built-in lists, optional subscriptions, personal rules, Georgian filters and supported substitutions. List updates are opt-in and run once a day. The schedule survives browser restarts. GitHub commits never install extension code in Firefox automatically.
 
 ## Limits
 

@@ -11,7 +11,7 @@ assert manifest['version'] == json.loads((root / 'package.json').read_text())['v
 files = {*manifest['background']['scripts'], *manifest['content_scripts'][0]['js'],
          *manifest['icons'].values(), *manifest['browser_action']['default_icon'].values(),
          manifest['browser_action']['default_popup'],
-         manifest['options_ui']['page'], 'manifest.json', 'light.txt', 'public_suffix_list.dat', 'LICENSE',
+         manifest['options_ui']['page'], 'manifest.json', 'light.txt', 'easylist.txt', 'easyprivacy.txt', 'public_suffix_list.dat', 'LICENSE',
          'NOTICE.md', 'popup.js', 'settings.js', 'style.css'}
 dest = root / 'dist'
 dest.mkdir(exist_ok=True)

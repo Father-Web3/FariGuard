@@ -72,7 +72,7 @@ def main():
         assert '| retry.test | 10 / 4 / 19 | 2 / 1 / 8 ↻ |' in text, text
         assert 'Data downloaded' not in text
         assert 'FariGuard (default) vs uBlock Origin: fewer on 0 sites, equal on 0, more on 13.' in text, text
-        assert text.count('FariGuard + EasyList/EasyPrivacy vs uBlock Origin: fewer on 13 sites, equal on 0, more on 0.') == 2, text
+        assert text.count('FariGuard, lists updated vs uBlock Origin: fewer on 13 sites, equal on 0, more on 0.') == 2, text
         assert '| s1.test | 10 / 4 / 19 | 2 / 1 / 8 | 1 / 0 / 6 | 1 / 1 / 7 |' in text, text
         assert '| Pages needing review | — | 1 of 17 | 0 of 17 | 0 of 17 |' in text, text
         assert 'FariGuard (default) pages needing review: broken.test.' in text, text
