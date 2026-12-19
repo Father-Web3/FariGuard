@@ -243,11 +243,16 @@ def run(args):
             for host, rows in results:
                 if rows['control'].get('state') != 'visible':
                     continue
-                for name in BLOCKERS:
-                    first = rows[name].get('state')
-                    if first in RETRY:
-                        again = dict(visit(drivers[name], host, server, args.settle, SLOTS), firstState=first)
-                        print('COMPARE-RETRY', json.dumps({'site': host, 'profile': name, 'row': again}), flush=True)
+                failing = [name for name in BLOCKERS if rows[name].get('state') in RETRY]
+                if not failing:
+                    continue
+                # Plain Firefox goes again first as the reference for this moment. If the
+                # site refuses it too, the server is refusing the runner, not the blocker.
+                reference = visit(drivers['control'], host, server, args.settle, SLOTS).get('state')
+                for name in failing:
+                    again = dict(visit(drivers[name], host, server, args.settle, SLOTS),
+                                 firstState=rows[name].get('state'), referenceState=reference)
+                    print('COMPARE-RETRY', json.dumps({'site': host, 'profile': name, 'row': again}), flush=True)
         finally:
             for driver in drivers.values():
                 driver.quit()
@@ -281,9 +286,11 @@ def measured(row):
 def summarize(sites):
     """Split sites into usable, paired and broken, using the Stage 3.5 page checks."""
     usable = {s: r for s, r in sites.items() if measured(r['profiles'].get('control', {}))}
-    # A failed snapshot is a measurement gap, not a broken page.
+    # A failed snapshot is a measurement gap, and a second visit that plain Firefox
+    # also failed shows the site refusing the runner. Neither is a broken page.
     review = {name: sorted(s for s, r in usable.items()
                            if r['profiles'].get(name, {}).get('state') != 'no-sample' and
+                           r['profiles'].get(name, {}).get('referenceState', 'visible') == 'visible' and
                            verdict(r['profiles']['control'], r['profiles'].get(name, {'state': 'missing'})) == 'review')
               for name in BLOCKERS}
     paired = {s: r for s, r in usable.items()
@@ -316,9 +323,15 @@ def report(paths):
                if 'firstState' in r['profiles'].get(n, {})]
     if retried:
         recovered = [f'{s} ({LABELS[n]})' for s, n, row in retried if row.get('state') == 'visible']
+        refused = [f'{s} ({LABELS[n]})' for s, n, row in retried
+                   if row.get('state') != 'visible' and row.get('referenceState', 'visible') != 'visible']
         lines += [f'{len(retried)} blocker visits failed where plain Firefox worked and were repeated once at the '
-                  f'end of their batch. {len(recovered)} loaded normally the second time'
-                  + (': ' + ', '.join(recovered) + '.' if recovered else '.'), '']
+                  f'end of their batch, with plain Firefox visiting again first. {len(recovered)} loaded normally '
+                  f'the second time' + (': ' + ', '.join(recovered) + '.' if recovered else '.')]
+        if refused:
+            lines.append(f'Inconclusive, because plain Firefox was refused on the second visit too: '
+                         + ', '.join(refused) + '.')
+        lines.append('')
     rows = [('Ad requests that reached a server', 'adAnswered'),
             ('Tracker requests that reached a server', 'trackerAnswered'),
             ('Third-party requests that reached a server', 'thirdAnswered'),
@@ -395,8 +408,8 @@ def main():
     parser.add_argument('--count', type=int, default=1)
     parser.add_argument('--shard', type=int, default=0)
     parser.add_argument('--settle', type=float, default=8)
-    parser.add_argument('--offset', type=int, default=int(os.getenv('GITHUB_RUN_NUMBER', '0')),
-                        help='Shift the profile visit order; defaults to the workflow run number')
+    parser.add_argument('--offset', type=int, default=int(os.getenv('GITHUB_RUN_ID', '0')) % 4,
+                        help='Shift the profile visit order; defaults to the workflow run id')
     args = parser.parse_args()
     if args.report:
         text, ok = report(args.report)
