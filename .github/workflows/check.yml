@@ -11,7 +11,7 @@ on:
         description: Firefox test suite
         type: choice
         default: batch
-        options: [quick, quality, settled, effectiveness, video, vimeo, interactions, batch, full]
+        options: [quick, quality, settled, effectiveness, video, vimeo, repeat, interactions, batch, full]
 concurrency:
   group: firefox-checks-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && github.run_id || 'latest' }}
   cancel-in-progress: true
@@ -75,11 +75,12 @@ jobs:
             && '["vimeo-click","vimeo-progressive","vimeo-compact","vimeo-secondary"]' || contains(github.event.head_commit.message, '[video-mac]')
             && '["local","live","mac"]' || contains(github.event.head_commit.message, '[retest]')
             && '["local","live","vimeo-secondary","vimeo-standalone","youtube"]' || contains(github.event.head_commit.message, '[video-controls]')
-            && '["local","vimeo-watch","vimeo-reference"]' || '["local","live"]') }}
+            && '["local","vimeo-watch","vimeo-reference"]' || (inputs.suite == 'repeat' || contains(github.event.head_commit.message, '[repeat]'))
+            && '["vimeo-repeat","vimeo-dnt"]' || '["local","live"]') }}
     if: >-
-      inputs.suite == 'video' || inputs.suite == 'vimeo' || inputs.suite == 'batch' || inputs.suite == 'full' ||
+      inputs.suite == 'video' || inputs.suite == 'repeat' || inputs.suite == 'vimeo' || inputs.suite == 'batch' || inputs.suite == 'full' ||
       (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      (contains(github.event.head_commit.message, '[vimeo-start]') || contains(github.event.head_commit.message, '[video]') || contains(github.event.head_commit.message, '[vimeo]') ||
+      (contains(github.event.head_commit.message, '[repeat]') || contains(github.event.head_commit.message, '[vimeo-start]') || contains(github.event.head_commit.message, '[video]') || contains(github.event.head_commit.message, '[vimeo]') ||
        contains(github.event.head_commit.message, '[batch]') ||
        contains(github.event.head_commit.message, '[full]')))
     runs-on: ${{ matrix.profile == 'mac' && 'macos-latest' || 'ubuntu-latest' }}
@@ -112,6 +113,13 @@ jobs:
             xvfb-run -a .venv/bin/python tests/video.py --live --headed --player "Vimeo click"
           elif [[ "${{ matrix.profile }}" == vimeo-progressive ]]; then
             FARI_DISABLE_MSE=1 xvfb-run -a .venv/bin/python tests/video.py --live --headed --player Vimeo
+          elif [[ "${{ matrix.profile }}" == vimeo-repeat ]]; then
+            failed=0
+            xvfb-run -a .venv/bin/python tests/video.py --live --headed --player "Vimeo second clip" || failed=1
+            xvfb-run -a .venv/bin/python tests/video.py --live --headed --reverse --player "Vimeo second clip" || failed=1
+            exit "$failed"
+          elif [[ "${{ matrix.profile }}" == vimeo-dnt ]]; then
+            xvfb-run -a .venv/bin/python tests/video.py --live --headed --player "Vimeo DNT"
           elif [[ "${{ matrix.profile }}" == vimeo-watch ]]; then
             xvfb-run -a .venv/bin/python tests/video.py --live --headed --player "Vimeo watch"
           elif [[ "${{ matrix.profile }}" == vimeo-reference ]]; then

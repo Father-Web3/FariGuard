@@ -1,4 +1,6 @@
 """Observe one uninterrupted public watch per disposable profile. No skipping or seeking."""
+import argparse
+import os
 import secrets
 import tempfile
 import time
@@ -19,7 +21,7 @@ return {clock: Date.now(), ad:p.matches('.ad-showing,.ad-interrupting'), t:v.cur
 """
 
 
-def watch(driver):
+def watch(driver, interactive=False):
     driver.set_page_load_timeout(30)
     driver.get(WATCH)
     deadline = time.monotonic()+660
@@ -30,6 +32,7 @@ def watch(driver):
     timeline = []
     attempted = False
     reason = 'time limit'
+    prompted = False
     while time.monotonic() < deadline:
         if not driver.execute_script("return location.hostname==='www.youtube.com' && new URL(location.href).searchParams.get('v')==='aqz-KE-bpKQ'"):
             reason = 'navigation changed'
@@ -56,6 +59,16 @@ def watch(driver):
         last = row
         if time.monotonic() >= stalled:
             reason = driver.execute_script(DIAGNOSIS) or 'no advancing frames'
+            if interactive and not prompted and not program:
+                prompted = True
+                print(reason, 'in the temporary window. Do not sign in, skip ads or seek.')
+                answer = input('If playback needs a click or human verification, do that and press Return. Enter s to stop this profile: ')
+                if not answer.strip():
+                    deadline = time.monotonic()+660
+                    stalled = time.monotonic()+35
+                    reason = 'time limit'
+                    last = None
+                    continue
             break
         time.sleep(0.4)
     return reason, program, ads, timeline
@@ -82,6 +95,11 @@ def compare(control, protected, phase):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--interactive', action='store_true')
+    args = parser.parse_args()
+    if args.interactive and os.getenv('CI'):
+        parser.error('Interactive checks are local only')
     results = []
     with tempfile.TemporaryDirectory() as folder, ThreadingHTTPServer(('127.0.0.1',0),Handler) as sink:
         sink.home = f'http://127.0.0.1:{sink.server_port}'
@@ -92,7 +110,8 @@ def main():
                 sink.secret = '/'+secrets.token_hex(24)
                 sink.snapshots = Queue()
                 with browser(package(folder,mode,sink,video_probe=True),allow_muted=True,headed=True) as driver:
-                    result = watch(driver)
+                    print('YouTube', mode, 'Firefox', driver.capabilities['browserVersion'], flush=True)
+                    result = watch(driver, args.interactive)
                     driver.get(sink.home+'/snapshot')
                     counts = sink.snapshots.get(timeout=8) or {}
                     events = counts.get('video',[])
@@ -104,7 +123,7 @@ def main():
             sink.shutdown()
     outcomes = [compare(*results, phase) for phase in ('pre','mid')]
     print('YouTube pre-roll / mid-roll', *outcomes, sep=' | ')
-    if any(not s.startswith('matched') for s in outcomes):
+    if not args.interactive and any(not s.startswith('matched') for s in outcomes):
         raise RuntimeError('Insufficient evidence for both YouTube ad positions')
 
 

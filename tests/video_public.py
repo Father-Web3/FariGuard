@@ -15,6 +15,7 @@ EMBEDS = {
     'YouTube embed': 'https://www.youtube.com/embed/M7lc1UVf-VE?autoplay=1&playsinline=1',
     # Keep the complete sample URL published in https://github.com/vimeo/player.js
     'Vimeo': 'https://player.vimeo.com/video/76979871?h=8272103f6e&autoplay=1&muted=1&playsinline=1',
+    'Vimeo DNT': 'https://player.vimeo.com/video/76979871?h=8272103f6e&autoplay=1&muted=1&playsinline=1&dnt=1',
     'Vimeo click': 'https://player.vimeo.com/video/76979871?h=8272103f6e&muted=1&playsinline=1',
     'Vimeo offset': 'https://player.vimeo.com/video/76979871?h=8272103f6e&autoplay=1&muted=1&playsinline=1#t=1s',
     'Vimeo reference': 'https://player.vimeo.com/video/1084537?autoplay=1&muted=1&playsinline=1',
