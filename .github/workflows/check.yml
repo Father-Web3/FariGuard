@@ -11,7 +11,7 @@ on:
         description: Firefox test suite
         type: choice
         default: batch
-        options: [quick, quality, effectiveness, video, vimeo, interactions, batch, full]
+        options: [quick, quality, settled, effectiveness, video, vimeo, interactions, batch, full]
 concurrency:
   group: firefox-checks-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && github.run_id || 'latest' }}
   cancel-in-progress: true
@@ -44,9 +44,9 @@ jobs:
           contains(github.event.head_commit.message, '[global-recheck]'))) }}
   effectiveness:
     if: >-
-      inputs.suite == 'effectiveness' || inputs.suite == 'batch' || inputs.suite == 'full' ||
+      inputs.suite == 'effectiveness' || inputs.suite == 'settled' || inputs.suite == 'batch' || inputs.suite == 'full' ||
       (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      (contains(github.event.head_commit.message, '[effectiveness]') ||
+      (contains(github.event.head_commit.message, '[settled]') || contains(github.event.head_commit.message, '[effectiveness]') ||
        contains(github.event.head_commit.message, '[batch]') ||
        contains(github.event.head_commit.message, '[full]')))
     runs-on: ubuntu-latest
@@ -60,7 +60,11 @@ jobs:
           python3 build.py
           python3 -m venv .venv
           .venv/bin/pip install -q selenium==4.35.0
-          .venv/bin/python tests/effectiveness.py --live
+          if [[ "${{ inputs.suite }}" == settled || "${{ contains(github.event.head_commit.message, '[settled]') && !contains(github.event.head_commit.message, '[batch]') && !contains(github.event.head_commit.message, '[full]') }}" == true ]]; then
+            .venv/bin/python tests/effectiveness.py --live --settled
+          else
+            .venv/bin/python tests/effectiveness.py --live
+          fi
   video:
     strategy:
       fail-fast: false

@@ -16,7 +16,8 @@ from selenium.common.exceptions import WebDriverException
 from selenium.webdriver.firefox.options import Options
 from selenium.webdriver.support.ui import WebDriverWait
 
-from global_firefox import ROOT, corpus, probe, verdict
+from global_firefox import PROBE, ROOT, corpus, observation, probe, verdict
+from urllib.parse import urlsplit
 
 SITES = ('theguardian.com', 'cnn.com', 'cnbc.com', 'espn.com', 'theverge.com',
          'techradar.com', 'tomshardware.com', 'gsmarena.com', 'gamespot.com',
@@ -193,11 +194,21 @@ def check_fixture(folder, server):
             '', 'This fixture uses a custom loopback block and opt-in redirect protection.']
 
 
-def visit(driver, host, server):
+def visit(driver, host, server, *, settled=False):
     main = driver.current_window_handle
     driver.switch_to.new_window('tab')
     try:
         row = probe(driver, host)
+        if settled and row['state'] not in ('timeout', 'browser-error', 'redirect'):
+            # Observe normal page updates without interacting with verification pages.
+            print('Early sample',host,row['state'],row.get('status'),flush=True)
+            time.sleep(18.5)
+            try:
+                before = urlsplit(driver.current_url).hostname
+                sample = driver.execute_script(PROBE)
+                row = observation(host,before,sample,urlsplit(driver.current_url).hostname)
+            except WebDriverException:
+                return {'state':'browser-error'}
         if row['state'] == 'visible':
             row['slots'], row['visible'] = driver.execute_script(SLOTS)
             driver.get(server.home+'/snapshot')
@@ -215,8 +226,9 @@ def visit(driver, host, server):
         driver.switch_to.window(main)
 
 
-def live(folder, server):
-    assert set(SITES) <= {h for _, h in corpus()}
+def live(folder, server, *, settled=False):
+    sites = ('espn.com', 'stackoverflow.com') if settled else SITES
+    assert set(sites) <= {h for _, h in corpus()}
     lines = ['## Live Firefox sample · default settings', '',
              '| Site | Outcome | Ad requests cancelled / seen | Tracker requests cancelled / seen | '
              'Visible slot candidates, control → Fari |',
@@ -226,9 +238,9 @@ def live(folder, server):
         assert clean.capabilities['browserVersion'] == fari.capabilities['browserVersion']
         for driver in (clean, fari):
             driver.set_page_load_timeout(30)
-        for i, host in enumerate(SITES):
+        for i, host in enumerate(sites):
             order = [('control', clean), ('fari', fari)]
-            rows = {k:visit(d, host, server) for k, d in (order[::-1] if i%2 else order)}
+            rows = {k:visit(d, host, server, settled=settled) for k, d in (order[::-1] if i%2 else order)}
             c, f = rows['control'], rows['fari']
             outcome = verdict(c,f)
             print('OBSERVATION', json.dumps(dict(site=host, outcome=outcome, **rows)), flush=True)
@@ -245,13 +257,19 @@ def live(folder, server):
         blocked = sum(f[name+'Blocked'] for c,f in pairs)
         lines.append(f"- {name} requests cancelled {blocked}/{total} · control observed {sum(c[name] for c,f in pairs)}")
     lines.append(f"- Visible slot candidates {sum(c['visible'] for c,f in pairs)} → {sum(f['visible'] for c,f in pairs)}")
+    if settled:
+        lines.append('Separate 20-second homepage comparison. Both controls must be usable.')
+        return lines, len(pairs) == len(sites)
     return lines, len(pairs) >= 3 and all(sum(f[k] for c,f in pairs)>0 for k in ('ad','tracker'))
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--live', action='store_true')
+    parser.add_argument('--settled', action='store_true', help='Compare ESPN and Stack Overflow at 20 seconds')
     args = parser.parse_args()
+    if args.settled and not args.live:
+        parser.error('--settled requires --live')
     with ThreadingHTTPServer(('127.0.0.1',0), Handler) as server, tempfile.TemporaryDirectory() as folder:
         server.home = f'http://localhost:{server.server_port}'
         server.destination = lambda kind: f'http://127.0.0.1:{server.server_port}' if kind=='bad' else server.home
@@ -260,7 +278,7 @@ def main():
         server.hits = set()
         Thread(target=server.serve_forever, daemon=True).start()
         try:
-            lines, ok = live(folder, server) if args.live else (check_fixture(folder,server), True)
+            lines, ok = live(folder, server, settled=args.settled) if args.live else (check_fixture(folder,server), True)
             summary = '\n'.join(lines)
             print(summary, flush=True)
             if os.getenv('GITHUB_STEP_SUMMARY'):
