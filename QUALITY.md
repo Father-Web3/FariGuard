@@ -15,6 +15,12 @@ The [Firefox 162 run](https://github.com/Father-Web3/FariGuard/actions/runs/5041
 
 The Firefox replay saw zero decision changes among 334 requests from eight sites. The p95 increased in this sample. Timing figures are batch averages per request from a single run. Repeat before drawing conclusions about browsing speed. The Firefox fixture included an inline important display declaration on the ad element.
 
+### Follow-up after limiting script URL parsing
+
+The [final Firefox run](https://github.com/Father-Web3/FariGuard/actions/runs/50419725957) passed the quality and verification jobs for [d0aa880](https://github.com/Father-Web3/FariGuard/commit/d0aa880eb1477736ca942c78d7132f6289c8b5b0). Firefox-applicable coverage remained 99.062%. All 82 JavaScript and 16 Python tests passed, along with the browser fixtures. The Firefox replay matched all 336 decisions across eight sites. The median moved from 18.85 to 19.35 µs and p95 from 19.35 to 19.84 µs. The replay samples differ between runs.
+
+Five separate local Node comparisons used the released 0.3.4 engine and cached EasyList, Turkish and Russian lists. All 1,000 decisions matched on each run. The median of the five p95 batch figures was 3.28 µs for 0.3.4 and 3.09 µs for the development build. This smaller offline workload and the live Firefox comparison have different baselines and cannot establish a universal speedup.
+
 ## Stage 3 complete · 0.3.4
 
 [Firefox quality run](https://github.com/Father-Web3/FariGuard/actions/runs/50208362626) · [Installation and behavior tests](https://github.com/Father-Web3/FariGuard/actions/runs/50208362568) · [Tested source](https://github.com/Father-Web3/FariGuard/commit/150c3181a905095d07a70ae67ac117ccf502719f)
