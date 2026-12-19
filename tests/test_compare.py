@@ -39,21 +39,28 @@ def main():
     entries.append(line('blocked.test', dict(good, control=row(0, 0, state='challenge-or-http'))))
     # A missing snapshot is a measurement gap, not breakage.
     entries.append(line('gap.test', dict(good, ubo={'state': 'no-sample', 'host': 'site.test', 'links': 40, 'marker': True})))
+    # Refused once, then loaded normally on the second visit: paired, not broken.
+    entries.append(line('retry.test', dict(good, fari=row(0, 0, state='challenge-or-http'))))
+    entries.append('COMPARE-RETRY ' + json.dumps({'site': 'retry.test', 'profile': 'fari',
+                                                  'row': dict(row(2, 1), firstState='challenge-or-http')}))
     with tempfile.TemporaryDirectory() as folder:
         first = write(folder, 'compare-0.log', build_log(entries[:8]))
         # The same site twice keeps the first observation.
         second = write(folder, 'compare-1.log', build_log(entries[8:] + [line('s0.test', {'control': row(99, 99)})]))
         text, ok = compare.report([first, second])
         assert ok, text
-        assert '15 sites visited. 14 loaded normally without a blocker. 12 loaded normally' in text, text
-        assert '| Ad requests that reached a server | 120 | 24 (80% fewer) | 12 (90% fewer) | 12 (90% fewer) |' in text, text
-        assert '| Tracker requests that reached a server | 48 | 12 (75% fewer) | 0 (100% fewer) | 12 (75% fewer) |' in text, text
-        assert '| Third-party requests that reached a server | 228 | 96 (58% fewer) | 72 (68% fewer) | 84 (63% fewer) |' in text, text
+        assert '16 sites visited. 15 loaded normally without a blocker. 13 loaded normally' in text, text
+        assert '| Ad requests that reached a server | 130 | 26 (80% fewer) | 13 (90% fewer) | 13 (90% fewer) |' in text, text
+        assert '| Tracker requests that reached a server | 52 | 13 (75% fewer) | 0 (100% fewer) | 13 (75% fewer) |' in text, text
+        assert '| Third-party requests that reached a server | 247 | 104 (58% fewer) | 78 (68% fewer) | 91 (63% fewer) |' in text, text
+        assert '1 blocker visits failed where plain Firefox worked and were repeated once' in text, text
+        assert 'loaded normally the second time: retry.test (FariGuard (default)).' in text, text
+        assert '| retry.test | 10 / 4 / 19 | 2 / 1 / 8 ↻ |' in text, text
         assert 'Data downloaded' not in text
-        assert 'FariGuard (default) vs uBlock Origin: fewer on 0 sites, equal on 0, more on 12.' in text, text
-        assert text.count('FariGuard + EasyList/EasyPrivacy vs uBlock Origin: fewer on 12 sites, equal on 0, more on 0.') == 2, text
+        assert 'FariGuard (default) vs uBlock Origin: fewer on 0 sites, equal on 0, more on 13.' in text, text
+        assert text.count('FariGuard + EasyList/EasyPrivacy vs uBlock Origin: fewer on 13 sites, equal on 0, more on 0.') == 2, text
         assert '| s1.test | 10 / 4 / 19 | 2 / 1 / 8 | 1 / 0 / 6 | 1 / 1 / 7 |' in text, text
-        assert '| Pages needing review | — | 1 of 14 | 0 of 14 | 0 of 14 |' in text, text
+        assert '| Pages needing review | — | 1 of 15 | 0 of 15 | 0 of 15 |' in text, text
         assert 'FariGuard (default) pages needing review: broken.test.' in text, text
         assert 'uBlock Origin 9.9.9' in text and 'gap.test' in text
         assert 'site.test' not in text.split('### Per site')[0]
