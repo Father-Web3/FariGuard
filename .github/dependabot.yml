@@ -1,0 +1,14 @@
+# Keeps the GitHub Actions pinned in .github/workflows up to date. Fari Guard
+# has no npm or pip dependencies, so Actions are the only thing to watch.
+# Updates arrive as one weekly pull request that runs the normal checks.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: CI
