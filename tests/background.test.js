@@ -274,7 +274,7 @@ test('built-in lists apply from the first start and turn off and on without down
   r=await msg('drop',{name:'EasyList'});
   assert.ok(!r.error,r.error);assert.equal(r.enabled.includes('EasyList'),false);
   assert.equal(ad(),undefined);assert.ok(tracker());
-  assert.deepEqual(db.filters.off,{EasyList:true});
+  assert.deepEqual({...db.filters.off},{EasyList:true});
   r=await msg('enable',{name:'EasyList'});
   assert.ok(!r.error,r.error);assert.ok(r.enabled.includes('EasyList'));
   assert.ok(ad());
