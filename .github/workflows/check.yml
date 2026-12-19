@@ -70,7 +70,8 @@ jobs:
             && '["vimeo","vimeo-offset","vimeo-secondary"]' || contains(github.event.head_commit.message, '[vimeo-start]')
             && '["vimeo-click","vimeo-progressive","vimeo-compact","vimeo-secondary"]' || contains(github.event.head_commit.message, '[video-mac]')
             && '["local","live","mac"]' || contains(github.event.head_commit.message, '[retest]')
-            && '["local","live","vimeo-secondary","vimeo-standalone","youtube"]' || '["local","live"]') }}
+            && '["local","live","vimeo-secondary","vimeo-standalone","youtube"]' || contains(github.event.head_commit.message, '[video-controls]')
+            && '["local","vimeo-watch","vimeo-reference"]' || '["local","live"]') }}
     if: >-
       inputs.suite == 'video' || inputs.suite == 'vimeo' || inputs.suite == 'batch' || inputs.suite == 'full' ||
       (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
@@ -107,6 +108,11 @@ jobs:
             xvfb-run -a .venv/bin/python tests/video.py --live --headed --player "Vimeo click"
           elif [[ "${{ matrix.profile }}" == vimeo-progressive ]]; then
             FARI_DISABLE_MSE=1 xvfb-run -a .venv/bin/python tests/video.py --live --headed --player Vimeo
+          elif [[ "${{ matrix.profile }}" == vimeo-watch ]]; then
+            xvfb-run -a .venv/bin/python tests/video.py --live --headed --player "Vimeo watch"
+          elif [[ "${{ matrix.profile }}" == vimeo-reference ]]; then
+            xvfb-run -a .venv/bin/python tests/video.py --live --headed --player "Vimeo reference"
+            xvfb-run -a .venv/bin/python tests/video.py --live --headed --reverse --player "Vimeo reference"
           elif [[ "${{ matrix.profile }}" == vimeo-standalone ]]; then
             xvfb-run -a .venv/bin/python tests/video.py --live --headed --player "Vimeo standalone"
           elif [[ "${{ matrix.profile }}" == youtube ]]; then

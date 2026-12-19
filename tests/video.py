@@ -27,7 +27,8 @@ PLAYERS = {
     'MDN WebM': 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.webm',
     'HTML video': 'https://www.w3schools.com/html/html5_video.asp',
 }
-EXTRA_PLAYERS = {**EMBEDS, 'Vimeo standalone': EMBEDS['Vimeo']}
+EXTRA_PLAYERS = {**EMBEDS, 'Vimeo standalone': EMBEDS['Vimeo'],
+                 'Vimeo watch': 'https://vimeo.com/76979871'}
 BUTTONS = {
     'www.youtube.com': '.ytp-large-play-button, .ytp-play-button[data-title-no-tooltip="Play"]',
 }
@@ -91,7 +92,7 @@ def local(folder, xpi):
                     '-t','6','-c:v','libvpx','-g','24','-cluster_time_limit','500',str(clip)], check=True)
     data = clip.read_bytes()
     assets = {'/': Path(__file__).with_name('video_fixture.html').read_bytes(),
-              '/pagead/preroll.webm': data, '/program.webm': data}
+              '/pagead/preroll.webm': data, '/pagead/midroll.webm': data, '/program.webm': data}
     for i in range(4):
         assets[f'/part/{i}'] = data[len(data)*i//4:len(data)*(i+1)//4]
     with ThreadingHTTPServer(('127.0.0.1',0), VideoHandler) as server:
@@ -110,13 +111,14 @@ def local(folder, xpi):
                     """)
                     print('VIDEO', driver.capabilities['browserVersion'], bool(addon), result,
                           sorted(server.paths), flush=True)
-                    assert result == dict(ad=not addon, overlay=not addon, caption=True), result
-                    assert ('/pagead/preroll.webm' in server.paths) == (not addon)
-                    assert set(assets) - {'/pagead/preroll.webm'} <= server.paths
+                    assert result == dict(ad=not addon, midroll=not addon, overlay=not addon, caption=True), result
+                    ads = {'/pagead/preroll.webm', '/pagead/midroll.webm'}
+                    assert server.paths & ads == (set() if addon else ads)
+                    assert set(assets) - ads <= server.paths
         finally:
             server.shutdown()
     return ['## Local Firefox video checks', '',
-            'The control played the pre-roll. Fari Guard stopped it before the server and hid '
+            'The control played both ad breaks. Fari Guard stopped both before the server and hid '
             'the overlay. Both profiles passed playback, pause, seek, resume, caption visibility '
             'and four-chunk Media Source Extensions playback.']
 
@@ -130,6 +132,18 @@ def sample(driver, url, wrapper=None, *, retry=False):
         if wrapper:
             driver.switch_to.frame(driver.find_element('css selector', 'iframe'))
         host = urlsplit(url).hostname
+        if host == 'vimeo.com':
+            # The watch page may render the media directly or inside a player iframe.
+            for _ in range(25):
+                frames = driver.find_elements('css selector',
+                    'iframe[src^="https://player.vimeo.com/video/76979871"]')
+                if frames:
+                    driver.switch_to.frame(frames[0])
+                    host = 'player.vimeo.com'
+                    break
+                if driver.find_elements('css selector','video'):
+                    break
+                time.sleep(0.2)
         for _ in range(25):
             origin = driver.execute_script('return window.location.hostname')
             if origin:
@@ -143,7 +157,7 @@ def sample(driver, url, wrapper=None, *, retry=False):
             if origin == 'accounts.google.com':
                 return 'sign-in prompt', ad_seen
             return 'redirect', ad_seen
-        vimeo = host == 'player.vimeo.com'
+        vimeo = host in ('player.vimeo.com', 'vimeo.com')
         if host in BUTTONS and not vimeo:
             time.sleep(1)
             driver.execute_script("const v=document.querySelector('video'); if(v) v.muted=true;")
@@ -157,7 +171,7 @@ def sample(driver, url, wrapper=None, *, retry=False):
                     break
         # A newly embedded player may still be initializing its MediaSource.
         # Only the startup window changes. Playback still requires time and frames.
-        startup = 30 if host == 'player.vimeo.com' else 12
+        startup = 30 if vimeo else 12
         deadline = time.monotonic()+startup
         start = None
         player_attempt = time.monotonic()+4
@@ -211,7 +225,7 @@ def sample(driver, url, wrapper=None, *, retry=False):
                 else:
                     start = None
             time.sleep(0.4)
-        if host == 'player.vimeo.com':
+        if vimeo:
             stats = driver.execute_script("""
               const entries = performance.getEntriesByType('resource');
               const chunks = entries.filter(r=>/\\.(m4s|mp4|m3u8|mpd)([?#]|$)|\\/segment(s)?\\//i.test(r.name));

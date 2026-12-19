@@ -21,11 +21,14 @@ function once(target, type) {
     target.addEventListener('error', () => reject(Error(type)), {once:true});
   });
 }
-const frames = () => player.getVideoPlaybackQuality().totalVideoFrames;
-async function advancing() {
-  const t = player.currentTime, n = frames();
-  await player.play();
-  await until(() => player.currentTime >= t + 0.4 && frames() > n && player.videoWidth > 0, 'stalled');
+function frames(video) {
+  const q = video.getVideoPlaybackQuality();
+  return q.totalVideoFrames - q.droppedVideoFrames;
+}
+async function advancing(video = player) {
+  const t = video.currentTime, n = frames(video);
+  await video.play();
+  await until(() => video.currentTime >= t + 0.4 && frames(video) > n && video.videoWidth > 0, 'stalled');
 }
 async function stream() {
   const source = new MediaSource();
@@ -47,15 +50,25 @@ async function stream() {
   await until(() => player.currentTime > 3.5 && !player.paused, 'stream stalled');
   player.pause();
 }
-async function exercise() {
-  let ad = false;
-  player.src = '/pagead/preroll.webm';
+async function playBreak(position) {
+  const spot = document.createElement('video');
+  spot.muted = true;
+  spot.playsInline = true;
+  player.before(spot);
+  spot.src = '/pagead/' + position + '.webm';
   try {
-    await advancing();
-    ad = true;
+    await advancing(spot);
+    return true;
   } catch (error) {
-    if (!player.error) throw error;
+    if (!spot.error) throw error;
+    return false;
+  } finally {
+    spot.pause();
+    spot.remove();
   }
+}
+async function exercise() {
+  const ad = await playBreak('preroll');
   player.src = '/program.webm';
   await advancing();
   player.pause();
@@ -68,8 +81,14 @@ async function exercise() {
   if (Math.abs(player.currentTime - 3) > 0.2) throw Error('seek failed');
   await advancing();
   player.pause();
+  const interruptedAt = player.currentTime;
+  const midroll = await playBreak('midroll');
+  if (Math.abs(player.currentTime - interruptedAt) > 0.1) throw Error('lost program position');
+  await advancing();
+  if (player.currentTime < interruptedAt + 0.35) throw Error('failed to resume program');
+  player.pause();
   await stream();
-  return {ad, overlay:!!document.querySelector('.ad-banner').offsetHeight,
+  return {ad, midroll, overlay:!!document.querySelector('.ad-banner').offsetHeight,
           caption:!!document.querySelector('#caption').offsetHeight};
 }
 document.getElementById('start').onclick = () => {
