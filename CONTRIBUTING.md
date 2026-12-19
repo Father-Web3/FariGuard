@@ -14,6 +14,7 @@ Group related changes and their regression tests in one push. [Firefox checks](h
 | video | `[video]` | Controlled pre-roll, Media Source Extensions and public video playback |
 | batch | `[batch]` | Quality, effectiveness, video, interactions and the saved follow-up panel |
 | full | `[full]` | Quality, effectiveness, video, interactions and the complete global panel |
+| Stage 4 comparison workflow | `[compare]` in a pull request title or merge title | FariGuard and uBlock Origin on 50 public homepages, measured by one independent observer |
 
 The standard Firefox checks include the controlled ad, tracker, popup, redirect and legitimate-content fixture. They also exercise the local account, cart and widget checks. The existing `[global]` and `[global-recheck]` markers run their respective panels alongside standard checks. Inspect the run summary and open logs for failures. A completed global test can still have sites needing review.
 
