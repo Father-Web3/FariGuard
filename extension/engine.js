@@ -103,6 +103,7 @@ const Engine = (() => {
       if(Array.isArray(queue))queue.forEach(run);
     })();`]
   ].map(([key,body])=>[key,'data:application/javascript,'+encodeURIComponent(body)]));
+  const replacementHosts=new Set([...replacements.keys()].map(path=>path.split('/')[0]));
   function compile(config,pack,extra,profile=site=>config.sites[site]) {
     const allow=new Set(config.allow), block=new Set(config.block);
     function permits(h,type,site) {
@@ -149,7 +150,7 @@ const Engine = (() => {
       if(!matched?.allow) {
         const reason=listBlock?matched.name+' · filter':suffix(h,builtin)?'Ad or tracker domain':suffix(h,pack)?'HaGeZi Light':'';
         if(reason) {
-          if(d.type==='script' && d.method==='GET' && d.url.startsWith('https://'+h+'/')) {
+          if(d.type==='script' && d.method==='GET' && replacementHosts.has(h) && d.url.startsWith('https://'+h+'/')) {
             const redirectUrl=replacements.get(h+new URL(d.url).pathname);
             if(redirectUrl) return {redirectUrl,reason:'Local compatibility script'};
           }
