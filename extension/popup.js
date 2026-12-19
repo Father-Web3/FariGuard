@@ -12,7 +12,11 @@ const help={
 };
 const types={script:'Scripts',sub_frame:'Frames',image:'Images',media:'Media',font:'Fonts',
   xmlhttprequest:'API calls',websocket:'WebSockets',beacon:'Beacons',ping:'Pings',object:'Plug-ins'};
+// Blocked rows can also show page visits, popups and redirects.
+const labels={...types,main_frame:'Page visits',popup:'Popups',redirect:'Redirects'};
 let id,site;
+// Scope state for the shared-profile checkbox.
+const scope={eligible:false,exact:false,shared:false,touched:false,family:''};
 function message(t) { $('status').textContent=t; $('status').hidden=!t; }
 function button(parent,label,fn) {
   const b=document.createElement('button');b.textContent=label;b.onclick=fn;parent.append(b);return b;
@@ -35,10 +39,16 @@ function view(repair) {
 }
 function describe() {
   const mode=$('mode').value;
-  $('description').textContent=help[mode];$('custom').hidden=mode!=='custom';$('clean').disabled=mode==='off';
+  // A new shared choice tightens protection across a domain by default.
+  // Turning protection off starts with the current hostname only.
+  if(scope.eligible && !scope.touched && !scope.exact && !scope.shared) $('family').checked=mode!=='off';
+  let note=help[mode];
+  if(mode==='off' && scope.eligible && $('family').checked) note+=' This turns off protection on every '+scope.family+' subdomain.';
+  $('description').textContent=note;$('custom').hidden=mode!=='custom';$('clean').disabled=mode==='off';
 }
 $('settings').onclick=()=>api.runtime.openOptionsPage();
 $('mode').onchange=describe;
+$('family').onchange=()=>{scope.touched=true;describe();};
 $('protect').onclick=()=>view(false);$('repair').onclick=()=>view(true);
 $('apply').onclick=()=>change('profile',{family:$('family').checked,mode:$('mode').value,clean:$('clean').checked,
   types:Object.keys(types).filter(t=>$(t).checked)});
@@ -53,9 +63,11 @@ async function load() {
   message('');$('sitePanel').hidden=false;$('domain').textContent=site;
   for(const k of ['blocked','popups','cleaned']) $(k).textContent=data[k].toLocaleString();
   $('list').textContent=data.count?data.count.toLocaleString()+' domains  ·  Local filtering':'Domain list unavailable';
-  $('family').checked=!data.exact && !!data.family && data.family.includes('.') && !/[:]|^\d+(?:\.\d+)*$/.test(data.family);
+  Object.assign(scope,{family:data.family||'',exact:!!data.exact,shared:!!data.shared,
+    eligible:!!data.family && data.family.includes('.') && !/[:]|^\d+(?:\.\d+)*$/.test(data.family)});
+  $('family').checked=scope.eligible && !scope.exact && scope.shared;
   $('scopeText').textContent='Apply to '+data.family+' and subdomains';
-  $('scope').hidden=!data.family || !data.family.includes('.') || /[:]|^\d+(?:\.\d+)*$/.test(data.family);
+  $('scope').hidden=!scope.eligible;
   $('mode').value=data.mode;$('clean').checked=data.clean;$('unhide').disabled=!data.hidden;
   $('pick').disabled=data.mode==='off';
   if(data.hidden) $('unhide').textContent='Undo hide ('+data.hidden+')';
@@ -77,7 +89,7 @@ async function load() {
   for(const row of data.rows.sort((a,b)=>score(a)-score(b)||b.count-a.count)) {
     const item=text($('rows'),'','div');item.className='row';
     const detail=text(item,'','div');text(detail,row.host,'b');
-    text(detail,(types[row.type]||row.type)+' × '+row.count+' · '+row.reason,'small');
+    text(detail,(labels[row.type]||row.type)+' × '+row.count+' · '+row.reason,'small');
     const b=button(item,'Try',()=>change('test',{key:row.key,seconds:Number($('duration').value)}));
     b.disabled=!!data.test;
   }

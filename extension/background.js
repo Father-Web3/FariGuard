@@ -105,8 +105,17 @@
       cleaned.set(id,{requestId:d.requestId,site:h});
       return {redirectUrl:result.redirectUrl};
     }
+    if(d.type==='main_frame') {
+      // A blocked page visit belongs to the page the visitor is leaving.
+      // Fix this site can then show it, test it and keep an exception there.
+      const from=pages.get(id), key=h+'|main_frame';
+      if(currentTest(id,site)?.key===key) return {};
+      if(from && (currentTest(id,from.site)?.key===key || config.sites[from.site]?.rules?.[key]==='allow')) return {};
+      if(from) record(id,from,h,'main_frame',result.reason);
+      return {cancel:true};
+    }
     if(currentTest(id,site)?.key===h+'|'+d.type) return {};
-    if(p && d.type!=='main_frame') record(id,p,h,d.type,result.reason);
+    if(p) record(id,p,h,d.type,result.reason);
     return result.redirectUrl?{redirectUrl:result.redirectUrl}:{cancel:true};
   }
   const ready=(async()=>{
@@ -145,6 +154,11 @@
     for(const [key,t] of targets) if(t.id===id) targets.delete(key);
     pages.delete(id);tests.delete(id);clearTimeout(timers.get(id));timers.delete(id);
   });
+  // One random marker per session. A cached injection from the previous
+  // document and the fresh one inserted at commit must always agree, even
+  // when the content script asks before Firefox reports the commit.
+  let marker;
+  const textMarker=()=>marker??='data-fari-'+crypto.getRandomValues(new Uint32Array(2)).join('-');
   async function insert(id,code) {
     if(!code) return '';
     try {
@@ -157,8 +171,7 @@
     const enabled=mode(page.site)!=='off', ads=enabled && config.cosmetic;
     const extra=ads?rules.styles(page.site):{hide:[],show:[]};
     const hidden=enabled?config.hidden[page.site]||[]:[];
-    const marker=extra.tasks?.some(t=>t.base)?
-      'data-fari-'+crypto.getRandomValues(new Uint32Array(2)).join('-'):'';
+    const marker=extra.tasks?.some(t=>t.base)?textMarker():'';
     const code=Cosmetics.build({extra,ads,hidden,marker});
     page.injection=insert(id,code).then(fallback=>({ads,extra,marker,fallback}));
     return page.injection;
@@ -296,7 +309,7 @@
     const pref=(next||config).sites[site] || {rules:{}};
     const test=currentTest(id,site);
     if(m.action==='read') return {site,mode:mode(site),blocked:p.blocked,popups:p.popups,cleaned:p.cleaned,
-      rows:[...p.rows.values()],test,family,exact:!!pref.mode,types:selected?.types||[],rules:Object.keys(pref.rules),blocks:Object.keys(pref.rules).filter(k=>pref.rules[k]==='block'),
+      rows:[...p.rows.values()],test,family,exact:!!pref.mode,shared:!!config.families[family]?.mode,types:selected?.types||[],rules:Object.keys(pref.rules),blocks:Object.keys(pref.rules).filter(k=>pref.rules[k]==='block'),
       hidden:config.hidden[site]?.length||0,clean:selected?.clean??config.clean,count:pack?.set.size||0};
     if(!tab.active) throw Error('Tab changed');
     switch(m.action) {

@@ -14,7 +14,7 @@ const browser={
   tabs:{onRemoved:event('closed'),get:async id=>({id,active:true,url:'https://news.test/'})}
 };
 const engine=require('../extension/engine.js');
-const context=vm.createContext({Engine:engine,browser,console,structuredClone,setTimeout,clearTimeout,URL,
+const context=vm.createContext({Engine:engine,browser,console,structuredClone,setTimeout,clearTimeout,URL,crypto:globalThis.crypto,
   fetch:async url=>({text:async()=>fs.readFileSync('extension/'+new URL(url).pathname.slice(1),'utf8')})});
 for (const name of ['syntax','layout','rules','dns','feeds','cosmetics','background']) vm.runInContext(fs.readFileSync('extension/'+name+'.js','utf8'),context);
 const msg=(action,extra={})=>listeners.message({id:1,site:'news.test',action,...extra},{url:'moz-extension://test/popup.html'});
@@ -217,4 +217,41 @@ test('daily deadline survives re-enabling and settings dictionaries have no prot
   assert.equal(alarms[1].when,alarms[0].when);
   for(const key of ['sites','families','hidden']) assert.equal(Object.getPrototypeOf(db.config[key]),null);
   await settings({});
+});
+
+test('text marker stays the same when a page asks before its commit is reported',async()=>{
+  const inserted=[];
+  browser.tabs.insertCSS=async(id,options)=>inserted.push(options);
+  try {
+    await msg('forget');await settings({});
+    await msg('rules',{custom:'news.test##.label:has-text(Sponsored)'});
+    await startPage();
+    // The new document's content script reaches the background first and
+    // receives the cached result for the same host.
+    const early=await listeners.message({action:'styles'},{frameId:0,url:'https://news.test/',tab:{id:1}});
+    assert.match(early.marker,/^data-fari-/);
+    listeners.commit({tabId:1,frameId:0,url:'https://news.test/'});
+    await new Promise(resolve=>setTimeout(resolve,0));
+    const markers=inserted.map(o=>o.code.match(/\[(data-fari-[\d-]+)\]/)?.[1]).filter(Boolean);
+    assert.ok(markers.length>=2);
+    for(const marker of markers) assert.equal(marker,early.marker);
+  } finally {delete browser.tabs.insertCSS;await msg('rules',{custom:''});}
+});
+
+test('a blocked page visit is shown on the current page and can be tested and kept',async()=>{
+  try {
+    await msg('forget');await settings({documents:true});
+    await msg('rules',{custom:'||blocked.test^$document'});
+    await startPage();
+    const visit=()=>request({type:'main_frame',url:'https://blocked.test/',method:'GET',requestId:'visit'});
+    assert.ok(visit().cancel);
+    const row=(await msg('read')).rows.find(r=>r.key==='blocked.test|main_frame');
+    assert.ok(row,'document block is listed on the page being left');
+    assert.ok((await msg('test',{key:row.key,seconds:30})).ok);
+    assert.equal(visit().cancel,undefined);
+    await msg('keep');
+    assert.equal(visit().cancel,undefined);
+    await msg('remove',{key:row.key});
+    assert.ok(visit().cancel);
+  } finally {await msg('forget');await settings({});await msg('rules',{custom:''});}
 });

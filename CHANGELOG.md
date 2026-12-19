@@ -1,0 +1,24 @@
+# Changelog
+
+## 0.3.6 · unreleased
+
+- Text-based hiding rules (`:has-text`, `:contains` and the Georgian label rules) now use one marker per browser session. Before, a page that asked for its rules before Firefox reported the navigation could mark elements that were never hidden.
+- New original stand-in for gtag.js, the script Google Analytics 4 uses. Outbound links and forms that wait for `event_callback` keep working when it is blocked.
+- Broader Google Publisher Tag stand-in: size mappings, lazy loading, privacy settings, slot targeting that reads back, `slotRenderEnded` events reporting empty slots, the publisher's collapse-empty-div choice and the older googletagservices.com address. Unfamiliar slot and service methods no longer throw.
+- analytics.js stand-in supports custom global names (such as `__gaTracker`), named trackers, ready callbacks that receive a tracker, and `hitCallback` set with `ga('set', …)`.
+- Tag Manager and gtag stand-ins follow a custom data layer name given in the `l` parameter.
+- Choosing **Off** in the popup now starts with the current hostname only and warns before turning protection off for a whole domain. Other profiles still default to the whole domain.
+- Page visits blocked by document filters appear in **Fix this site** on the page you were leaving, where they can be tested and kept like other services.
+- `layout.js` is no longer injected into every page. It is only needed in the background.
+
+## 0.3.5 · submitted to Mozilla Add-ons
+
+- Request handling follows the committed page. Unloading pages and downloads no longer borrow the next site's profile.
+- Element hiding uses user-origin CSS inserted by Firefox, which pages cannot remove or override.
+- Matching list exceptions can override the bundled domain lists. First local stand-ins for analytics.js, gtm.js and gpt.js.
+- Shared profiles for a registrable domain and its subdomains, with exact-host overrides.
+- Saved exceptions can be switched to explicit blocks. Daily list updates keep their schedule across restarts.
+
+## 0.3.4
+
+- First GitHub release with a checksum-verified ZIP.
