@@ -80,7 +80,7 @@ async function load() {
   if(data.test) {
     view(true);const t=$('trial');
     text(t,'Did this fix the site?','b');
-    text(t,data.test.key.replace('|',' · ')+' · '+(data.test.until?'until '+new Date(data.test.until).toLocaleTimeString():'this tab'));
+    text(t,data.test.key.replaceAll('|',' · ')+' · '+(data.test.until?'until '+new Date(data.test.until).toLocaleTimeString():'this tab'));
     button(t,'Keep on site',()=>change('keep'));button(t,'Undo',()=>change('undo'));
   }
   if(!data.rows.length) text($('rows'),'No blocked requests recorded on this page.');
@@ -97,7 +97,7 @@ async function load() {
   for(const k of data.rules) {
     const item=text($('saved'),'','div');item.className='row';
     const blocked=data.blocks.includes(k);
-    text(item,(blocked?'Blocked · ':'')+k.replace('|',' · '),'b');
+    text(item,(blocked?'Blocked · ':'')+k.replaceAll('|',' · '),'b');
     if(!blocked) button(item,'Block',()=>change('block',{key:k}));
     button(item,'Remove',()=>change('remove',{key:k}));
   }
