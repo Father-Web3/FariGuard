@@ -1,0 +1,109 @@
+name: Stage 4 comparison
+# FariGuard and uBlock Origin on the same public homepages, measured by one
+# independent observer. Runs manually, or when "[compare]" appears in a pull
+# request title or in the commit message that lands on main.
+on:
+  workflow_dispatch:
+    inputs:
+      sites:
+        description: Panel sites to compare
+        type: number
+        default: 50
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: compare-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  ubo:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && contains(github.event.pull_request.title, '[compare]')) ||
+      (github.event_name == 'push' && contains(github.event.head_commit.message, '[compare]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.fetch.outputs.version }}
+    steps:
+      - name: Download uBlock Origin from Mozilla Add-ons and verify it
+        id: fetch
+        shell: bash
+        run: |
+          set -euo pipefail
+          meta=$(curl -fsSL https://addons.mozilla.org/api/v5/addons/addon/ublock-origin/)
+          guid=$(jq -r .guid <<<"$meta")
+          version=$(jq -r .current_version.version <<<"$meta")
+          url=$(jq -r .current_version.file.url <<<"$meta")
+          hash=$(jq -r .current_version.file.hash <<<"$meta")
+          [[ "$guid" == "uBlock0@raymondhill.net" ]]
+          [[ "$url" == https://addons.mozilla.org/* && "$hash" == sha256:* ]]
+          curl -fsSL "$url" -o ubo.xpi
+          echo "${hash#sha256:}  ubo.xpi" | sha256sum -c -
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "uBlock Origin $version, sha256 ${hash#sha256:}" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ubo
+          path: ubo.xpi
+          if-no-files-found: error
+  sites:
+    needs: ubo
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4]
+    env:
+      SITES: ${{ inputs.sites || 50 }}
+      UBO_VERSION: ${{ needs.ubo.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ubo
+      - name: Visit the panel in four Firefox profiles
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 build.py
+          python3 -m venv .venv
+          .venv/bin/pip install -q selenium==4.35.0
+          .venv/bin/python tests/compare.py --ubo ubo.xpi --sites "$SITES" --count 5 \
+            --shard ${{ matrix.shard }} | tee compare-${{ matrix.shard }}.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: compare-${{ matrix.shard }}
+          path: compare-*.log
+          if-no-files-found: error
+  report:
+    needs: sites
+    if: always() && needs.sites.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: compare-*
+          path: results
+          merge-multiple: true
+      - name: Merge shards into one report
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 tests/compare.py --report results/compare-*.log | tee compare.md
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: compare-report
+          path: compare.md
