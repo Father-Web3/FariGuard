@@ -1,0 +1,32 @@
+name: Publish verified Firefox 0.3.4 archive
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/release034.yml]
+permissions: {}
+jobs:
+  publish:
+    if: github.repository == 'Father-Web3/FariGuard' && contains(github.event.head_commit.message, '[publish-034]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: a20a2922efa998e2885bdc593c313c8d92601d44
+          persist-credentials: false
+      - name: Rebuild the reviewed snapshot
+        run: |
+          python3 build.py
+          cd dist
+          echo '502966a624c36981db9a7f98ecddea06c1c8abec9d1c678667b79dd3ae5951a9  FariGuard.zip' | sha256sum -c -
+          sha256sum -c SHA256SUMS
+      - name: Publish immutable version without replacing existing tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v0.3.4 dist/FariGuard.zip dist/SHA256SUMS \
+            --target a20a2922efa998e2885bdc593c313c8d92601d44 \
+            --title 'Fari Guard 0.3.4 for Firefox' \
+            --notes 'Unsigned development build for Firefox desktop 140+. Load FariGuard.zip temporarily from about:debugging. Firefox removes it on restart. Includes Georgian starter filters, site profiles and timed exceptions. Private browsing is unsupported. Vimeo playback and YouTube in-stream ad blocking remain under investigation.'
