@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.6 · unreleased
+## 0.3.6 · December 19, 2026
 
 - Faster page loads with the built-in lists. Element hiding now uses two stylesheets: one generic sheet, built once per filter update with the same text on every site, and a small sheet for the current site. Fari Guard's own work per page load dropped from about 2.4 ms to 0.2 ms, and pages no longer receive the full selector list (about 170 KB) through extension messaging. Firefox can reuse the parsed generic sheet when pages share a process.
 - Hidden-element selectors containing CSS comment markers or backslashes are rejected.
