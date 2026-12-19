@@ -68,7 +68,11 @@ test('extra rules affect resources, exceptions and page cosmetics through the br
   assert.equal(r.stats.Personal.network,1);
   assert.ok(request({url:'https://cdn.test/promo.js',type:'script'}).cancel);
   const s=await listeners.message({action:'styles'},{frameId:0,url:'https://news.test/',tab:{id:1}});
-  assert.ok(s.extra.hide.includes('.paid') && s.extra.show.includes('.ad-banner'));
+  // Without insertCSS both stylesheets come back for the page to add.
+  assert.match(s.fallback,/(^|\n)\.paid\{display:none!important\}/);
+  assert.doesNotMatch(s.fallback,/(^|\n)\.ad-banner\{/);
+  // Selector lists stay in the background. The page gets only what it uses.
+  assert.deepEqual(Object.keys(s).sort(),['ads','fallback','marker','tasks']);
   await msg('rules',{custom:''});
   assert.equal(request({url:'https://cdn.test/promo.js',type:'script'}).cancel,undefined);
 });
@@ -210,6 +214,11 @@ test('commit inserts user CSS once and fresh same-host commit resets counts', as
   assert.equal(inserted.length,1);
   assert.equal(inserted[0].cssOrigin,'user');
   assert.match(inserted[0].code,/\.ad-banner\{display:none!important\}/);
+  // The shared generic sheet keeps the same text on the next page.
+  listeners.commit({tabId:1,frameId:0,url:'https://news.test/'});
+  await listeners.message({action:'styles'},{frameId:0,url:'https://news.test/',tab:{id:1}});
+  assert.equal(inserted.length,2);
+  assert.equal(inserted[1].code,inserted[0].code);
   assert.ok(request().cancel);
   await startPage();
   assert.equal((await msg('read')).blocked,0);

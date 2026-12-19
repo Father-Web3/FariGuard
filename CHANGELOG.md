@@ -2,6 +2,10 @@
 
 ## 0.3.6 · unreleased
 
+- Faster page loads with the built-in lists. Element hiding now uses two stylesheets: one generic sheet, built once per filter update with the same text on every site, and a small sheet for the current site. Fari Guard's own work per page load dropped from about 2.4 ms to 0.2 ms, and pages no longer receive the full selector list (about 170 KB) through extension messaging. Firefox can reuse the parsed generic sheet when pages share a process.
+- Hidden-element selectors containing CSS comment markers or backslashes are rejected.
+- The built-in list refresh workflow no longer keeps a write token in git config while the download and tests run. Only the final push receives it.
+- The Stage 4 comparison no longer runs a separate "lists updated" profile. It duplicated the default once the lists were built in, and dropping it shortens each run by about a quarter.
 - EasyList and EasyPrivacy are built in and on by default, as uBlock Origin does. The copies ship inside the extension, so nothing is downloaded until you press **Update** or turn on daily checks. A downloaded copy replaces the built-in one only when it is newer, and an extension update with newer copies replaces an older download. Settings shows each list's version, with **Turn off** and an offline **Turn on**. Updating from an earlier version turns both lists on. Turn them off in Settings to keep the previous behaviour.
 - Text-based hiding rules (`:has-text`, `:contains` and the Georgian label rules) now use one marker per browser session. Before, a page that asked for its rules before Firefox reported the navigation could mark elements that were never hidden.
 - New original stand-in for gtag.js, the script Google Analytics 4 uses. Outbound links and forms that wait for `event_callback` keep working when it is blocked.

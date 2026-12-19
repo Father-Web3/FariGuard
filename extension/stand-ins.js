@@ -308,6 +308,6 @@ const StandIns=(()=>{
     }
     return cache.get(key);
   }
-  return {find,hosts};
+  return {find};
 })();
 if(typeof module!=='undefined') module.exports=StandIns;

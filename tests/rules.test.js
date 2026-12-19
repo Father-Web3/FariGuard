@@ -46,10 +46,13 @@ test('opposing rules, duplicates and exceptions work across independent lists',(
   assert.ok(!blocked(f,'https://assets.test/ads.js',{type:'main_frame'}));
   assert.equal(f(request('https://assets.test/ads.js'),'example.org','off'),null);
 });
+// What a page ends up hiding: shared generic rules minus this site's
+// exceptions, then the site's own rules.
+const effective=({generic=[],...s})=>({...s,hide:[...new Set([...generic.filter(g=>!s.show.includes(g)),...s.hide])]});
 test('cosmetic exceptions cancel generic selectors on selected sites only',()=>{
   const x=F.compile({Test:'##.slot\nschool.edu#@#.slot\nnews.example,~pro.news.example##aside:has(.ad)\nnews.example##.ad-banner'});
-  assert.deepEqual(x.styles('school.edu'),{hide:[],show:['.slot']});
-  assert.deepEqual(x.styles('pro.news.example').hide,['.slot','.ad-banner']);
+  assert.deepEqual(effective(x.styles('school.edu')),{hide:[],show:['.slot']});
+  assert.deepEqual(effective(x.styles('pro.news.example')).hide,['.slot','.ad-banner']);
   assert.ok(x.styles('www.news.example').hide.includes('aside:has(.ad)'));
 });
 test('unsafe, conditional or unsupported rules fail closed at parse time',()=>{
