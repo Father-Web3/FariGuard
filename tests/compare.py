@@ -243,12 +243,17 @@ def run(args):
             for host, rows in results:
                 if rows['control'].get('state') != 'visible':
                     continue
-                failing = [name for name in BLOCKERS if rows[name].get('state') in RETRY]
+                failing = [name for name in BLOCKERS if rows[name].get('state') in RETRY or
+                           (rows[name].get('state') == 'visible' and verdict(rows['control'], rows[name]) == 'review')]
                 if not failing:
                     continue
                 # Plain Firefox goes again first as the reference for this moment. If the
-                # site refuses it too, the server is refusing the runner, not the blocker.
-                reference = visit(drivers['control'], host, server, args.settle, SLOTS).get('state')
+                # site refuses it, or serves it a different page than before, the site is
+                # varying or refusing the runner, so a second failure proves nothing.
+                again_control = visit(drivers['control'], host, server, args.settle, SLOTS)
+                reference = again_control.get('state')
+                if reference == 'visible' and verdict(rows['control'], again_control) != 'pass':
+                    reference = 'varied'
                 for name in failing:
                     again = dict(visit(drivers[name], host, server, args.settle, SLOTS),
                                  firstState=rows[name].get('state'), referenceState=reference)
@@ -322,15 +327,16 @@ def report(paths):
     retried = [(s, n, r['profiles'][n]) for s, r in sorted(usable.items()) for n in BLOCKERS
                if 'firstState' in r['profiles'].get(n, {})]
     if retried:
-        recovered = [f'{s} ({LABELS[n]})' for s, n, row in retried if row.get('state') == 'visible']
+        fine = {(s, n) for s, n, row in retried if verdict(usable[s]['profiles']['control'], row) == 'pass'}
+        recovered = [f'{s} ({LABELS[n]})' for s, n, row in retried if (s, n) in fine]
         refused = [f'{s} ({LABELS[n]})' for s, n, row in retried
-                   if row.get('state') != 'visible' and row.get('referenceState', 'visible') != 'visible']
-        lines += [f'{len(retried)} blocker visits failed where plain Firefox worked and were repeated once at the '
-                  f'end of their batch, with plain Firefox visiting again first. {len(recovered)} loaded normally '
-                  f'the second time' + (': ' + ', '.join(recovered) + '.' if recovered else '.')]
+                   if (s, n) not in fine and row.get('referenceState', 'visible') != 'visible']
+        lines += [f'{len(retried)} blocker visits failed or lost content where plain Firefox worked and were repeated '
+                  f'once at the end of their batch, with plain Firefox visiting again first. {len(recovered)} loaded '
+                  f'normally the second time' + (': ' + ', '.join(recovered) + '.' if recovered else '.')]
         if refused:
-            lines.append(f'Inconclusive, because plain Firefox was refused on the second visit too: '
-                         + ', '.join(refused) + '.')
+            lines.append(f'Inconclusive, because plain Firefox was refused or served a different page on the second '
+                         f'visit too: ' + ', '.join(refused) + '.')
         lines.append('')
     rows = [('Ad requests that reached a server', 'adAnswered'),
             ('Tracker requests that reached a server', 'trackerAnswered'),
