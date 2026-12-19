@@ -10,6 +10,7 @@
 - Choosing **Off** in the popup now starts with the current hostname only and warns before turning protection off for a whole domain. Other profiles still default to the whole domain.
 - Page visits blocked by document filters appear in **Fix this site** on the page you were leaving, where they can be tested and kept like other services.
 - `layout.js` is no longer injected into every page. It is only needed in the background.
+- A Support section at the end of Settings links to fatherlab.dev/donate (Ko-fi or crypto). It opens only when clicked, sends nothing and unlocks nothing. The GitHub repository shows a Sponsor button with the same options.
 
 ## 0.3.5 · submitted to Mozilla Add-ons
 

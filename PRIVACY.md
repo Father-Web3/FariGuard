@@ -8,4 +8,6 @@ The domain list is included. Optional updates for HaGeZi and optional AdGuard re
 
 The DNS permission allows an optional alias check. When enabled, Firefox may send the hostname of a same-site resource to its configured DNS resolver. Results are cached in memory for up to five minutes. The check is disabled by default. Avoid enabling it if extra DNS requests could interfere with proxy privacy. The redirect check temporarily retains a destination hostname and request ID for matching the next navigation.
 
+The Support link in Settings opens fatherlab.dev/donate in a new tab only when you click it. Fari Guard sends nothing to that site.
+
 Export saves global settings and custom domain lists in a local file. Check it before sharing. Only share sanitized examples in public GitHub issues.
