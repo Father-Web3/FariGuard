@@ -2,7 +2,15 @@
 
 [Paired Firefox run](https://github.com/Father-Web3/FariGuard/actions/runs/50212420252) · Fari Guard 0.3.4 · December 18, 2026
 
-## Public homepages
+## December 19 regression
+
+The [12-site repeat](https://github.com/Father-Web3/FariGuard/actions/runs/50417257574/job/155558346017) produced 11 usable comparisons. Fari Guard cancelled all 40 identified advertising requests and all 16 identified tracker requests among those protected visits. Visible slot candidates fell from 45 to zero. The controls saw 190 advertising requests and 40 tracker requests. Independent visits generate different traffic. These counts cannot measure all advertising or tracking.
+
+ESPN returned HTTP 202 without visible content in both profiles at 1.5 seconds. The separate **settled** suite waits until 20 seconds after navigation in both profiles and requires matching visible pages on ESPN and Stack Overflow. Its results stay separate from the 12-site totals.
+
+In the [20-second run](https://github.com/Father-Web3/FariGuard/actions/runs/50417591914/job/155559479807), ESPN still returned HTTP 202 without content in either cloud profile. Stack Overflow returned HTTP 200 and 119 visible links in each profile. The protected visit cancelled one of one identified ad request and one of one identified tracker request. Visible slot candidates fell from five to zero. The earlier challenge did not persist in this run. The follow-up job failed because ESPN lacked a usable control.
+
+## December 18 public homepages
 
 Eleven of twelve homepages had usable pairs. ESPN's control was inconclusive. Fari Guard cancelled 30 of 30 ad requests and 16 of 16 tracker requests identified in the protected visits. Visible slot candidates fell from 46 to zero. Zero observations in a category provide no evidence about its blocking rate.
 

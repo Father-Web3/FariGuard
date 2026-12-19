@@ -4,6 +4,21 @@
 
 The [updated harness](https://github.com/Father-Web3/FariGuard/actions/runs/50316525392) isolates each playback profile and retries a discarded window once. It preserves failed controls as inconclusive. The [first secondary Vimeo attempt](https://github.com/Father-Web3/FariGuard/actions/runs/50317468505) had no usable clean player. On the [paired rerun](https://github.com/Father-Web3/FariGuard/actions/runs/50317916644), Firefox 162 played Vimeo clip 19231868 in both profiles. The clean profile advanced 58 frames and the protected profile advanced 61 frames in 2.01 seconds each. In the same run, clip 76979871 buffered data in both profiles without presenting frames. The original case remained a failed control in that run. The two clips have separate results.
 
+## December 19 regression
+
+- [Clip 19231868](https://github.com/Father-Web3/FariGuard/actions/runs/50417257574/job/155558345984) played again in both profiles with 59 and 60 frames over 2.01 seconds. The earlier intermittent failures remain in the history below.
+- [Standalone player 76979871](https://github.com/Father-Web3/FariGuard/actions/runs/50417257574/job/155558346174) returned HTTP 200 but buffered 18 seconds without advancing in either profile. The [Vimeo watch page](https://github.com/Father-Web3/FariGuard/actions/runs/50417460007/job/155559031069) buffered six seconds in both without presenting frames. [Clip 1084537](https://github.com/Father-Web3/FariGuard/actions/runs/50417460007/job/155559030757) had no visible player in either profile. These comparisons are inconclusive.
+- [Controlled pre-roll and mid-roll](https://github.com/Father-Web3/FariGuard/actions/runs/50417460007/job/155559031255) both played in clean Firefox. Neither ad URL reached the server with Fari Guard. The program resumed at the saved position in both profiles and continued to display frames.
+- [YouTube long watch](https://github.com/Father-Web3/FariGuard/actions/runs/50417257574/job/155558346045) encountered verification in both profiles. Neither produced program frames or observed ads. Real pre-roll and mid-roll blocking remain unverified.
+
+The [public regression](https://github.com/Father-Web3/FariGuard/actions/runs/50417257574/job/155558345960) passed HLS.js, MDN WebM and HTML video. The clean Google sample ad played and the protected profile recorded one explicit cancellation. The YouTube watch URL redirected in both profiles, the embed required verification and the original Vimeo embed stalled in both.
+
+### How to interpret the long watch
+
+The long watch uses temporary builds with a test observer that records timing and cancellation flags for a narrow set of VAST requests. It never saves request URLs or video identifiers. It checks for advancing frames during an ad in the control, a nearby VAST request, cancellation at a similar program position in the protected profile and continuing program playback. Separate ad auctions can differ. Even a timing match is supporting evidence only. Ads delivered with the program or through other endpoints may be missed.
+
+Use `bash tests/video-mac.command followup` for the 20-second homepage check and a paired interactive YouTube watch. The browser uses disposable profiles. Leave playback uninterrupted. Do not log in, seek or skip ads. The two final classifications, rather than the interactive process exit code, report the evidence.
+
 ## Results
 
 | Check | Clean Firefox | Fari Guard | Outcome |
@@ -49,7 +64,7 @@ From a trusted Fari Guard checkout on macOS, run `bash tests/video-mac.command` 
 
 ## Method
 
-The controlled player runs on loopback in fresh Firefox profiles, first without an extension and then with the packaged default build. FFmpeg generates a six-second VP8 test clip. The control must receive and play the simulated pre-roll. The protected profile must prevent that server hit and hide the ad overlay. Both must play the program, pause, seek to three seconds, resume and retain a visible caption element. A second playback uses four sequential portions of a WebM file through Media Source Extensions. Playback must start before the final two chunks arrive.
+The controlled player runs on loopback in fresh Firefox profiles, first without an extension and then with the packaged default build. FFmpeg generates a six-second VP8 test clip. The control must receive and play the simulated pre-roll and mid-roll. The protected profile must prevent both server hits and hide the ad overlay. Both must play the program, pause, seek to three seconds, resume and retain a visible caption element. A second playback uses four sequential portions of a WebM file through Media Source Extensions. Playback must start before the final two chunks arrive.
 
 The public test compares fresh clean and protected profiles at the same viewport and alternates visit order across players. It tries a visible play button on YouTube or Vimeo and muted playback on a visible video when needed. A positive observation requires at least two seconds of media progress and ten additional non-dropped frames. Vimeo has a 30-second startup window and a visible Play control or a keyboard play request if paused. Other players have 12 seconds. Consent screens, account prompts, unsupported formats, unavailable media and automation restrictions can prevent playback. No login, consent acceptance, ad clicking or public video seeking is performed.
 

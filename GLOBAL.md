@@ -6,6 +6,12 @@ Stage 3 measured filter compatibility. This phase checks what happens when Firef
 
 [Batch 1 blocking effectiveness results](EFFECTIVENESS.md) · [Batch 2 video playback](VIDEO.md)
 
+## December 19 regression
+
+The [combined run](https://github.com/Father-Web3/FariGuard/actions/runs/50417257574) covered blocking effectiveness, video playback, local fixtures and public interactions on 0.3.4. The [interaction job](https://github.com/Father-Web3/FariGuard/actions/runs/50417257574/job/155558346134) passed all five tasks. Stack Overflow showed a challenge or HTTP error in the protected profile at 1.5 seconds. At 6.5 seconds both profiles displayed 119 links and passed the page comparison. The test waited for normal page updates without interacting with the challenge. NHL and Correio Braziliense passed the late comparison too.
+
+The [expanded verification job](https://github.com/Father-Web3/FariGuard/actions/runs/50417460007/job/155559031206) passed 75 JavaScript and 16 Python tests, plus Firefox installation and local functionality checks. The public video jobs report unresolved controls separately. The combined workflow did not pass overall.
+
 ## Batch 3 · Interactive compatibility
 
 **Batch 3 complete.** Five of five paired public tasks passed on [Firefox 162](https://github.com/Father-Web3/FariGuard/actions/runs/50410308922/job/155534789907). The [local checks](https://github.com/Father-Web3/FariGuard/actions/runs/50410308922/job/155534789494) passed with and without Fari Guard 0.3.4. The [strict rerun](https://github.com/Father-Web3/FariGuard/actions/runs/50411170377/job/155537688771) passed all five again after increasing the navigation timeout from 12 to 30 seconds in both profiles. The [same build passed local verification](https://github.com/Father-Web3/FariGuard/actions/runs/50411170377/job/155537688363). An earlier Wikipedia timeout in both profiles exposed a test selector that missed relative links. The check now resolves the link, clicks it and requires article text and a heading on the destination page.
