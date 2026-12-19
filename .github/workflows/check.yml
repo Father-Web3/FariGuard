@@ -1,6 +1,8 @@
 name: Firefox checks
 on:
+  # Pull requests run their own checks, so branch pushes would only repeat them.
   push:
+    branches: [main]
     paths-ignore:
       - '**/*.md'
       - 'tests/global-baseline.csv'
