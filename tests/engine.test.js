@@ -75,3 +75,30 @@ test('default video rules allow player and segment requests while blocking separ
     assert.ok(filter({url:ad,type:'xmlhttprequest',thirdParty:true},page,'balanced').cancel);
   }
 });
+
+test('scoped exceptions bypass bundled rules but preserve explicit user blocks',()=>{
+  const rules=require('../extension/rules.js').compile({Personal:'@@||www.google-analytics.com/analytics.js$script,domain=news.example'});
+  const d={url:'https://www.google-analytics.com/analytics.js',method:'GET',type:'script',thirdParty:true};
+  const f=E.compile(E.defaults,list.set,rules);
+  assert.equal(f(d,site,'balanced'),null);
+  assert.ok(f(d,'another.example','balanced').redirectUrl);
+  assert.ok(f({...d,type:'image'},site,'balanced').cancel);
+  assert.ok(E.compile({...E.defaults,block:['google-analytics.com']},list.set,rules)(d,site,'balanced').cancel);
+});
+test('local stand-ins run queued callbacks and preserve exact script boundaries',()=>{
+  const vm=require('node:vm');
+  const extra=require('../extension/rules.js').compile({Personal:'||www.googletagmanager.com/gtm.js$script'});
+  const f=E.compile(E.defaults,list.set,extra);
+  let calls=0;
+  const hit=()=>calls++;
+  const window={ga:{q:[['send',{hitCallback:hit}]]},dataLayer:[{eventCallback:hit}],googletag:{cmd:[hit]}};
+  for(const path of ['www.google-analytics.com/analytics.js','www.googletagmanager.com/gtm.js','securepubads.g.doubleclick.net/tag/js/gpt.js']){
+    const d={url:'https://'+path+'?id=sample',method:'GET',type:'script',thirdParty:true};
+    const result=f(d,site,'balanced');
+    assert.match(result.redirectUrl,/^data:application\/javascript,/);
+    vm.runInNewContext(decodeURIComponent(result.redirectUrl.split(',')[1]),{window,setTimeout:fn=>fn()});
+    assert.ok(!f({...d,method:'POST'},site,'balanced')?.redirectUrl);
+    assert.ok(!f({...d,url:'https://'+path+'.fake'},site,'balanced')?.redirectUrl);
+  }
+  assert.equal(calls,3);
+});

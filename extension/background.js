@@ -8,12 +8,31 @@
   const targets=new Map(),redirects=new Map();
   let writing=false;
   let config=structuredClone(Engine.defaults), pack, base, decide=Engine.compile(config), loaded=false, updating=false;
-  const compile=()=>{decide=Engine.compile(config,pack?.set,rules);};
-  const mode=site=>config.sites[site]?.mode || config.mode;
+  const cleaned=new Map();
+  function normalize(c) {
+    for(const key of ['sites','families','hidden']) c[key]=Object.assign(Object.create(null),c[key]);
+    return c;
+  }
+  let lastSite,lastFamily;
+  function profile(site) {
+    const exact=config.sites[site];
+    if(exact?.mode) return exact;
+    if(lastSite!==site) {lastSite=site;lastFamily=FilterSyntax.registrable(site);}
+    return config.families[lastFamily];
+  }
+  const compile=()=>{decide=Engine.compile(config,pack?.set,rules,profile);};
+  const mode=site=>profile(site)?.mode || config.mode;
+  function source(d,p) {
+    if(d.type==='main_frame') return Engine.host(d.url);
+    const top=d.frameAncestors?.find(frame=>frame.frameId===0);
+    return Engine.host(top?.url) ||
+      ((d.frameId===0 || d.parentFrameId===0 && d.type==='sub_frame') && Engine.host(d.documentUrl)) ||
+      p?.site || Engine.host(d.documentUrl) || Engine.host(d.originUrl);
+  }
   const currentTest=(id,site)=>{
     const t=tests.get(id);
-    if(!t || t.site!==site || (t.until && t.until<=Date.now())) {tests.delete(id); return;}
-    return t;
+    if(!t || (t.until && t.until<=Date.now())) {tests.delete(id); return;}
+    return t.site===site?t:undefined;
   };
   function badge(id) {
     if(timers.has(id)) return;
@@ -27,7 +46,9 @@
   }
   function begin(id,site) {
     const p={site,blocked:0,cleaned:0,popups:0,rows:new Map()};
-    pages.set(id,p);currentTest(id,site);badge(id);return p;
+    pages.set(id,p);
+    if(tests.get(id)?.site!==site) tests.delete(id);
+    badge(id);return p;
   }
   function record(id,p,h,type,reason) {
     p.blocked++;
@@ -61,32 +82,31 @@
       targets.delete(id);
       if(config.popups && opener && opener.until>Date.now() && opener.page===pages.get(opener.id)
         && mode(h)!=='off' && popupHit(opener.page,d.url,opener.id,'popup')) return {cancel:true};
-      const cleaned=p && d.requestId!==undefined && p.redirectId===d.requestId && p.site===h;
-      p=begin(id,h);
-      if(cleaned) p.cleaned=1;
+      if(cleaned.get(id)?.requestId!==d.requestId) cleaned.delete(id);
     }
-    const site=p?.site || Engine.host(d.documentUrl) || Engine.host(d.originUrl);
+    const site=source(d,p);
     if(!site) return {};
-    if(!p) p=begin(id,site);
+    // Never attribute an unloading document's activity to its replacement.
+    if(p?.site!==site) p=undefined;
     const result=decide(d,site,mode(site),h);
     if(!result) {
       if(config.cname && mode(site)!=='off' && Aliases.eligible(d,site,h) &&
           !decide.permits(h,d.type,site) && currentTest(id,site)?.key!==h+'|'+d.type) {
         return Aliases.resolve(h).then(target=>{
-          if(!config.cname || pages.get(id)!==p || mode(site)==='off' ||
+          if(!config.cname || (p && pages.get(id)!==p) || mode(site)==='off' ||
              currentTest(id,site)?.key===h+'|'+d.type || !decide.alias(h,target,d.type,site)) return {};
-          record(id,p,h,d.type,'CNAME · '+target);
+          if(p) record(id,p,h,d.type,'CNAME · '+target);
           return {cancel:true};
         });
       }
       return {};
     }
     if(result.redirectUrl && d.type==='main_frame') {
-      p.redirectId=d.requestId;p.cleaned=1;
+      cleaned.set(id,{requestId:d.requestId,url:result.redirectUrl});
       return {redirectUrl:result.redirectUrl};
     }
     if(currentTest(id,site)?.key===h+'|'+d.type) return {};
-    record(id,p,h,d.type,result.reason);
+    if(p && d.type!=='main_frame') record(id,p,h,d.type,result.reason);
     return result.redirectUrl?{redirectUrl:result.redirectUrl}:{cancel:true};
   }
   const ready=(async()=>{
@@ -100,7 +120,7 @@
     if(local.list) {
       try { const newer=Engine.list(local.list); if(newer.version>=base.version) pack=newer; } catch {}
     }
-    if(local.config) config={...config,...local.config};
+    config=normalize({...config,...local.config});
     if(local.filters) {
       try {rules=Feeds.restore(local.filters);saved=local.filters;}
       catch(e) {console.error('Could not restore extra lists',e.message);}
@@ -118,15 +138,38 @@
     if(to && to!==Engine.host(d.url)) redirects.set(d.tabId,{id:d.requestId,to,until:Date.now()+10000});
   },{urls:['http://*/*','https://*/*'],types:['main_frame']});
   api.tabs.onRemoved.addListener(id=>{
-    targets.delete(id);redirects.delete(id);
+    cleaned.delete(id);targets.delete(id);redirects.delete(id);
     for(const [key,t] of targets) if(t.id===id) targets.delete(key);
     pages.delete(id);tests.delete(id);clearTimeout(timers.get(id));timers.delete(id);
   });
+  async function insert(id,code) {
+    if(!code) return '';
+    try {
+      await api.tabs.insertCSS(id,{code,cssOrigin:'user',frameId:0,runAt:'document_start'});
+      return '';
+    } catch {return code;}
+  }
+  function inject(id,page) {
+    if(page.injection) return page.injection;
+    const enabled=mode(page.site)!=='off', ads=enabled && config.cosmetic;
+    const extra=ads?rules.styles(page.site):{hide:[],show:[]};
+    const hidden=enabled?config.hidden[page.site]||[]:[];
+    const marker=extra.tasks?.some(t=>t.base)?
+      'data-fari-'+crypto.getRandomValues(new Uint32Array(2)).join('-'):'';
+    const code=Cosmetics.build({extra,ads,hidden,marker});
+    page.injection=insert(id,code).then(fallback=>({ads,extra,marker,fallback}));
+    return page.injection;
+  }
   api.webNavigation.onCommitted.addListener(d=>{
     if(d.frameId!==0 || d.tabId<0) return;
     const s=Engine.host(d.url);
     if(!s) {pages.delete(d.tabId);tests.delete(d.tabId);badge(d.tabId);}
-    else if(pages.get(d.tabId)?.site!==s) begin(d.tabId,s);
+    else {
+      const page=begin(d.tabId,s);
+      if(cleaned.get(d.tabId)?.url===d.url) page.cleaned=1;
+      ready.then(()=>{if(pages.get(d.tabId)===page) inject(d.tabId,page);});
+    }
+    cleaned.delete(d.tabId);
   });
   // Only close new tabs reported by Firefox with a known source and blocked destination.
   api.webNavigation.onCreatedNavigationTarget.addListener(async d=>{
@@ -150,7 +193,11 @@
   });
   async function schedule() {
     await api.alarms.clear('list');
-    if(config.auto) api.alarms.create('list',{delayInMinutes:5,periodInMinutes:1440});
+    if(!config.auto) return;
+    const now=Date.now(), {nextUpdate}=await db.get('nextUpdate');
+    const when=Number.isFinite(nextUpdate)?Math.min(now+86400000,Math.max(now+1000,nextUpdate)):now+86400000;
+    await db.set({nextUpdate:when});
+    api.alarms.create('list',{when,periodInMinutes:1440});
   }
   async function update(reset=false) {
     if(updating) throw Error('Update in progress');
@@ -173,11 +220,13 @@
       const {index,next}=await Feeds.edit(saved,m,rules);
       await db.set({filters:next});
       saved=next;rules=index;compile();
+      for(const page of pages.values()) delete page.injection;
       return Feeds.report(saved,rules);
     } finally {writing=false;}
   }
   api.alarms.onAlarm.addListener(async a=>{
     if(a.name!=='list' || !config.auto) return;
+    await db.set({nextUpdate:Date.now()+86400000});
     await update().catch(e=>console.warn('List unchanged',e.message));
     for(const name of Object.keys(saved.lists)) {
       if(!config.auto) break;
@@ -201,7 +250,7 @@
     const internal=sender.url?.startsWith(api.runtime.getURL(''));
     if(internal && m.action==='filters') return Feeds.report(saved,rules);
     if(internal && ['rules','fetchList','drop'].includes(m.action)) return changeLists(m);
-    const next=['styles','info','read','update','rollback'].includes(m.action)?null:structuredClone(config);
+    const next=['styles','info','read','update','rollback'].includes(m.action)?null:normalize(structuredClone(config));
     if(internal) {
       if(m.action==='info') return info();
       if(m.action==='update' || m.action==='rollback') return update(m.action==='rollback');
@@ -213,7 +262,8 @@
         await save(next);return info();
       }
       if(m.action==='forget') {
-        delete next.sites[m.site];delete next.hidden[m.site];
+        if(m.family) delete next.families[m.site];
+        else {delete next.sites[m.site];delete next.hidden[m.site];}
         for(const [id,t] of tests) if(t.site===m.site) tests.delete(id);
         await save(next);return info();
       }
@@ -223,30 +273,40 @@
     const tab=await api.tabs.get(id), site=Engine.host(tab.url);
     if(!site || Object.hasOwn(Object.prototype,site) || tab.incognito || (m.site && site!==m.site)) throw Error('Open a regular website and try again.');
     if(!internal && (sender.frameId!==0 || Engine.host(sender.url)!==site)) return;
-    if(!internal && m.action==='styles') return {
-      extra:mode(site)!=='off' && config.cosmetic ? rules.styles(site) : {hide:[],show:[]},
-      ads:mode(site)!=='off' && config.cosmetic, hidden:mode(site)==='off'?[]:config.hidden[site]||[]
-    };
+    if(!internal && m.action==='styles') {
+      const page=pages.get(id);
+      if(page?.site===site) return inject(id,page);
+      return inject(id,{site});
+    }
     if(!internal && m.action==='hide') {
       if(typeof m.selector!=='string' || !m.selector || m.selector.length>800 || /[{}@;]/.test(m.selector)) throw Error('Invalid selector');
       const saved=next.hidden[site]||[];
       if(saved.length>=100) throw Error('100 hidden items reached');
       next.hidden[site]=[...new Set([...saved,m.selector])];
-      await save(next);return {ok:true};
+      await save(next);
+      return {ok:true,fallback:await insert(id,m.selector+'{display:none!important}')};
     }
     if(!internal) return;
-    const p=pages.get(id)?.site===site ? pages.get(id) : begin(id,site);
+    const p=pages.get(id) || begin(id,site);
+    if(p.site!==site) throw Error('Wait for navigation to finish.');
+    const family=FilterSyntax.registrable(site), selected=profile(site);
     const pref=(next||config).sites[site] || {rules:{}};
     const test=currentTest(id,site);
     if(m.action==='read') return {site,mode:mode(site),blocked:p.blocked,popups:p.popups,cleaned:p.cleaned,
-      rows:[...p.rows.values()],test,types:pref.types||[],rules:Object.keys(pref.rules),
-      hidden:config.hidden[site]?.length||0,clean:pref.clean??config.clean,count:pack?.set.size||0};
+      rows:[...p.rows.values()],test,family,exact:!!pref.mode,types:selected?.types||[],rules:Object.keys(pref.rules),blocks:Object.keys(pref.rules).filter(k=>pref.rules[k]==='block'),
+      hidden:config.hidden[site]?.length||0,clean:selected?.clean??config.clean,count:pack?.set.size||0};
     if(!tab.active) throw Error('Tab changed');
     switch(m.action) {
       case 'profile':
         if(!Engine.modes.includes(m.mode)) throw Error('Invalid mode');
-        pref.mode=m.mode;pref.types=types.filter(t=>m.types.includes(t));pref.clean=!!m.clean;
-        next.sites[site]=pref;tests.delete(id);break;
+        {
+          const values={mode:m.mode,types:types.filter(t=>m.types.includes(t)),clean:!!m.clean};
+          if(m.family===true) {
+            next.families[family]=values;
+            if(pref.mode) next.sites[site]={rules:pref.rules};
+          } else next.sites[site]={...pref,...values};
+          tests.delete(id);break;
+        }
       case 'test':
         if(!p.rows.has(m.key) || ![30,300,3600,0].includes(m.seconds)) throw Error('Refresh and try again');
         tests.set(id,{site,key:m.key,until:m.seconds?Date.now()+1000*m.seconds:0});return {ok:true};
@@ -254,6 +314,9 @@
       case 'keep':
         if(!test) throw Error('Test expired');
         pref.rules[test.key]='allow';next.sites[site]=pref;tests.delete(id);break;
+      case 'block':
+        if(pref.rules[m.key]!=='allow') throw Error('Select a saved exception');
+        pref.rules[m.key]='block';next.sites[site]=pref;break;
       case 'remove': delete pref.rules[m.key];next.sites[site]=pref;break;
       case 'unhide':
         next.hidden[site]?.pop();if(!next.hidden[site]?.length) delete next.hidden[site];break;

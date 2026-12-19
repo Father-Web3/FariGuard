@@ -16,11 +16,12 @@ const browser={
 const engine=require('../extension/engine.js');
 const context=vm.createContext({Engine:engine,browser,console,structuredClone,setTimeout,clearTimeout,URL,
   fetch:async url=>({text:async()=>fs.readFileSync('extension/'+new URL(url).pathname.slice(1),'utf8')})});
-for (const name of ['syntax','layout','rules','dns','feeds','background']) vm.runInContext(fs.readFileSync('extension/'+name+'.js','utf8'),context);
+for (const name of ['syntax','layout','rules','dns','feeds','cosmetics','background']) vm.runInContext(fs.readFileSync('extension/'+name+'.js','utf8'),context);
 const msg=(action,extra={})=>listeners.message({id:1,site:'news.test',action,...extra},{url:'moz-extension://test/popup.html'});
 const request=(extra={})=>listeners.filter({tabId:1,url:'https://ads.doubleclick.net/pixel',type:'image',thirdParty:true,...extra});
 test('startup, per-tab protection, repair, persistence and reset',async()=>{
   await request({url:'https://news.test/',type:'main_frame'});
+  listeners.commit({tabId:1,frameId:0,url:'https://news.test/'});
   assert.ok(request().cancel);
   assert.equal(request({incognito:true}).cancel,undefined);
   const p=await msg('read'); assert.ok(!p.error,p.error); assert.equal(p.blocked,1);
@@ -43,7 +44,11 @@ test('a content script cannot change global settings',async()=>{
   assert.equal(r,undefined);assert.deepEqual(db.config.block,[]);
 });
 const settings=extra=>msg('settings',{block:'',allow:'',cosmetic:true,popups:true,...extra});
-const startPage=()=>request({url:'https://news.test/',type:'main_frame',method:'GET',requestId:'init'});
+const startPage=()=>{
+  const result=request({url:'https://news.test/',type:'main_frame',method:'GET',requestId:'init'});
+  listeners.commit({tabId:1,frameId:0,url:'https://news.test/'});
+  return result;
+};
 test('extra rules affect resources, exceptions and page cosmetics through the browser interface',async()=>{
   await msg('forget');await settings({});await startPage();
   const r=await msg('rules',{custom:'||cdn.test/promo.js$script\nnews.test##.paid\nnews.test#@#.ad-banner'});
@@ -134,4 +139,77 @@ test('a pending popup decision cannot close a tab after its opener navigates',as
     await listeners.new({tabId:8,sourceTabId:1,url:'https://doubleclick.net/'});
     assert.equal(removed,false);
   } finally {browser.tabs.get=old;delete browser.tabs.remove;}
+});
+
+test('pending navigation retains old profile, counters and trial until commit', async()=>{
+  await msg('forget');await settings({});await startPage();
+  const get=browser.tabs.get;
+  browser.tabs.get=async id=>({id,active:true,url:'https://other.test/'});
+  listeners.commit({tabId:1,frameId:0,url:'https://other.test/'});
+  assert.ok((await msg('profile',{site:'other.test',mode:'off',types:[]})).ok);
+  browser.tabs.get=get;
+  await startPage();
+  assert.ok(request().cancel);
+  await msg('test',{key:'ads.doubleclick.net|image',seconds:300});
+  request({type:'main_frame',url:'https://other.test/download',requestId:'download'});
+  assert.ok(request({type:'beacon',frameId:0,documentUrl:'https://news.test/'}).cancel);
+  assert.equal(request({type:'image'}).cancel,undefined);
+  assert.equal((await msg('read')).blocked,2);
+  assert.equal(request({type:'script',frameId:7,frameAncestors:[{frameId:3,url:'https://news.test/'},{frameId:0,url:'https://other.test/'}]}).cancel,undefined);
+  listeners.commit({tabId:1,frameId:0,url:'https://other.test/'});
+  assert.equal(request().cancel,undefined);
+  assert.ok(request({type:'beacon',frameId:0,documentUrl:'https://news.test/'}).cancel);
+  await startPage();
+  assert.equal((await msg('read')).blocked,0);
+  assert.ok(request().cancel);
+});
+
+test('shared profile respects private suffixes, exact overrides and reset',async()=>{
+  const get=browser.tabs.get;
+  async function visit(site,action='read',extra={}) {
+    const url='https://'+site+'/';
+    browser.tabs.get=async id=>({id,active:true,url});
+    listeners.commit({tabId:1,frameId:0,url});
+    return msg(action,{site,...extra});
+  }
+  try {
+    await visit('www.alpha.github.io','profile',{family:true,mode:'strict',types:[]});
+    assert.equal((await visit('m.alpha.github.io')).mode,'strict');
+    assert.equal((await visit('alpha.github.io')).mode,'strict');
+    assert.equal((await visit('beta.github.io')).mode,'balanced');
+    await visit('m.alpha.github.io','profile',{mode:'off',types:[]});
+    assert.equal((await visit('m.alpha.github.io')).mode,'off');
+    assert.equal((await visit('www.alpha.github.io')).mode,'strict');
+    await msg('forget',{site:'alpha.github.io',family:true});
+    assert.equal((await visit('www.alpha.github.io')).mode,'balanced');
+    assert.equal((await visit('m.alpha.github.io')).mode,'off');
+    assert.equal((await visit('www.site.co.uk')).family,'site.co.uk');
+    assert.equal((await visit('127.0.0.1')).family,'127.0.0.1');
+  } finally {browser.tabs.get=get;await startPage();}
+});
+
+test('commit inserts user CSS once and fresh same-host commit resets counts', async()=>{
+  const inserted=[];
+  browser.tabs.insertCSS=async(id,options)=>inserted.push(options);
+  await startPage();
+  const css=await listeners.message({action:'styles'},{frameId:0,url:'https://news.test/',tab:{id:1}});
+  assert.equal(css.fallback,'');
+  assert.equal(inserted.length,1);
+  assert.equal(inserted[0].cssOrigin,'user');
+  assert.match(inserted[0].code,/\.ad-banner\{display:none!important\}/);
+  assert.ok(request().cancel);
+  await startPage();
+  assert.equal((await msg('read')).blocked,0);
+  delete browser.tabs.insertCSS;
+});
+
+test('daily deadline survives re-enabling and settings dictionaries have no prototype',async()=>{
+  const alarms=[];
+  browser.alarms.create=(name,opts)=>alarms.push(opts);
+  await settings({auto:true});
+  assert.ok(alarms[0].when-Date.now()>86390000);
+  await settings({auto:false});await settings({auto:true});
+  assert.equal(alarms[1].when,alarms[0].when);
+  for(const key of ['sites','families','hidden']) assert.equal(Object.getPrototypeOf(db.config[key]),null);
+  await settings({});
 });

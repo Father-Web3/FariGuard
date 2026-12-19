@@ -18,11 +18,12 @@ async function run(action,extras={}) {
     if(['info','settings'].includes(action)) fill(r.config);
     $('sites').replaceChildren();
     const names=[...new Set([...Object.keys(r.config.sites),...Object.keys(r.config.hidden)])].sort();
-    if(!names.length) $('sites').textContent='No saved sites yet.';
-    for(const name of names) {
+    const families=Object.keys(r.config.families||{}).sort();
+    if(!names.length && !families.length) $('sites').textContent='No saved sites yet.';
+    for(const [name,family] of [...names.map(n=>[n,false]),...families.map(n=>[n,true])]) {
       const row=document.createElement('div'),b=document.createElement('button');
-      row.className='row';row.textContent=name+' · '+(r.config.sites[name]?.mode||'balanced');
-      b.textContent='Reset';b.onclick=()=>{if(confirm('Reset settings for '+name+'?')) run('forget',{site:name});};
+      row.className='row';row.textContent=name+(family?' and subdomains · '+r.config.families[name].mode:' · '+(r.config.sites[name]?.mode||'site rules'));
+      b.textContent='Reset';b.onclick=()=>{if(confirm('Reset settings for '+name+'?')) run('forget',{site:name,family});};
       row.append(b);$('sites').append(row);
     }
     if(action!=='info') note(({update:'List checked.',rollback:'Bundled list restored.',forget:'Site reset.'})[action]||'Settings saved.');

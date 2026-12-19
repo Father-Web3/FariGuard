@@ -2,7 +2,7 @@
 'use strict';
 const Engine = (() => {
   const defaults = {mode:'balanced', clean:false, cname:false, redirects:false, documents:false, auto:false, cosmetic:true, popups:true, fonts:false, badge:true,
-    allow:[], block:[], sites:{}, hidden:{}};
+    allow:[], block:[], sites:Object.create(null), families:Object.create(null), hidden:Object.create(null)};
   const modes = ['balanced','streaming','strict','maximum','custom','off'];
   const builtin = new Set(('doubleclick.net googleadservices.com googlesyndication.com googletagservices.com '+
     'google-analytics.com adservice.google.com adsystem.com amazon-adsystem.com ads.twitter.com '+
@@ -16,6 +16,7 @@ const Engine = (() => {
   const trackingKey = /^(?:utm_[a-z\d_]+|fbclid|gclid|dclid|gbraid|wbraid|msclkid|igshid|igsh|ttclid|twclid|yclid|li_fat_id|mc_cid|mc_eid|_hsenc|_hsmi|mkt_tok|srsltid|vero_id|ref_src|epik|gad_source|gad_campaignid|_gl|_ga)$/i;
   const sensitive = /^(?:x-amz-.+|x-goog-.+|sig(?:nature)?|token|auth|access_token|id_token|key-pair-id|policy|expires|hmac|state|code|redirect_uri|oauth_.+|jwt|samlrequest|samlresponse|client_secret)$/i;
   function host(url) {
+    if(!url) return '';
     try {
       const u = new URL(url);
       return /^(https?|wss?):$/.test(u.protocol) ? u.hostname.toLowerCase().replace(/\.$/,'') : '';
@@ -67,7 +68,42 @@ const Engine = (() => {
     if(keep.length===parts.length) return url;
     return base.slice(0,i)+(keep.length?'?'+keep.join('&'):'')+(url.includes('#')?'#'+hash:'');
   }
-  function compile(config,pack,extra) {
+  // Original local stand-ins. Only exact, already blocked HTTPS script endpoints qualify.
+  const replacements=new Map([
+    ['www.google-analytics.com/analytics.js', `(()=>{
+      const name=window.GoogleAnalyticsObject||'ga';
+      if(name!=='ga')return;
+      const queue=window[name]?.q||[];
+      const ga=(...args)=>{
+        const last=args[args.length-1];
+        const cb=typeof args[0]==='function'?args[0]:last?.hitCallback||
+          (args[1]==='hitCallback'?last:null);
+        if(typeof cb==='function')setTimeout(()=>cb(),0);
+      };
+      ga.loaded=true;ga.getAll=()=>[];ga.getByName=()=>undefined;
+      window[name]=ga;
+      if(Array.isArray(queue))for(const entry of queue)ga(...entry);
+    })();`],
+    ['www.googletagmanager.com/gtm.js', `(()=>{
+      const layer=window.dataLayer=window.dataLayer||[];
+      if(!Array.isArray(layer))return;
+      const notify=item=>{if(typeof item?.eventCallback==='function')setTimeout(()=>item.eventCallback(),0);};
+      layer.forEach(notify);
+      const push=layer.push.bind(layer);
+      layer.push=(...items)=>{items.forEach(notify);return push(...items);};
+    })();`],
+    ['securepubads.g.doubleclick.net/tag/js/gpt.js', `(()=>{
+      const tag=window.googletag=window.googletag||{};
+      const queue=tag.cmd||[];
+      const run=fn=>{if(typeof fn==='function')setTimeout(fn,0);return 1;};
+      const slot={addService(){return this},setTargeting(){return this},setCollapseEmptyDiv(){return this}};
+      const service={...slot,refresh(){},enableSingleRequest(){},getSlots(){return []},addEventListener(){}};
+      Object.assign(tag,{cmd:{push:run},display(){},enableServices(){},destroySlots:()=>true,
+        pubads:()=>service,defineSlot:()=>slot,defineOutOfPageSlot:()=>slot});
+      if(Array.isArray(queue))queue.forEach(run);
+    })();`]
+  ].map(([key,body])=>[key,'data:application/javascript,'+encodeURIComponent(body)]));
+  function compile(config,pack,extra,profile=site=>config.sites[site]) {
     const allow=new Set(config.allow), block=new Set(config.block);
     function permits(h,type,site) {
       const exception=config.sites[site]?.rules?.[h+'|'+type];
@@ -88,7 +124,7 @@ const Engine = (() => {
             return {cancel:true,reason:rule.name+' · document filter'};
           }
         }
-        if((config.sites[site]?.clean ?? config.clean) && d.method==='GET') {
+        if((profile(site)?.clean ?? config.clean) && d.method==='GET') {
           const url=clean(d.url);
           if(url!==d.url) return {redirectUrl:url,reason:'Tracking parameters'};
         }
@@ -108,12 +144,20 @@ const Engine = (() => {
          !['websocket','popup','redirect'].includes(d.type)) {
         return {redirectUrl:matched.substitute,reason:matched.name+' · local substitute'};
       }
-      if(matched && !matched.allow) return deny(matched.name+' · filter');
-      if(h===site && !d.thirdParty && !/\/(?:pagead|gampad|adsbygoogle|prebid)/i.test(d.url)) return null;
-      if(suffix(h,builtin)) return deny('Ad or tracker domain');
-      if(suffix(h,pack)) return deny('HaGeZi Light');
+      const listBlock=matched && !matched.allow;
+      if(!listBlock && h===site && !d.thirdParty && !/\/(?:pagead|gampad|adsbygoogle|prebid)/i.test(d.url)) return null;
+      if(!matched?.allow) {
+        const reason=listBlock?matched.name+' · filter':suffix(h,builtin)?'Ad or tracker domain':suffix(h,pack)?'HaGeZi Light':'';
+        if(reason) {
+          if(d.type==='script' && d.method==='GET' && d.url.startsWith('https://'+h+'/')) {
+            const redirectUrl=replacements.get(h+new URL(d.url).pathname);
+            if(redirectUrl) return {redirectUrl,reason:'Local compatibility script'};
+          }
+          return deny(reason);
+        }
+      }
       if(d.type==='popup' || d.type==='redirect') return null;
-      if(/^(?:https?:\/\/[^/]+)\/(?:pagead\/|gampad\/ads(?:\?|$)|adsbygoogle\.js\b|prebid(?:\.min)?\.js\b)/i.test(d.url))
+      if(!matched?.allow && /^(?:https?:\/\/[^/]+)\/(?:pagead\/|gampad\/ads(?:\?|$)|adsbygoogle\.js\b|prebid(?:\.min)?\.js\b)/i.test(d.url))
         return deny('Ad resource');
       if(d.thirdParty) {
         const flags=d.urlClassification?.thirdParty || [];
@@ -121,7 +165,7 @@ const Engine = (() => {
         if(config.fonts && d.type==='font') return deny('External font');
         if(mode==='maximum') return deny('Maximum · third party');
         if(mode==='streaming' && ['ping','beacon','object'].includes(d.type)) return deny('Streaming · third party');
-        if(mode==='custom' && prefs?.types?.includes(d.type)) return deny('Custom · third party');
+        if(mode==='custom' && profile(site)?.types?.includes(d.type)) return deny('Custom · third party');
         if(mode==='strict') {
           if(flags.includes('any_strict_tracking')) return deny('Strict tracker match');
           if(['sub_frame','beacon','ping','object','script'].includes(d.type)) return deny('Strict · third party');

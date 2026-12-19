@@ -21,7 +21,7 @@ class Fixture(BaseHTTPRequestHandler):
             data = b'<!doctype html><article id="reached">Navigation reached the fixture</article>'
         elif self.path == '/':
             mime = 'text/html'
-            data = b'''<!doctype html><div class="ad-banner">ad</div><div id="news" class="should-stay">news</div>
+            data = b'''<!doctype html><div class="ad-banner" style="display:block!important">ad</div><div id="news" class="should-stay">news</div>
             <div class="sponsor-box">sponsor</div>
             <div id="layout" class="noscroll" style="margin-top:45px;display:none">test</div>
             <div class="discard">ad</div><article id="labeled"><h3>Sponsored</h3></article>

@@ -207,6 +207,12 @@ const FilterSyntax = (() => {
     }
     return '';
   }
-  return {branches,condition,pattern,installSuffixes,entity,get ready(){return !!suffixRules;}};
+  function registrable(host) {
+    const key=entity(host);
+    if(!key) return host;
+    const label=key.slice(0,-2);
+    return host.slice(label.lastIndexOf('.')+1);
+  }
+  return {branches,condition,pattern,installSuffixes,entity,registrable,get ready(){return !!suffixRules;}};
 })();
 if (typeof module!=='undefined') module.exports=FilterSyntax;

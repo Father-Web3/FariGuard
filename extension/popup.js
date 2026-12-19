@@ -8,7 +8,7 @@ const help={
   strict:'Also block third-party scripts, frames and tracking content. Some sites may break.',
   maximum:'Block third-party requests by default. Expect broken embeds, logins and payments.',
   custom:'Select additional third-party resource types to block.',
-  off:'Disable filtering and element hiding on this hostname until you change this setting.'
+  off:'Disable filtering and element hiding for the selected scope.'
 };
 const types={script:'Scripts',sub_frame:'Frames',image:'Images',media:'Media',font:'Fonts',
   xmlhttprequest:'API calls',websocket:'WebSockets',beacon:'Beacons',ping:'Pings',object:'Plug-ins'};
@@ -40,7 +40,7 @@ function describe() {
 $('settings').onclick=()=>api.runtime.openOptionsPage();
 $('mode').onchange=describe;
 $('protect').onclick=()=>view(false);$('repair').onclick=()=>view(true);
-$('apply').onclick=()=>change('profile',{mode:$('mode').value,clean:$('clean').checked,
+$('apply').onclick=()=>change('profile',{family:$('family').checked,mode:$('mode').value,clean:$('clean').checked,
   types:Object.keys(types).filter(t=>$(t).checked)});
 $('unhide').onclick=()=>change('unhide');
 $('pick').onclick=async()=>{
@@ -53,6 +53,9 @@ async function load() {
   message('');$('sitePanel').hidden=false;$('domain').textContent=site;
   for(const k of ['blocked','popups','cleaned']) $(k).textContent=data[k].toLocaleString();
   $('list').textContent=data.count?data.count.toLocaleString()+' domains  ·  Local filtering':'Domain list unavailable';
+  $('family').checked=!data.exact && !!data.family && data.family.includes('.') && !/[:]|^\d+(?:\.\d+)*$/.test(data.family);
+  $('scopeText').textContent='Apply to '+data.family+' and subdomains';
+  $('scope').hidden=!data.family || !data.family.includes('.') || /[:]|^\d+(?:\.\d+)*$/.test(data.family);
   $('mode').value=data.mode;$('clean').checked=data.clean;$('unhide').disabled=!data.hidden;
   $('pick').disabled=data.mode==='off';
   if(data.hidden) $('unhide').textContent='Undo hide ('+data.hidden+')';
@@ -81,7 +84,10 @@ async function load() {
   if(data.rules.length) text($('saved'),'Saved exceptions','h3');
   for(const k of data.rules) {
     const item=text($('saved'),'','div');item.className='row';
-    text(item,k.replace('|',' · '),'b');button(item,'Remove',()=>change('remove',{key:k}));
+    const blocked=data.blocks.includes(k);
+    text(item,(blocked?'Blocked · ':'')+k.replace('|',' · '),'b');
+    if(!blocked) button(item,'Block',()=>change('block',{key:k}));
+    button(item,'Remove',()=>change('remove',{key:k}));
   }
 }
 load().catch(e=>message(e.message));
