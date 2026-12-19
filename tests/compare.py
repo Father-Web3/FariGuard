@@ -6,8 +6,8 @@ modified. Only aggregate counts are recorded: no URLs, page text or identifiers.
 
 Profiles
   control     Firefox with the observer only
-  fari        FariGuard as installed, default settings
-  fari-lists  FariGuard with EasyList and EasyPrivacy enabled through Settings
+  fari        FariGuard as installed, default settings (built-in EasyList and EasyPrivacy)
+  fari-lists  FariGuard with EasyList and EasyPrivacy updated through Settings
   ubo         uBlock Origin from Mozilla Add-ons, default settings
 
 Run:    python tests/compare.py --ubo ubo.xpi --sites 50 --count 5 --shard 0
@@ -34,7 +34,7 @@ from global_firefox import PROBE, ROOT, corpus, observation, probe, verdict
 PROFILES = ('control', 'fari', 'fari-lists', 'ubo')
 BLOCKERS = PROFILES[1:]
 LABELS = {'control': 'Firefox, no blocker', 'fari': 'FariGuard (default)',
-          'fari-lists': 'FariGuard + EasyList/EasyPrivacy', 'ubo': 'uBlock Origin (default)'}
+          'fari-lists': 'FariGuard, lists updated', 'ubo': 'uBlock Origin (default)'}
 LISTS = ('EasyList', 'EasyPrivacy')
 # Page states worth one more visit when plain Firefox loaded the page normally.
 RETRY = ('challenge-or-http', 'timeout', 'browser-error', 'missing-content', 'navigation-changed', 'no-sample')
@@ -81,7 +81,7 @@ def observer_xpi(folder, server):
 
 
 def lists_xpi(folder, server):
-    """FariGuard with EasyList and EasyPrivacy enabled through its own Settings handlers."""
+    """FariGuard with EasyList and EasyPrivacy updated through its own Settings handlers."""
     target = Path(folder) / 'fari-lists.xpi'
     with zipfile.ZipFile('dist/FariGuard.zip') as src, zipfile.ZipFile(target, 'w') as out:
         for name in src.namelist():
@@ -102,7 +102,8 @@ def lists_xpi(folder, server):
   try {
     for (const name of ''' + json.dumps(list(LISTS)) + r''') {
       const status = await send({action:'fetchList', name});
-      if (status.error) throw Error(status.error);
+      // The built-in copy stays on when it is already the newest version.
+      if (status.error && !/built-in copy is newer/.test(status.error)) throw Error(status.error);
     }
     const status = await send({action:'filters'});
     ok = ''' + json.dumps(list(LISTS)) + r'''.every(name => status.enabled.includes(name));
@@ -216,7 +217,7 @@ def run(args):
                 if name == 'fari-lists':
                     ready = server.ready.get(timeout=240)
                     if not ready.get('ok'):
-                        raise RuntimeError('EasyList and EasyPrivacy could not be enabled')
+                        raise RuntimeError('EasyList and EasyPrivacy could not be updated')
                 # Let each blocker finish loading its lists before the first visit.
                 time.sleep(15 if name == 'ubo' else 4)
                 close_extra_tabs(drivers[name], main)

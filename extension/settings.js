@@ -57,11 +57,13 @@ const el=(tag,label,parent)=>{
   elem.textContent=label;parent.append(elem);return elem;
 };
 const names={Turkish:'AdGuard Turkish',Russian:'AdGuard Russian'};
+// Built-in list versions are YYYYMMDDHHMM in UTC.
+const versionDate=v=>/^\d{12}$/.test(v)?new Date(Date.UTC(+v.slice(0,4),+v.slice(4,6)-1,+v.slice(6,8))).toLocaleDateString(undefined,{timeZone:'UTC'}):'packaged copy';
 async function listAction(action,name) {
   const inputs=$('subscriptions').querySelectorAll('button');
   inputs.forEach(b=>b.disabled=true);
   try {
-    if(action==='fetchList') note('Downloading '+name+'…');
+    if(action==='fetchList') note('Downloading '+(names[name]||name)+'…');
     const r=await browser.runtime.sendMessage({action,name,ge:$('ge').checked,custom:$('customRules').value});
     if(r.error) throw Error(r.error);
     if(action==='filters') {
@@ -70,14 +72,15 @@ async function listAction(action,name) {
     }
     $('sources').replaceChildren();$('report').replaceChildren();
     for(const n of r.available) {
-      const active=r.enabled.includes(n);
+      const active=r.enabled.includes(n), builtIn=r.builtIn?.[n];
       const row=el('div','',$('sources'));row.className='row';
       const title=el('div','',row);el('b',names[n]||n,title);
-      const state=active?'Updated '+new Date(r.dates[n]).toLocaleDateString():'Off';
+      const state=!active?'Off':builtIn?.inUse?'Built in · '+versionDate(builtIn.version):'Updated '+new Date(r.dates[n]).toLocaleDateString();
       el('small',r.failures[n]?'Inactive · update or remove':state,title);
       const buttons=el('div','',row);
+      if(builtIn && !active) {el('button','Turn on',buttons).onclick=()=>listAction('enable',n);continue;}
       el('button',active?'Update':'Enable',buttons).onclick=()=>listAction('fetchList',n);
-      if(active) el('button','Remove',buttons).onclick=()=>listAction('drop',n);
+      if(active) el('button',builtIn?'Turn off':'Remove',buttons).onclick=()=>listAction('drop',n);
     }
     for(const [name,reason] of Object.entries(r.failures)) {
       el('p',name+' is inactive. '+reason+'. The saved text has been retained.', $('report'));

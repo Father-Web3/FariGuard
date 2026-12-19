@@ -2,6 +2,7 @@
 
 ## 0.3.6 · unreleased
 
+- EasyList and EasyPrivacy are built in and on by default, as uBlock Origin does. The copies ship inside the extension, so nothing is downloaded until you press **Update** or turn on daily checks. A downloaded copy replaces the built-in one only when it is newer, and an extension update with newer copies replaces an older download. Settings shows each list's version, with **Turn off** and an offline **Turn on**. Updating from an earlier version turns both lists on. Turn them off in Settings to keep the previous behaviour.
 - Text-based hiding rules (`:has-text`, `:contains` and the Georgian label rules) now use one marker per browser session. Before, a page that asked for its rules before Firefox reported the navigation could mark elements that were never hidden.
 - New original stand-in for gtag.js, the script Google Analytics 4 uses. Outbound links and forms that wait for `event_callback` keep working when it is blocked.
 - Broader Google Publisher Tag stand-in: size mappings, lazy loading, privacy settings, slot targeting that reads back, `slotRenderEnded` events reporting empty slots, the publisher's collapse-empty-div choice and the older googletagservices.com address. Unfamiliar slot and service methods no longer throw.

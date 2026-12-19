@@ -4,7 +4,7 @@
   const api=browser, db=api.storage.local;
   const pages=new Map(), tests=new Map(), timers=new Map();
   const types=['script','sub_frame','image','media','font','xmlhttprequest','websocket','beacon','ping','object'];
-  let saved={lists:{},custom:'',ge:false,dates:{}}, rules=Feeds.build(saved);
+  let saved={lists:{},custom:'',ge:false,dates:{},off:{}}, rules=Feeds.build(saved);
   const targets=new Map(),redirects=new Map();
   let writing=false;
   let config=structuredClone(Engine.defaults), pack, base, decide=Engine.compile(config), loaded=false, updating=false;
@@ -120,8 +120,10 @@
   }
   const ready=(async()=>{
     const read=path=>fetch(api.runtime.getURL(path)).then(r=>r.text());
-    const [local,raw,suffixes]=await Promise.all([db.get(['config','list','filters']),
-      read('light.txt'),read('public_suffix_list.dat').catch(()=>'')]);
+    const [local,raw,suffixes,easyList,easyPrivacy]=await Promise.all([db.get(['config','list','filters']),
+      read('light.txt'),read('public_suffix_list.dat').catch(()=>''),
+      read('easylist.txt').catch(()=>''),read('easyprivacy.txt').catch(()=>'')]);
+    Feeds.install({EasyList:easyList,EasyPrivacy:easyPrivacy});
     // Base protection must still start if the optional suffix index is damaged.
     try {FilterSyntax.installSuffixes(suffixes);}
     catch {console.warn('Entity filters disabled. Missing public suffix data.');}
@@ -130,10 +132,11 @@
       try { const newer=Engine.list(local.list); if(newer.version>=base.version) pack=newer; } catch {}
     }
     config=normalize({...config,...local.config});
-    if(local.filters) {
-      try {rules=Feeds.restore(local.filters);saved=local.filters;}
-      catch(e) {console.error('Could not restore extra lists',e.message);}
-    }
+    // Built-in lists apply on a fresh install too, before anything is saved.
+    try {
+      if(local.filters) {rules=Feeds.restore(local.filters);saved=local.filters;}
+      else rules=Feeds.restore(saved);
+    } catch(e) {console.error('Could not restore extra lists',e.message);}
     compile();
     api.browserAction.setBadgeBackgroundColor({color:'#12634f'}).catch(()=>{});
     await schedule();
@@ -244,9 +247,9 @@
     if(a.name!=='list' || !config.auto) return;
     await db.set({nextUpdate:Date.now()+86400000});
     await update().catch(e=>console.warn('List unchanged',e.message));
-    for(const name of Object.keys(saved.lists)) {
+    for(const name of Feeds.active(saved)) {
       if(!config.auto) break;
-      if(saved.lists[name]) await changeLists({action:'fetchList',name}).catch(e=>console.warn('List unchanged',e.message));
+      await changeLists({action:'fetchList',name}).catch(e=>console.warn('List unchanged',e.message));
     }
   });
   const info=()=>({version:pack?.version || 'Unavailable',count:pack?.set.size || 0,config});
@@ -265,7 +268,7 @@
     await ready;
     const internal=sender.url?.startsWith(api.runtime.getURL(''));
     if(internal && m.action==='filters') return Feeds.report(saved,rules);
-    if(internal && ['rules','fetchList','drop'].includes(m.action)) return changeLists(m);
+    if(internal && ['rules','fetchList','drop','enable'].includes(m.action)) return changeLists(m);
     const next=['styles','info','read','update','rollback'].includes(m.action)?null:normalize(structuredClone(config));
     if(internal) {
       if(m.action==='info') return info();
@@ -344,7 +347,7 @@
   let queue=Promise.resolve();
   api.runtime.onMessage.addListener((m,sender)=>{
     const run=()=>handle(m,sender).catch(e=>({error:e.message}));
-    if(['read','styles','info','update','rollback','filters','fetchList','drop','rules'].includes(m.action)) return run();
+    if(['read','styles','info','update','rollback','filters','fetchList','drop','enable','rules'].includes(m.action)) return run();
     queue=queue.then(run,run);return queue;
   });
 })();
