@@ -175,8 +175,10 @@
     const extra=ads?rules.styles(page.site):{hide:[],show:[]};
     const hidden=enabled?config.hidden[page.site]||[]:[];
     const marker=extra.tasks?.some(t=>t.base)?textMarker():'';
-    const code=Cosmetics.build({extra,ads,hidden,marker});
-    page.injection=insert(id,code).then(fallback=>({ads,extra,marker,fallback}));
+    const css=Cosmetics.build({extra,ads,hidden,marker});
+    // The page only needs its text tasks. Selector lists stay here.
+    page.injection=Promise.all([insert(id,css.generic),insert(id,css.specific)])
+      .then(failed=>({ads,tasks:ads?extra.tasks:undefined,marker,fallback:failed.filter(Boolean).join('\n')}));
     return page.injection;
   }
   api.webNavigation.onCommitted.addListener(d=>{
@@ -298,7 +300,7 @@
       return inject(id,{site});
     }
     if(!internal && m.action==='hide') {
-      if(typeof m.selector!=='string' || !m.selector || m.selector.length>800 || /[{}@;]/.test(m.selector)) throw Error('Invalid selector');
+      if(typeof m.selector!=='string' || !m.selector || m.selector.length>800 || /[{}@;\\]|\/\*|\*\//.test(m.selector)) throw Error('Invalid selector');
       const saved=next.hidden[site]||[];
       if(saved.length>=100) throw Error('100 hidden items reached');
       next.hidden[site]=[...new Set([...saved,m.selector])];

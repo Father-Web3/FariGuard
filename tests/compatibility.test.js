@@ -75,10 +75,13 @@ test('badfilter removes only exact block or exception targets, in either order',
   assert.equal(check({Personal:directive,block})(url),undefined);
 });
 
+// What a page ends up hiding: shared generic rules minus this site's
+// exceptions, then the site's own rules.
+const effective=({generic=[],...s})=>({...s,hide:[...new Set([...generic.filter(g=>!s.show.includes(g)),...s.hide])]});
 test('generichide suppresses generic CSS only on the exception domain', () => {
   const index = Filters.compile({A:'##.ad\nnews.test##.local\n@@||news.test^$generichide'});
-  assert.deepEqual(index.styles('sub.news.test'),{hide:['.local'],show:[],skipGeneric:true});
-  assert.deepEqual(index.styles('othernews.test'),{hide:['.ad'],show:[]});
+  assert.deepEqual(effective(index.styles('sub.news.test')),{hide:['.local'],show:[],skipGeneric:true});
+  assert.deepEqual(effective(index.styles('othernews.test')),{hide:['.ad'],show:[]});
   assert.equal(index.stats.A.network,0);
 });
 
@@ -164,10 +167,10 @@ test('site-specific and all-cosmetic exceptions keep their scopes separate', () 
     '##.generic','##.header','a.test,b.test,c.test##.local','a.test#@#.header',
     '@@||a.test^$specifichide','@@||b.test^$elemhide','@@||c.test^$generichide'
   ].join('\n')});
-  assert.deepEqual(index.styles('sub.a.test'),{hide:['.generic'],show:['.header']});
-  assert.deepEqual(index.styles('b.test'),{hide:[],show:[],skipGeneric:true});
-  assert.deepEqual(index.styles('c.test'),{hide:['.local'],show:[],skipGeneric:true});
-  assert.deepEqual(index.styles('b.test.fake').hide,['.generic','.header']);
+  assert.deepEqual(effective(index.styles('sub.a.test')),{hide:['.generic'],show:['.header']});
+  assert.deepEqual(effective(index.styles('b.test')),{hide:[],show:[],skipGeneric:true});
+  assert.deepEqual(effective(index.styles('c.test')),{hide:['.local'],show:[],skipGeneric:true});
+  assert.deepEqual(effective(index.styles('b.test.fake')).hide,['.generic','.header']);
   for(const rule of ['||a.test^$elemhide','@@||a.test/path$specifichide','@@||a.test^$elemhide,script']) {
     assert.equal(Filters.parse(rule),undefined);
   }

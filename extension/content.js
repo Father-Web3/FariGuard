@@ -95,7 +95,7 @@
   send({action:'styles'}).then(p=>{
     if(!p || p.error) return;
     fallback(p.fallback);
-    if(p.ads && p.extra.tasks?.length) watch(p.extra.tasks,p.marker);
+    if(p.ads && p.tasks?.length) watch(p.tasks,p.marker);
   }).catch(()=>{});
   let active=false;
   function selector(node) {

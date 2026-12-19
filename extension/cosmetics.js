@@ -20,14 +20,31 @@ const Cosmetics=(()=>{
     ['clearMinHeight','min-height:0'],['autoMinHeight','min-height:auto'],
     ['transparent','background:transparent']
   ]);
+  const sheet=selectors=>selectors.map(s=>s+'{display:none!important}').join('\n');
+  // Rules without a site condition become one stylesheet with the same text
+  // on every site, built once per compiled filter set. Firefox caches
+  // inserted CSS by its text, so pages sharing a process reuse the parse.
+  const none=Object.freeze([]), shared=new WeakMap();
+  function generic(extra) {
+    if(extra.skipGeneric) return '';
+    const list=extra.generic||none;
+    let entry=shared.get(list);
+    if(!entry) {
+      const all=new Set([...adSelectors,...list]);
+      entry={all,css:sheet([...all])};
+      shared.set(list,entry);
+    }
+    // A site exception for one of these selectors needs its own copy.
+    const shown=new Set((extra.show||[]).filter(s=>entry.all.has(s)));
+    return shown.size ? sheet([...entry.all].filter(s=>!shown.has(s))) : entry.css;
+  }
+  // Two stylesheets: the shared generic one and a small one for this site.
   function build(p) {
     const lines=[];
     const applyStyles=(selectors,declaration='display:none!important')=>{
       for(const s of selectors) lines.push(s+'{'+declaration+'}');
     };
-    const exceptions=new Set(p.extra.show);
-    const selectors=new Set([...adSelectors.filter(s=>!p.extra.skipGeneric && !exceptions.has(s)),...p.extra.hide]);
-    applyStyles([...(p.ads?selectors:[]),...p.hidden]);
+    applyStyles([...(p.ads?p.extra.hide:[]),...p.hidden]);
     if(p.ads) {
       for(const group of p.extra.adjustments||[]) {
         if(group.effect.startsWith('css:')) {
@@ -40,7 +57,8 @@ const Cosmetics=(()=>{
       }
     }
     if(p.marker) applyStyles(['['+p.marker+']']);
-    return lines.join('\n');
+    return {generic:p.ads?generic(p.extra):'',specific:lines.join('\n')};
   }
   return {build};
 })();
+if(typeof module!=='undefined') module.exports=Cosmetics;

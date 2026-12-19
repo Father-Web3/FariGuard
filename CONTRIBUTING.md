@@ -2,7 +2,7 @@
 
 ## Background tests
 
-Group related changes and their regression tests in one push. [Firefox checks](https://github.com/Father-Web3/FariGuard/actions/workflows/check.yml) runs the standard tests, build and temporary installation for pull requests and code pushes. Pushes limited to Markdown and the baseline CSV skip this workflow. To run extra checks in parallel, choose a manual suite or include one marker in the latest main commit message.
+Group related changes and their regression tests in one push. [Firefox checks](https://github.com/Father-Web3/FariGuard/actions/workflows/check.yml) runs the standard tests, build and temporary installation once for each pull request update and for code pushes to main. Pushes limited to Markdown and the baseline CSV skip this workflow. To run extra checks in parallel, choose a manual suite or include one marker in the latest main commit message.
 
 | Manual suite | Main push marker | Added checks |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ Group related changes and their regression tests in one push. [Firefox checks](h
 | video | `[video]` | Controlled pre-roll, Media Source Extensions and public video playback |
 | batch | `[batch]` | Quality, effectiveness, video, interactions and the saved follow-up panel |
 | full | `[full]` | Quality, effectiveness, video, interactions and the complete global panel |
-| Stage 4 comparison workflow | `[compare]` in a pull request title or merge title | FariGuard and uBlock Origin on 50 public homepages, measured by one independent observer |
+| Stage 4 comparison workflow | A pushed commit message that starts with `[compare]`, on any branch. It runs once for that commit; later pushes don't repeat it. A squash merge titled that way runs again on main | FariGuard and uBlock Origin on 50 public homepages, measured by one independent observer |
 
 The standard Firefox checks include the controlled ad, tracker, popup, redirect and legitimate-content fixture. They also exercise the local account, cart and widget checks. The existing `[global]` and `[global-recheck]` markers run their respective panels alongside standard checks. Inspect the run summary and open logs for failures. A completed global test can still have sites needing review.
 

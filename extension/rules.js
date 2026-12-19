@@ -558,6 +558,24 @@ const Filters = (() => {
         }
       }
     }
+    // A plain ## rule without sites hides the same elements everywhere. Keep
+    // those in one frozen list, so every page gets an identical stylesheet
+    // built once. Exceptions without sites remove a selector here; site
+    // exceptions are applied per page.
+    const generic=[];
+    if(cosmetics.has('')) {
+      const hide=new Set(),everywhere=new Set(),rest=[];
+      for(const r of cosmetics.get('')) {
+        if(r.kind==='##' && !r.sites && !r.task) {
+          (r.allow?everywhere:hide).add(r.selector);
+          if(!r.allow) continue;
+        }
+        rest.push(r);
+      }
+      for(const s of hide) if(!everywhere.has(s)) generic.push(s);
+      cosmetics.set('',rest);
+    }
+    Object.freeze(generic);
     function match(d,site,host) {
       if(!hosts.size && !tokens.size && !entities.size) return null;
       const url=d.url;
@@ -640,7 +658,7 @@ const Filters = (() => {
           for(const s of selectors) hide.add(s);
         } else adjustments.push({effect:kind.slice(3),selectors});
       }
-      const result={hide:[...hide],show:[...show]};
+      const result={hide:[...hide],show:[...show],generic:skipGeneric?Object.freeze([]):generic};
       if(adjustments.length) result.adjustments=adjustments;
       if(skipGeneric) result.skipGeneric=true;
       for(const key of except) tasks.delete(key);

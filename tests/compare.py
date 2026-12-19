@@ -7,7 +7,6 @@ modified. Only aggregate counts are recorded: no URLs, page text or identifiers.
 Profiles
   control     Firefox with the observer only
   fari        FariGuard as installed, default settings (built-in EasyList and EasyPrivacy)
-  fari-lists  FariGuard with EasyList and EasyPrivacy updated through Settings
   ubo         uBlock Origin from Mozilla Add-ons, default settings
 
 Run:    python tests/compare.py --ubo ubo.xpi --sites 50 --count 5 --shard 0
@@ -31,11 +30,9 @@ from urllib.parse import urlsplit
 
 from global_firefox import PROBE, ROOT, corpus, observation, probe, verdict
 
-PROFILES = ('control', 'fari', 'fari-lists', 'ubo')
+PROFILES = ('control', 'fari', 'ubo')
 BLOCKERS = PROFILES[1:]
-LABELS = {'control': 'Firefox, no blocker', 'fari': 'FariGuard (default)',
-          'fari-lists': 'FariGuard, lists updated', 'ubo': 'uBlock Origin (default)'}
-LISTS = ('EasyList', 'EasyPrivacy')
+LABELS = {'control': 'Firefox, no blocker', 'fari': 'FariGuard (default)', 'ubo': 'uBlock Origin (default)'}
 # Page states worth one more visit when plain Firefox loaded the page normally.
 RETRY = ('challenge-or-http', 'timeout', 'browser-error', 'missing-content', 'navigation-changed', 'no-sample')
 
@@ -55,8 +52,6 @@ class Handler(BaseHTTPRequestHandler):
         body = self.rfile.read(min(4096, int(self.headers.get('Content-Length', '0'))))
         if self.path == self.server.secret:
             self.server.snapshots.put(json.loads(body))
-        elif self.path == self.server.secret + '-ready':
-            self.server.ready.put(json.loads(body))
         else:
             self.send_error(404)
             return
@@ -77,40 +72,6 @@ def observer_xpi(folder, server):
         out.writestr('config.js', f'const snapshotUrl={json.dumps(server.home + "/snapshot")},'
                                   f'reportUrl={json.dumps(server.home + server.secret)};')
         out.writestr('observer.js', (ROOT / 'compare_observer.js').read_text())
-    return target
-
-
-def lists_xpi(folder, server):
-    """FariGuard with EasyList and EasyPrivacy updated through its own Settings handlers."""
-    target = Path(folder) / 'fari-lists.xpi'
-    with zipfile.ZipFile('dist/FariGuard.zip') as src, zipfile.ZipFile(target, 'w') as out:
-        for name in src.namelist():
-            data = src.read(name)
-            if name == 'manifest.json':
-                manifest = json.loads(data)
-                manifest['background']['scripts'].append('open.js')
-                data = json.dumps(manifest).encode()
-            elif name == 'settings.html':
-                assert data.count(b'</body>') == 1
-                data = data.replace(b'</body>', b'<script src="enable.js"></script></body>')
-            out.writestr(name, data)
-        out.writestr('open.js', 'browser.runtime.onInstalled.addListener(() => browser.runtime.openOptionsPage());')
-        out.writestr('enable.js', f'const readyUrl={json.dumps(server.home + server.secret + "-ready")};\n' + r'''
-(async () => {
-  const send = message => browser.runtime.sendMessage(message);
-  let ok = false;
-  try {
-    for (const name of ''' + json.dumps(list(LISTS)) + r''') {
-      const status = await send({action:'fetchList', name});
-      // The built-in copy stays on when it is already the newest version.
-      if (status.error && !/built-in copy is newer/.test(status.error)) throw Error(status.error);
-    }
-    const status = await send({action:'filters'});
-    ok = ''' + json.dumps(list(LISTS)) + r'''.every(name => status.enabled.includes(name));
-  } finally {
-    await fetch(readyUrl, {method:'POST', body:JSON.stringify({ok})});
-  }
-})();''')
     return target
 
 
@@ -201,23 +162,18 @@ def run(args):
     with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server, tempfile.TemporaryDirectory() as folder:
         server.home = f'http://127.0.0.1:{server.server_port}'
         server.secret = '/' + secrets.token_hex(24)
-        server.snapshots, server.ready = Queue(), Queue()
+        server.snapshots = Queue()
         Thread(target=server.serve_forever, daemon=True).start()
         observer = observer_xpi(folder, server)
         fari = Path(folder) / 'fari.xpi'
         fari.write_bytes(Path('dist/FariGuard.zip').read_bytes())
         addons = {'control': [observer], 'fari': [observer, fari],
-                  'fari-lists': [observer, lists_xpi(folder, server)],
                   'ubo': [observer, args.ubo.resolve(strict=True)]}
         drivers = {}
         try:
             for name in PROFILES:
                 drivers[name] = firefox(addons[name])
                 main = drivers[name].current_window_handle
-                if name == 'fari-lists':
-                    ready = server.ready.get(timeout=240)
-                    if not ready.get('ok'):
-                        raise RuntimeError('EasyList and EasyPrivacy could not be updated')
                 # Let each blocker finish loading its lists before the first visit.
                 time.sleep(15 if name == 'ubo' else 4)
                 close_extra_tabs(drivers[name], main)
@@ -322,7 +278,7 @@ def report(paths):
              f"(Mozilla Add-ons, sha256 {b.get('ubo', '?')[:12]}…) · FariGuard sha256 {b.get('fari', '?')[:12]}… · "
              f"{b.get('settle', '?')}-second settle per visit", '',
              f'{len(sites)} sites visited. {len(usable)} loaded normally without a blocker. '
-             f'{len(paired)} loaded normally in all four profiles and form the paired sample below.', '']
+             f'{len(paired)} loaded normally in all {len(PROFILES)} profiles and form the paired sample below.', '']
     if len(builds) and len({x['ubo'] for x in builds}) != 1:
         lines.append('**Warning:** shards used different uBlock Origin files.')
     retried = [(s, n, r['profiles'][n]) for s, r in sorted(usable.items()) for n in BLOCKERS
@@ -358,7 +314,7 @@ def report(paths):
     lines.append('| Pages needing review | — | ' + ' | '.join(
         f'{len(review[n])} of {len(usable)}' for n in BLOCKERS) + ' |')
     lines += ['', '### Head to head, ad and tracker requests that reached a server', '']
-    for name in ('fari', 'fari-lists'):
+    for name in ('fari',):
         fewer = same = more = 0
         for r in paired.values():
             p = r['profiles']
@@ -370,7 +326,7 @@ def report(paths):
         lines.append(f'- {LABELS[name]} vs uBlock Origin: fewer on {fewer} sites, equal on {same}, more on {more}.')
     lines += ['', '### Head to head, all third-party requests that reached a server', '',
               'Fewer is only better when the page still works, so read this with the review row above.', '']
-    for name in ('fari', 'fari-lists'):
+    for name in ('fari',):
         fewer = sum(r['profiles'][name]['thirdAnswered'] < r['profiles']['ubo']['thirdAnswered'] for r in paired.values())
         more = sum(r['profiles'][name]['thirdAnswered'] > r['profiles']['ubo']['thirdAnswered'] for r in paired.values())
         lines.append(f'- {LABELS[name]} vs uBlock Origin: fewer on {fewer} sites, equal on {len(paired) - fewer - more}, more on {more}.')
