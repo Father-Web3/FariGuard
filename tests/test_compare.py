@@ -73,6 +73,7 @@ def main():
         assert 'Data downloaded' not in text
         assert 'FariGuard (default) vs uBlock Origin: fewer on 0 sites, equal on 0, more on 13.' in text, text
         assert 'lists updated' not in text, text
+        assert 'loaded normally in all 3 profiles' in text, text
         assert '| s1.test | 10 / 4 / 19 | 2 / 1 / 8 | 1 / 1 / 7 |' in text, text
         assert '| Pages needing review | — | 1 of 17 | 0 of 17 |' in text, text
         assert 'FariGuard (default) pages needing review: broken.test.' in text, text

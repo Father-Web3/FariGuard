@@ -278,7 +278,7 @@ def report(paths):
              f"(Mozilla Add-ons, sha256 {b.get('ubo', '?')[:12]}…) · FariGuard sha256 {b.get('fari', '?')[:12]}… · "
              f"{b.get('settle', '?')}-second settle per visit", '',
              f'{len(sites)} sites visited. {len(usable)} loaded normally without a blocker. '
-             f'{len(paired)} loaded normally in all four profiles and form the paired sample below.', '']
+             f'{len(paired)} loaded normally in all {len(PROFILES)} profiles and form the paired sample below.', '']
     if len(builds) and len({x['ubo'] for x in builds}) != 1:
         lines.append('**Warning:** shards used different uBlock Origin files.')
     retried = [(s, n, r['profiles'][n]) for s, r in sorted(usable.items()) for n in BLOCKERS
