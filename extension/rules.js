@@ -271,7 +271,7 @@ const Filters = (() => {
         const dot=anchor.indexOf('.');
         host=anchor.slice(dot+1);
         const label=anchor.slice(0,dot);
-        if(!validDomain(label.replace('*','x')) || label.split('*').length!==2) return;
+        if(label.split('*').length!==2 || !validDomain(label.replaceAll('*','x'))) return;
         const [prefix,suffix]=label.split('*');
         if(!host.includes('.') && prefix.length+suffix.length<3) return;
         wildcard={prefix,suffix};

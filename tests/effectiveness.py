@@ -52,8 +52,13 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.server.hits.add(self.path)
         if self.path.startswith('/hop-'):
+            # Only the two fixed redirect kinds, never request text in a header.
+            kind = self.path[5:]
+            if kind not in ('good', 'bad'):
+                self.send_error(404)
+                return
             self.send_response(302)
-            self.send_header('Location', self.server.destination(self.path[5:])+'/land'+self.path[4:])
+            self.send_header('Location', f'{self.server.destination(kind)}/land-{kind}')
             self.end_headers()
             return
         body = '<main>destination</main>'
