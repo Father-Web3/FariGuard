@@ -17,7 +17,7 @@ LISTS = {
     'EasyList': ('easylist.txt', 'https://easylist.to/easylist/easylist.txt'),
     'EasyPrivacy': ('easyprivacy.txt', 'https://easylist.to/easylist/easyprivacy.txt'),
 }
-LICENCE = '! License: https://easylist.to/pages/licence.html'
+LICENCE = re.compile(r'^! Licen[cs]e: https://easylist\.to/pages/licence\.html\s*$', re.M)
 LIMIT = 8_000_000
 START, END = '<!-- built-in lists -->', '<!-- /built-in lists -->'
 
@@ -40,7 +40,7 @@ def check(name, data):
     problems = [message for ok, message in (
         (f'! Title: {name}' in head, 'title line missing'),
         (version is not None, 'version line missing'),
-        (LICENCE in head, 'licence line changed, review the new terms before shipping'),
+        (LICENCE.search(head) is not None, 'licence line changed, review the new terms before shipping'),
         ('<html' not in head.lower(), 'looks like a web page'),
         (len(data) > 300_000, 'smaller than expected'),
         (text.count('\n') > 10_000, 'too few lines'),

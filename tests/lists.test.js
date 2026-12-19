@@ -15,7 +15,7 @@ for(const name of Object.keys(files)) {
   test(name+' is an unmodified copy recorded in NOTICE.md',()=>{
     const data=read(name), head=data.toString('utf8',0,4000);
     assert.match(head,new RegExp('^! Title: '+name+'\\s*$','m'));
-    assert.match(head,/^! License: https:\/\/easylist\.to\/pages\/licence\.html\s*$/m);
+    assert.match(head,/^! Licen[cs]e: https:\/\/easylist\.to\/pages\/licence\.html\s*$/m);
     const version=/^! Version: (\d{12})\s*$/m.exec(head)[1];
     const digest=createHash('sha256').update(data).digest('hex');
     assert.ok(notice.includes(files[name]+' is an unmodified copy of '+name+', version '+version+','),'NOTICE.md version');
