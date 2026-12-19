@@ -1,0 +1,62 @@
+name: Release
+# Publishes the version in extension/manifest.json as a GitHub release when a
+# commit whose message starts with "[release]" lands on main, or by hand from
+# the Actions tab. Tests run first, build.py makes the ZIP, and the notes come
+# from that version's CHANGELOG.md section. An existing tag is never replaced.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, '[release]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Check the source and build the package
+        run: |
+          for file in extension/*.js; do node --check "$file"; done
+          node --test tests/*.test.js
+          python3 build.py
+          (cd dist && sha256sum -c SHA256SUMS)
+      - name: Write the release notes
+        run: |
+          python3 - <<'EOF'
+          import json, re
+          from pathlib import Path
+          version = json.loads(Path('extension/manifest.json').read_text())['version']
+          log = Path('CHANGELOG.md').read_text()
+          match = re.search(rf'^## {re.escape(version)}\b[^\n]*\n(.*?)(?=^## |\Z)', log, re.S | re.M)
+          if not match or 'unreleased' in match.group(0).splitlines()[0].lower():
+              raise SystemExit(f'CHANGELOG.md needs a dated section for {version}')
+          digest = Path('dist/SHA256SUMS').read_text().split()[0]
+          notes = [
+              f'Unsigned build for Firefox desktop 140 or later. Load FariGuard.zip temporarily from '
+              f'about:debugging, or install the signed version from Mozilla Add-ons once it is published there.',
+              '', f'SHA-256 of FariGuard.zip: `{digest}`', '', '### Changes', '', match.group(1).strip(), '']
+          Path('notes.md').write_text('\n'.join(notes))
+          Path('version.txt').write_text(version)
+          EOF
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(cat version.txt)
+          tag="v$version"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "$tag already exists. Bump the version for a new release." >&2
+            exit 1
+          fi
+          gh release create "$tag" dist/FariGuard.zip dist/SHA256SUMS --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "Fari Guard $version for Firefox" --notes-file notes.md
+          echo "Published $tag: https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag" >> "$GITHUB_STEP_SUMMARY"
