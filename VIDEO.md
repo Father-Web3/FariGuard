@@ -13,6 +13,14 @@ The [updated harness](https://github.com/Father-Web3/FariGuard/actions/runs/5031
 
 The [public regression](https://github.com/Father-Web3/FariGuard/actions/runs/50417257574/job/155558345960) passed HLS.js, MDN WebM and HTML video. The clean Google sample ad played and the protected profile recorded one explicit cancellation. The YouTube watch URL redirected in both profiles, the embed required verification and the original Vimeo embed stalled in both.
 
+### Local long watch and repeatability
+
+On December 19, Firefox 162.0.1 on macOS recorded 43.5 seconds of advancing program video in the control and 25.9 seconds with Fari Guard. The protected player required a manual start and displayed a playback error around 0:32. Neither profile finished the 10:34 video. Both measured zero ad intervals, zero matching VAST requests and zero VAST cancellations. Pre-roll and mid-roll remain inconclusive. The shorter protected observation warrants investigation. The control also stalled, and the counters cannot identify the cause.
+
+The follow-up harness now tries the visible native Play button before fallback playback, distinguishes a visible YouTube error from a stalled clock and allows a local retry after partial progress. The engine test checks representative player and video-segment URLs against the default rules while retaining a positive ad-blocking control. These examples cannot diagnose the precise requests involved in the live error.
+
+The [visit-order repeat](https://github.com/Father-Web3/FariGuard/actions/runs/50417968086/job/155560784951) had no visible player in either profile on the first pair. On the reversed pair only the protected profile played. The [original clip with Vimeo DNT](https://github.com/Father-Web3/FariGuard/actions/runs/50417968086/job/155560785152) also stalled in both profiles. Repeatable cross-profile playback remains open.
+
 ### How to interpret the long watch
 
 The long watch uses temporary builds with a test observer that records timing and cancellation flags for a narrow set of VAST requests. It never saves request URLs or video identifiers. It checks for advancing frames during an ad in the control, a nearby VAST request, cancellation at a similar program position in the protected profile and continuing program playback. Separate ad auctions can differ. Even a timing match is supporting evidence only. Ads delivered with the program or through other endpoints may be missed.

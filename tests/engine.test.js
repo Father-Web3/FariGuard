@@ -62,3 +62,16 @@ test('link cleaning preserves fragments, repeated values, signatures and POST',(
   assert.equal(f(d,site,'balanced'),null);
   assert.equal(f({...d,method:'GET'},site,'balanced').redirectUrl,'https://x.test/');
 });
+test('default video rules allow player and segment requests while blocking separate ad URLs',()=>{
+  for (const [page,url,type] of [
+    ['www.youtube.com','https://www.youtube.com/youtubei/v1/player','xmlhttprequest'],
+    ['www.youtube.com','https://rr1.example.googlevideo.com/videoplayback?range=100-299','media'],
+    ['www.youtube.com','https://rr2.example.googlevideo.com/videoplayback?range=300-499','xmlhttprequest'],
+    ['vimeo.com','https://player.vimeo.com/video/76979871','sub_frame'],
+    ['player.vimeo.com','https://vod-adaptive-ak.vimeocdn.com/segments/1.m4s','xmlhttprequest']
+  ]) {
+    assert.equal(filter({url,type,thirdParty:E.host(url)!==page},page,'balanced'), null, url);
+    const ad='https://pubads.g.doubleclick.net/gampad/ads?output=vast';
+    assert.ok(filter({url:ad,type:'xmlhttprequest',thirdParty:true},page,'balanced').cancel);
+  }
+});

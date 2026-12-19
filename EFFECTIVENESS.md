@@ -2,6 +2,21 @@
 
 [Paired Firefox run](https://github.com/Father-Web3/FariGuard/actions/runs/50212420252) · Fari Guard 0.3.4 · December 18, 2026
 
+## Batch 1 result
+
+**All 12 sites have a usable paired comparison across runs.** Eleven passed in the December 19 cloud panel. ESPN passed in the separate macOS follow-up. The cloud panel alone remains 11 of 12.
+
+### December 19 macOS follow-up
+
+The local operator ran `bash tests/video-mac.command followup` with the same 0.3.4 build (SHA-256 `502966a624c36981db9a7f98ecddea06c1c8abec9d1c678667b79dd3ae5951a9`). The table reports 20-second observations using disposable instrumented profiles.
+
+| Homepage | Visible links clean / protected | Ad requests cancelled / seen | Tracker requests cancelled / seen | Visible slot candidates clean → protected |
+| --- | --- | --- | --- | --- |
+| ESPN | 42 / 42 | 0/0 | 6/6 | 1 → 0 |
+| Stack Overflow | 119 / 119 | 1/1 | 1/1 | 4 → 0 |
+
+ESPN returned HTTP 200 in both profiles. The protected visit made no identified advertising requests, so its ad cancellation rate is undefined. Stack Overflow initially returned HTTP 403 in both profiles. Both reached HTTP 200 without intervention by the second observation. These checks establish page visibility and request counts for those visits only.
+
 ## December 19 regression
 
 The [12-site repeat](https://github.com/Father-Web3/FariGuard/actions/runs/50417257574/job/155558346017) produced 11 usable comparisons. Fari Guard cancelled all 40 identified advertising requests and all 16 identified tracker requests among those protected visits. Visible slot candidates fell from 45 to zero. The controls saw 190 advertising requests and 40 tracker requests. Independent visits generate different traffic. These counts cannot measure all advertising or tracking.

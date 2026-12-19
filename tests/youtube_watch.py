@@ -8,6 +8,8 @@ from http.server import ThreadingHTTPServer
 from queue import Queue
 from threading import Thread
 
+from selenium.common.exceptions import ElementNotInteractableException, StaleElementReferenceException
+
 from effectiveness import Handler, browser, package
 from video_public import DIAGNOSIS
 
@@ -32,7 +34,8 @@ def watch(driver, interactive=False):
     timeline = []
     attempted = False
     reason = 'time limit'
-    prompted = False
+    prompts = 0
+    button_deadline = time.monotonic()+10
     while time.monotonic() < deadline:
         if not driver.execute_script("return location.hostname==='www.youtube.com' && new URL(location.href).searchParams.get('v')==='aqz-KE-bpKQ'"):
             reason = 'navigation changed'
@@ -41,7 +44,17 @@ def watch(driver, interactive=False):
         if row and row['ended'] and not row['ad']:
             reason = 'ended'
             break
-        if row and not attempted and row['paused'] and not row['ad']:
+        if not attempted and not program and time.monotonic() < button_deadline and (not row or (row['paused'] and not row['ad'])):
+            # A poster can hide the video tag until the native play button is clicked.
+            for button in driver.find_elements('css selector', '#movie_player:not(.ad-showing):not(.ad-interrupting) .ytp-large-play-button'):
+                try:
+                    if button.is_displayed() and button.is_enabled():
+                        button.click()
+                        attempted = True
+                        break
+                except (ElementNotInteractableException, StaleElementReferenceException):
+                    continue
+        if row and not attempted and row['paused'] and not row['ad'] and time.monotonic() >= button_deadline:
             attempted = True
             driver.execute_script("const v=document.querySelector('#movie_player:not(.ad-showing):not(.ad-interrupting) video.html5-main-video'); if(v){v.muted=true;v.play().catch(()=>{});}")
         if row and last and row['playing'] and last['ad'] == row['ad']:
@@ -58,13 +71,14 @@ def watch(driver, interactive=False):
                     timeline.append((row['clock'],program))
         last = row
         if time.monotonic() >= stalled:
-            reason = driver.execute_script(DIAGNOSIS) or 'no advancing frames'
-            if interactive and not prompted and not program:
-                prompted = True
+            error = driver.execute_script("return !!document.querySelector('#movie_player .ytp-error-content-wrap')?.getClientRects().length")
+            reason = 'player error' if error else driver.execute_script(DIAGNOSIS) or 'no advancing frames'
+            if interactive and prompts < 2 and reason in ('no advancing frames','verification prompt'):
+                prompts += 1
                 print(reason, 'in the temporary window. Do not sign in, skip ads or seek.')
                 answer = input('If playback needs a click or human verification, do that and press Return. Enter s to stop this profile: ')
                 if not answer.strip():
-                    deadline = time.monotonic()+660
+                    deadline = time.monotonic()+max(35,660-program)
                     stalled = time.monotonic()+35
                     reason = 'time limit'
                     last = None

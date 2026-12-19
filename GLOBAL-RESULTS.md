@@ -61,3 +61,7 @@ NHL.com showed 119 visible links in the control and one with Fari Guard on two v
 These are counts of visible links among the first 150 anchors. All three settled samples passed the homepage comparison. NHL changed during loading, so an early count alone cannot establish breakage. Equal counts do not prove that every link works. The separate GitHub login control timed out in this run. On the [strict rerun](https://github.com/Father-Web3/FariGuard/actions/runs/50411170377/job/155537688771) all five public interactions passed. NHL and Correio repeated their counts. Stack Overflow returned a challenge or HTTP error in the protected profile and the clean page became visible only at the late sample. This repeat remains inconclusive.
 
 Challenge pages, HTTP errors and changing content need manual diagnosis before attributing a cause. No site-specific exceptions were added. Keep the control failures visible, especially for shopping, where 23 of 50 sites lacked a reliable control. These tests do not rank blockers or measure the percentage of ads removed.
+
+## December 19 follow-up
+
+The [latest public interaction run](https://github.com/Father-Web3/FariGuard/actions/runs/50417257574/job/155558346134) passed all five tasks. Stack Overflow passed at 6.5 seconds in both profiles and again in two [20-second comparisons](EFFECTIVENESS.md) on Linux and macOS. The early HTTP errors on the Mac resolved equally in both profiles. ESPN passed the separate macOS comparison. The original baseline remains unchanged.
