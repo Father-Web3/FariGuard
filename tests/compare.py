@@ -36,6 +36,8 @@ BLOCKERS = PROFILES[1:]
 LABELS = {'control': 'Firefox, no blocker', 'fari': 'FariGuard (default)',
           'fari-lists': 'FariGuard + EasyList/EasyPrivacy', 'ubo': 'uBlock Origin (default)'}
 LISTS = ('EasyList', 'EasyPrivacy')
+# Page states worth one more visit when plain Firefox loaded the page normally.
+RETRY = ('challenge-or-http', 'timeout', 'browser-error', 'missing-content', 'navigation-changed', 'no-sample')
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -224,12 +226,38 @@ def run(args):
                      'fari': hashlib.sha256(fari.read_bytes()).hexdigest(),
                      'ubo': hashlib.sha256(args.ubo.read_bytes()).hexdigest(),
                      'uboVersion': os.getenv('UBO_VERSION', 'unknown')}
+            build['offset'] = args.offset
             print('COMPARE-BUILD', json.dumps(build), flush=True)
+            results = []
             for i, (group, host) in enumerate(sites):
-                order = list(PROFILES[i % 4:] + PROFILES[:i % 4])
+                # The order shifts every run, so no profile is always last on a site.
+                k = (i + args.offset) % len(PROFILES)
+                order = list(PROFILES[k:] + PROFILES[:k])
                 rows = {name: visit(drivers[name], host, server, args.settle, SLOTS) for name in order}
+                results.append((host, rows))
                 print('COMPARE', json.dumps({'group': group, 'site': host, 'order': order,
                                              'profiles': rows}), flush=True)
+            # Bot protection can refuse the last of several quick visits from one
+            # address. A blocker that failed where plain Firefox succeeded gets one
+            # more visit after the rest of the shard. Both outcomes are reported.
+            for host, rows in results:
+                if rows['control'].get('state') != 'visible':
+                    continue
+                failing = [name for name in BLOCKERS if rows[name].get('state') in RETRY or
+                           (rows[name].get('state') == 'visible' and verdict(rows['control'], rows[name]) == 'review')]
+                if not failing:
+                    continue
+                # Plain Firefox goes again first as the reference for this moment. If the
+                # site refuses it, or serves it a different page than before, the site is
+                # varying or refusing the runner, so a second failure proves nothing.
+                again_control = visit(drivers['control'], host, server, args.settle, SLOTS)
+                reference = again_control.get('state')
+                if reference == 'visible' and verdict(rows['control'], again_control) != 'pass':
+                    reference = 'varied'
+                for name in failing:
+                    again = dict(visit(drivers[name], host, server, args.settle, SLOTS),
+                                 firstState=rows[name].get('state'), referenceState=reference)
+                    print('COMPARE-RETRY', json.dumps({'site': host, 'profile': name, 'row': again}), flush=True)
         finally:
             for driver in drivers.values():
                 driver.quit()
@@ -239,7 +267,7 @@ def run(args):
 # Report ---------------------------------------------------------------------
 
 def load(paths):
-    sites, builds = {}, []
+    sites, builds, retries = {}, [], []
     for path in paths:
         for line in Path(path).read_text(errors='replace').splitlines():
             tag, _, data = line.partition(' ')
@@ -248,6 +276,11 @@ def load(paths):
                 sites.setdefault(row['site'], row)
             elif tag == 'COMPARE-BUILD':
                 builds.append(json.loads(data))
+            elif tag == 'COMPARE-RETRY':
+                retries.append(json.loads(data))
+    for item in retries:
+        if item['site'] in sites:
+            sites[item['site']]['profiles'][item['profile']] = item['row']
     return sites, builds
 
 
@@ -258,9 +291,11 @@ def measured(row):
 def summarize(sites):
     """Split sites into usable, paired and broken, using the Stage 3.5 page checks."""
     usable = {s: r for s, r in sites.items() if measured(r['profiles'].get('control', {}))}
-    # A failed snapshot is a measurement gap, not a broken page.
+    # A failed snapshot is a measurement gap, and a second visit that plain Firefox
+    # also failed shows the site refusing the runner. Neither is a broken page.
     review = {name: sorted(s for s, r in usable.items()
                            if r['profiles'].get(name, {}).get('state') != 'no-sample' and
+                           r['profiles'].get(name, {}).get('referenceState', 'visible') == 'visible' and
                            verdict(r['profiles']['control'], r['profiles'].get(name, {'state': 'missing'})) == 'review')
               for name in BLOCKERS}
     paired = {s: r for s, r in usable.items()
@@ -289,6 +324,20 @@ def report(paths):
              f'{len(paired)} loaded normally in all four profiles and form the paired sample below.', '']
     if len(builds) and len({x['ubo'] for x in builds}) != 1:
         lines.append('**Warning:** shards used different uBlock Origin files.')
+    retried = [(s, n, r['profiles'][n]) for s, r in sorted(usable.items()) for n in BLOCKERS
+               if 'firstState' in r['profiles'].get(n, {})]
+    if retried:
+        fine = {(s, n) for s, n, row in retried if verdict(usable[s]['profiles']['control'], row) == 'pass'}
+        recovered = [f'{s} ({LABELS[n]})' for s, n, row in retried if (s, n) in fine]
+        refused = [f'{s} ({LABELS[n]})' for s, n, row in retried
+                   if (s, n) not in fine and row.get('referenceState', 'visible') != 'visible']
+        lines += [f'{len(retried)} blocker visits failed or lost content where plain Firefox worked and were repeated '
+                  f'once at the end of their batch, with plain Firefox visiting again first. {len(recovered)} loaded '
+                  f'normally the second time' + (': ' + ', '.join(recovered) + '.' if recovered else '.')]
+        if refused:
+            lines.append(f'Inconclusive, because plain Firefox was refused or served a different page on the second '
+                         f'visit too: ' + ', '.join(refused) + '.')
+        lines.append('')
     rows = [('Ad requests that reached a server', 'adAnswered'),
             ('Tracker requests that reached a server', 'trackerAnswered'),
             ('Third-party requests that reached a server', 'thirdAnswered'),
@@ -336,6 +385,8 @@ def report(paths):
                 cells.append(row.get('state', 'missing'))
             else:
                 flag = ' ⚠' if n != 'control' and site in review.get(n, []) else ''
+                if 'firstState' in row:
+                    flag += ' ↻'
                 cells.append(f"{row['adAnswered']} / {row['trackerAnswered']} / {row.get('thirdAnswered', 0)}{flag}")
         lines.append(f'| {site} | ' + ' | '.join(cells) + ' |')
     for name in BLOCKERS:
@@ -347,7 +398,8 @@ def report(paths):
               'Host groups are coarse estimates and miss ads served from other domains. Each site was '
               'visited once per profile, in rotating order, from a GitHub runner, so single-site '
               'differences can be noise. Visible slot candidates use common ad selectors and can include '
-              'empty boxes. A ⚠ marks a page that lost content or links compared with plain Firefox.']
+              'empty boxes. A ⚠ marks a page that lost content or links compared with plain Firefox. '
+              'A ↻ marks a page that needed a second visit.']
     ok = len(paired) >= 10 and total(paired, 'control', 'adAnswered') > 0
     if not ok:
         lines.append('\n**Insufficient sample.** Fewer than 10 paired sites or no ad requests seen in plain Firefox.')
@@ -362,6 +414,8 @@ def main():
     parser.add_argument('--count', type=int, default=1)
     parser.add_argument('--shard', type=int, default=0)
     parser.add_argument('--settle', type=float, default=8)
+    parser.add_argument('--offset', type=int, default=int(os.getenv('GITHUB_RUN_ID', '0')) % 4,
+                        help='Shift the profile visit order; defaults to the workflow run id')
     args = parser.parse_args()
     if args.report:
         text, ok = report(args.report)
