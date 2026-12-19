@@ -291,6 +291,7 @@ def report(paths):
         lines.append('**Warning:** shards used different uBlock Origin files.')
     rows = [('Ad requests that reached a server', 'adAnswered'),
             ('Tracker requests that reached a server', 'trackerAnswered'),
+            ('Third-party requests that reached a server', 'thirdAnswered'),
             ('All requests that reached a server', 'answered')]
     lines += ['| Paired sample | ' + ' | '.join(LABELS[n] for n in PROFILES) + ' |',
               '| --- | ' + ' | '.join('---:' for _ in PROFILES) + ' |']
@@ -298,9 +299,6 @@ def report(paths):
         base = total(paired, 'control', key)
         cells = [str(base)] + [f'{total(paired, n, key)} ({reduction(base, total(paired, n, key))})' for n in BLOCKERS]
         lines.append(f'| {label} | ' + ' | '.join(cells) + ' |')
-    mb = {n: total(paired, n, 'bytes') / 1e6 for n in PROFILES}
-    lines.append('| Data downloaded | ' + ' | '.join(
-        [f"{mb['control']:.1f} MB"] + [f'{mb[n]:.1f} MB ({reduction(mb["control"], mb[n])})' for n in BLOCKERS]) + ' |')
     lines.append('| Visible ad slot candidates | ' + ' | '.join(str(total(paired, n, 'visible')) for n in PROFILES) + ' |')
     medians = []
     for n in PROFILES:
@@ -320,7 +318,13 @@ def report(paths):
             same += mine == theirs
             more += mine > theirs
         lines.append(f'- {LABELS[name]} vs uBlock Origin: fewer on {fewer} sites, equal on {same}, more on {more}.')
-    lines += ['', '### Per site · ads / trackers that reached a server', '',
+    lines += ['', '### Head to head, all third-party requests that reached a server', '',
+              'Fewer is only better when the page still works, so read this with the review row above.', '']
+    for name in ('fari', 'fari-lists'):
+        fewer = sum(r['profiles'][name]['thirdAnswered'] < r['profiles']['ubo']['thirdAnswered'] for r in paired.values())
+        more = sum(r['profiles'][name]['thirdAnswered'] > r['profiles']['ubo']['thirdAnswered'] for r in paired.values())
+        lines.append(f'- {LABELS[name]} vs uBlock Origin: fewer on {fewer} sites, equal on {len(paired) - fewer - more}, more on {more}.')
+    lines += ['', '### Per site · ads / trackers / third-party requests that reached a server', '',
               '| Site | ' + ' | '.join(LABELS[n] for n in PROFILES) + ' |',
               '| --- | ' + ' | '.join('---:' for _ in PROFILES) + ' |']
     for site in sorted(usable):
@@ -332,13 +336,14 @@ def report(paths):
                 cells.append(row.get('state', 'missing'))
             else:
                 flag = ' ⚠' if n != 'control' and site in review.get(n, []) else ''
-                cells.append(f"{row['adAnswered']} / {row['trackerAnswered']}{flag}")
+                cells.append(f"{row['adAnswered']} / {row['trackerAnswered']} / {row.get('thirdAnswered', 0)}{flag}")
         lines.append(f'| {site} | ' + ' | '.join(cells) + ' |')
     for name in BLOCKERS:
         if review[name]:
             lines.append(f'\n{LABELS[name]} pages needing review: ' + ', '.join(review[name]) + '.')
     lines += ['', 'Counts come from one independent observer installed identically in every profile. '
               'A request counts as reaching a server when the server responded or redirected it. '
+              'Third-party means Firefox marked the request as third-party to the page. '
               'Host groups are coarse estimates and miss ads served from other domains. Each site was '
               'visited once per profile, in rotating order, from a GitHub runner, so single-site '
               'differences can be noise. Visible slot candidates use common ad selectors and can include '

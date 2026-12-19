@@ -6,10 +6,11 @@ from pathlib import Path
 import compare
 
 
-def row(ad, tracker, *, state='visible', links=40, marker=True, host='site.test', **extra):
+def row(ad, tracker, third=None, *, state='visible', links=40, marker=True, host='site.test', **extra):
     base = {'state': state, 'host': host if state == 'visible' else None, 'links': links,
             'marker': marker, 'content': True, 'status': 200, 'dom': 900, 'visible': 0,
-            'answered': 60, 'adAnswered': ad, 'trackerAnswered': tracker, 'bytes': 1_000_000}
+            'answered': 60, 'adAnswered': ad, 'trackerAnswered': tracker,
+            'thirdAnswered': ad + tracker + 5 if third is None else third}
     base.update(extra)
     return base
 
@@ -47,8 +48,11 @@ def main():
         assert '15 sites visited. 14 loaded normally without a blocker. 12 loaded normally' in text, text
         assert '| Ad requests that reached a server | 120 | 24 (80% fewer) | 12 (90% fewer) | 12 (90% fewer) |' in text, text
         assert '| Tracker requests that reached a server | 48 | 12 (75% fewer) | 0 (100% fewer) | 12 (75% fewer) |' in text, text
+        assert '| Third-party requests that reached a server | 228 | 96 (58% fewer) | 72 (68% fewer) | 84 (63% fewer) |' in text, text
+        assert 'Data downloaded' not in text
         assert 'FariGuard (default) vs uBlock Origin: fewer on 0 sites, equal on 0, more on 12.' in text, text
-        assert 'FariGuard + EasyList/EasyPrivacy vs uBlock Origin: fewer on 12 sites, equal on 0, more on 0.' in text, text
+        assert text.count('FariGuard + EasyList/EasyPrivacy vs uBlock Origin: fewer on 12 sites, equal on 0, more on 0.') == 2, text
+        assert '| s1.test | 10 / 4 / 19 | 2 / 1 / 8 | 1 / 0 / 6 | 1 / 1 / 7 |' in text, text
         assert '| Pages needing review | — | 1 of 14 | 0 of 14 | 0 of 14 |' in text, text
         assert 'FariGuard (default) pages needing review: broken.test.' in text, text
         assert 'uBlock Origin 9.9.9' in text and 'gap.test' in text

@@ -14,15 +14,19 @@ const CompareObserver = (() => {
       'chartbeat.net','parsely.com','segment.io','demdex.net','omtrdc.net','newrelic.com']
   };
   const kinds = ['attempted', 'answered', 'cancelled', 'replaced'];
+  // "third" counts any request Firefox marks as third-party to the page,
+  // whatever its host. It overlaps the ad and tracker groups.
+  const labels = [...Object.keys(groups), 'third'];
   const fresh = () => {
-    const c = {failed: 0, bytes: 0};
+    const c = {failed: 0};
     for (const kind of kinds) {
       c[kind] = 0;
-      for (const name of Object.keys(groups)) c[name + kind[0].toUpperCase() + kind.slice(1)] = 0;
+      for (const name of labels) c[name + kind[0].toUpperCase() + kind.slice(1)] = 0;
     }
     return c;
   };
-  // Per tab: public counts plus request ids so a redirect chain counts once.
+  // Per tab: public counts, request ids so a redirect chain counts once, and
+  // which requests Firefox reported as third-party when they started.
   const tabs = new Map();
   function group(url) {
     let host;
@@ -39,9 +43,11 @@ const CompareObserver = (() => {
     const ids = state.ids[kind];
     if (ids.has(d.requestId)) return;
     ids.add(d.requestId);
+    const suffix = kind[0].toUpperCase() + kind.slice(1);
     state.counts[kind]++;
     const name = group(d.url);
-    if (name) state.counts[name + kind[0].toUpperCase() + kind.slice(1)]++;
+    if (name) state.counts[name + suffix]++;
+    if (d.thirdParty === true || state.third.has(d.requestId)) state.counts['third' + suffix]++;
   }
   function start(d, report) {
     if (d.tabId < 0) return;
@@ -51,12 +57,14 @@ const CompareObserver = (() => {
         tabs.delete(d.tabId);
         report(state ? state.counts : null);
       } else {
-        tabs.set(d.tabId, {counts: fresh(), ids: Object.fromEntries(kinds.map(k => [k, new Set()]))});
+        tabs.set(d.tabId, {counts: fresh(), third: new Set(), ids: Object.fromEntries(kinds.map(k => [k, new Set()]))});
       }
       return;
     }
     const state = entry(d);
-    if (state) add(state, d, 'attempted');
+    if (!state) return;
+    if (d.thirdParty === true) state.third.add(d.requestId);
+    add(state, d, 'attempted');
   }
   // A response, or a redirect sent by the server, means the request reached it.
   function answered(d) {
@@ -75,11 +83,7 @@ const CompareObserver = (() => {
     if (/NS_ERROR_ABORT/.test(d.error || '')) add(state, d, 'cancelled');
     else state.counts.failed++;
   }
-  function completed(d) {
-    const state = entry(d);
-    if (state && typeof d.responseSize === 'number' && d.responseSize > 0) state.counts.bytes += d.responseSize;
-  }
-  return {start, answered, redirect, error, completed, group, groups, forget: id => tabs.delete(id)};
+  return {start, answered, redirect, error, group, groups, forget: id => tabs.delete(id)};
 })();
 
 if (typeof browser !== 'undefined') {
@@ -89,7 +93,6 @@ if (typeof browser !== 'undefined') {
   browser.webRequest.onResponseStarted.addListener(CompareObserver.answered, filter);
   browser.webRequest.onBeforeRedirect.addListener(CompareObserver.redirect, filter);
   browser.webRequest.onErrorOccurred.addListener(CompareObserver.error, filter);
-  browser.webRequest.onCompleted.addListener(CompareObserver.completed, filter);
   browser.tabs.onRemoved.addListener(CompareObserver.forget);
 }
 if (typeof module !== 'undefined') module.exports = CompareObserver;

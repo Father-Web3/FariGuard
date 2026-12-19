@@ -8,7 +8,8 @@ function session() {
   const reports = [];
   const report = counts => reports.push(counts);
   let id = 0;
-  const req = (url, type = 'script', tabId = 4) => ({requestId: String(++id), url, type, tabId});
+  const req = (url, type = 'script', tabId = 4, thirdParty = !/example/.test(url)) =>
+    ({requestId: String(++id), url, type, tabId, thirdParty});
   return {reports, report, req};
 }
 
@@ -25,12 +26,10 @@ test('observer counts answered, cancelled and replaced requests once per request
   O.start(leak, report);
   O.redirect({...leak, redirectUrl: 'https://cdn.adnxs.com/x', statusCode: 302});
   O.start({...leak, url: 'https://cdn.adnxs.com/x'}, report);
-  O.answered({...leak, url: 'https://cdn.adnxs.com/x'});
-  O.completed({...leak, responseSize: 2048});
+  O.answered({...leak, url: 'https://cdn.adnxs.com/x', thirdParty: undefined});
   const page = req('https://news.example/app.js');
   O.start(page, report);
   O.answered(page);
-  O.completed({...page, responseSize: 1000});
   O.error({...req('https://news.example/broken.js'), error: 'NS_ERROR_CONNECTION_REFUSED'});
   O.start({requestId: 'bg', url: 'https://doubleclick.net/x', type: 'xmlhttprequest', tabId: -1}, report);
   O.start(req(snapshotUrl, 'main_frame'), report);
@@ -44,7 +43,11 @@ test('observer counts answered, cancelled and replaced requests once per request
   assert.equal(c.trackerCancelled, 1);
   assert.equal(c.trackerAnswered, 0);
   assert.equal(c.failed, 1);
-  assert.equal(c.bytes, 3048);
+  assert.equal(c.thirdAttempted, 3);
+  assert.equal(c.thirdAnswered, 1);
+  assert.equal(c.thirdReplaced, 1);
+  assert.equal(c.thirdCancelled, 1);
+  assert.equal('bytes' in c, false);
   assert.doesNotMatch(JSON.stringify(c), /example|doubleclick|http/);
 });
 
