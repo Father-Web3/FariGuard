@@ -1,6 +1,15 @@
 # Filter compatibility
 
-Open **Settings → Additional filters**. EasyList and EasyPrivacy are built in and on by default. Fari Guard uses the copies inside the extension, recorded with their version and SHA-256 in `extension/NOTICE.md`, and refreshes them once a day while daily checks are on, the default. With daily checks off, it downloads nothing until you press **Update**. A downloaded copy is used only when it is newer than the built-in one. **Turn off** stops a built-in list and deletes any downloaded copy. **Turn on** uses the built-in copy again, offline. AdGuard Turkish, AdGuard Russian and the EasyList Cookie List are optional downloads from their publishers via HTTPS. The cookie list hides consent banners and overlays without answering them, so sites treat you as not having agreed. Remove one to delete its local copy. The daily update switch also refreshes every list that is on. The rollback button only restores HaGeZi. Enable the built-in Georgian starter rules under **Personal rules and Georgian filters** to target common advertising labels and paths on .ge domains. These are handcrafted heuristics with limited coverage.
+Open **Settings → Additional filters**. EasyList and EasyPrivacy are built in and on by default. Fari Guard uses the copies inside the extension, recorded with their version and SHA-256 in `extension/NOTICE.md`, and refreshes them once a day while daily checks are on, the default. With daily checks off, it downloads nothing until you press **Update**. A downloaded copy is used only when it is newer than the built-in one. **Turn off** stops a built-in list and deletes any downloaded copy. **Turn on** uses the built-in copy again, offline. 25 more lists are optional, grouped like this:
+
+- **Ads:** AdGuard Base, AdGuard Mobile Ads.
+- **Privacy:** Peter Lowe's ad and tracking server list.
+- **Cookie notices:** EasyList Cookie List, AdGuard Cookie Notices.
+- **Social widgets:** AdGuard Social Media, Fanboy's Social Blocking List.
+- **Annoyances:** Fanboy's Annoyances, AdGuard Popups, Mobile App Banners, Widgets and Other Annoyances.
+- **Regions:** Georgian (built in), Russian, Ukrainian, Turkish, German, French, Spanish and Portuguese, Italian, Polish, Dutch, Japanese and Chinese.
+
+The EasyList Cookie List comes from its author's site. Every other optional list comes from AdGuard's FiltersRegistry on GitHub, which publishes AdGuard's lists and copies of Peter Lowe's and Fanboy's lists in a syntax Fari Guard reads. Each download must start with the list's exact title line. **Update all** downloads every list that is on and rebuilds the filters once. The cookie list hides consent banners and overlays without answering them, so sites treat you as not having agreed. Remove one to delete its local copy. The daily update switch also refreshes every list that is on. The rollback button only restores HaGeZi. The built-in Georgian filters, on by default under **Regions**, target common advertising labels and paths on .ge domains. These are handcrafted heuristics with limited coverage.
 
 Paste trusted plain-text rules and press **Apply filters**. Reload the page. For example, to block a script on one site, allow a specific file, and hide marked sponsors:
 

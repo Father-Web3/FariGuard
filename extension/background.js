@@ -278,15 +278,26 @@
       return Feeds.report(saved,rules);
     } finally {writing=false;}
   }
+  // Downloads every list that is on and compiles once at the end.
+  async function refreshLists() {
+    if(writing) throw Error('Another filter update is running');
+    writing=true;
+    try {
+      const {index,next,errors,updated}=await Feeds.refresh(saved,rules);
+      if(updated.length) {
+        await db.set({filters:next});
+        saved=next;rules=index;compile();
+        for(const page of pages.values()) delete page.injection;
+      }
+      return {...Feeds.report(saved,rules),errors,updated};
+    } finally {writing=false;}
+  }
   api.alarms.onAlarm.addListener(async a=>{
     if(a.name!=='list' || !config.auto) return;
     await db.set({nextUpdate:Date.now()+86400000});
     await update().catch(e=>console.warn('List unchanged',e.message));
     if(config.malware) await refreshMalware().catch(e=>console.warn('Malware list unchanged',e.message));
-    for(const name of Feeds.active(saved)) {
-      if(!config.auto) break;
-      await changeLists({action:'fetchList',name}).catch(e=>console.warn('List unchanged',e.message));
-    }
+    if(config.auto) await refreshLists().catch(e=>console.warn('Lists unchanged',e.message));
   });
   const info=()=>({version:pack?.version || 'Unavailable',count:pack?.set.size || 0,config,
     malware:{count:danger.set.size,updated:danger.updated,source:danger.source}});
@@ -312,7 +323,8 @@
       if(!passes.has(tabId)) passes.set(tabId,new Set());
       passes.get(tabId).add(h);return {ok:true};
     }
-    if(internal && ['rules','fetchList','drop','enable'].includes(m.action)) return changeLists(m);
+    if(internal && ['rules','georgian','fetchList','drop','enable'].includes(m.action)) return changeLists(m);
+    if(internal && m.action==='refreshLists') return refreshLists();
     const next=['styles','info','read','update','rollback'].includes(m.action)?null:normalize(structuredClone(config));
     if(internal) {
       if(m.action==='info') return info();
@@ -395,7 +407,7 @@
   let queue=Promise.resolve();
   api.runtime.onMessage.addListener((m,sender)=>{
     const run=()=>handle(m,sender).catch(e=>({error:e.message}));
-    if(['read','styles','info','update','rollback','filters','fetchList','drop','enable','rules','pass'].includes(m.action)) return run();
+    if(['read','styles','info','update','rollback','filters','fetchList','drop','enable','rules','georgian','refreshLists','pass'].includes(m.action)) return run();
     queue=queue.then(run,run);return queue;
   });
 })();

@@ -2,6 +2,10 @@
 
 ## 0.3.8 · unreleased
 
+- A new look for the popup and Settings. Site profiles are buttons, each with a shield that fills with its strength. Settings has a sidebar with one section at a time and a colour for each section, and switches save right away.
+- 25 optional filter lists instead of 3, grouped like other blockers: ads, privacy, cookie notices, social widgets, annoyances, and regions and languages. Search finds a list by name. Each list shows how many of its rules are in use.
+- **Update all lists** downloads every list that is on and rebuilds the filters once. Daily checks do the same.
+- Georgian filters have their own switch under Regions and languages.
 - Daily list updates are on by default, including for people updating from an earlier version, once. Fari Guard then refreshes HaGeZi, the malware list and every list that is on about once a day. Turn **Check daily for list updates** off in Settings to keep the built-in copies, and that choice stays.
 
 ## 0.3.7 · December 20, 2026

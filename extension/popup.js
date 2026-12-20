@@ -14,7 +14,19 @@ const types={script:'Scripts',sub_frame:'Frames',image:'Images',media:'Media',fo
   xmlhttprequest:'API calls',websocket:'WebSockets',beacon:'Beacons',ping:'Pings',object:'Plug-ins'};
 // Blocked rows can also show page visits, popups and redirects.
 const labels={...types,main_frame:'Page visits',popup:'Popups',redirect:'Redirects'};
-let id,site;
+let id,site,saved={};
+// Site profiles are a radio group of buttons.
+const modes=[...document.querySelectorAll('#modes [data-mode]')];
+let mode='balanced';
+function setMode(value,focus=false) {
+  mode=value;
+  for(const b of modes) {
+    const on=b.dataset.mode===value;
+    b.setAttribute('aria-checked',String(on));b.tabIndex=on?0:-1;
+    if(on && focus) b.focus();
+  }
+  describe();
+}
 // Scope state for the shared-profile checkbox.
 const scope={eligible:false,exact:false,shared:false,touched:false,family:''};
 function message(t) { $('status').textContent=t; $('status').hidden=!t; }
@@ -38,19 +50,34 @@ function view(repair) {
   $('protection').hidden=repair;$('troubleshoot').hidden=!repair;
 }
 function describe() {
-  const mode=$('mode').value;
   // A new shared choice tightens protection across a domain by default.
   // Turning protection off starts with the current hostname only.
   if(scope.eligible && !scope.touched && !scope.exact && !scope.shared) $('family').checked=mode!=='off';
   let note=help[mode];
   if(mode==='off' && scope.eligible && $('family').checked) note+=' This turns off protection on every '+scope.family+' subdomain.';
   $('description').textContent=note;$('custom').hidden=mode!=='custom';$('clean').disabled=mode==='off';
+  pending();
+}
+// The apply button stands out once something differs from what is saved.
+function pending() {
+  if(!saved.mode) return;
+  const changed=mode!==saved.mode || $('clean').checked!==saved.clean || $('family').checked!==saved.family ||
+    (mode==='custom' && Object.keys(types).some(t=>$(t)?.checked!==saved.types.includes(t)));
+  $('apply').classList.toggle('ready',changed);
 }
 $('settings').onclick=()=>api.runtime.openOptionsPage();
-$('mode').onchange=describe;
+for(const b of modes) b.onclick=()=>setMode(b.dataset.mode);
+$('modes').onkeydown=e=>{
+  const step={ArrowRight:1,ArrowDown:1,ArrowLeft:-1,ArrowUp:-1}[e.key];
+  if(!step || $('modes').querySelector('[aria-checked=true]')?.disabled) return;
+  e.preventDefault();
+  const i=modes.findIndex(b=>b.dataset.mode===mode);
+  setMode(modes[(i+step+modes.length)%modes.length].dataset.mode,true);
+};
+$('clean').onchange=pending;$('custom').onchange=pending;
 $('family').onchange=()=>{scope.touched=true;describe();};
 $('protect').onclick=()=>view(false);$('repair').onclick=()=>view(true);
-$('apply').onclick=()=>change('profile',{family:$('family').checked,mode:$('mode').value,clean:$('clean').checked,
+$('apply').onclick=()=>change('profile',{family:$('family').checked,mode,clean:$('clean').checked,
   types:Object.keys(types).filter(t=>$(t).checked)});
 $('unhide').onclick=()=>change('unhide');
 $('pick').onclick=async()=>{
@@ -62,13 +89,15 @@ async function load() {
   const data=await send('read');site=data.site;
   message('');$('sitePanel').hidden=false;$('domain').textContent=site;
   for(const k of ['blocked','popups','cleaned']) $(k).textContent=data[k].toLocaleString();
-  $('list').textContent=data.count?data.count.toLocaleString()+' domains  ·  Local filtering':'Domain list unavailable';
+  $('list').textContent=data.count?data.count.toLocaleString()+' blocked domains, filtered on this device':'Domain list unavailable';
   Object.assign(scope,{family:data.family||'',exact:!!data.exact,shared:!!data.shared,
     eligible:!!data.family && data.family.includes('.') && !/[:]|^\d+(?:\.\d+)*$/.test(data.family)});
   $('family').checked=scope.eligible && !scope.exact && scope.shared;
   $('scopeText').textContent='Apply to '+data.family+' and subdomains';
   $('scope').hidden=!scope.eligible;
-  $('mode').value=data.mode;$('clean').checked=data.clean;$('unhide').disabled=!data.hidden;
+  $('clean').checked=data.clean;$('unhide').disabled=!data.hidden;
+  const off=data.mode==='off';
+  $('state').textContent=off?'Off on this site':'Protected';$('state').classList.toggle('off',off);
   $('pick').disabled=data.mode==='off';
   if(data.hidden) $('unhide').textContent='Undo hide ('+data.hidden+')';
   // Private windows: show the profile, but changes can't be saved there.
@@ -79,7 +108,8 @@ async function load() {
     input.type='checkbox';input.id=key;input.checked=data.types.includes(key);
     line.append(input,document.createTextNode(' '+label));
   }
-  describe();
+  setMode(data.mode);
+  saved={mode:data.mode,clean:data.clean,family:$('family').checked,types:data.types};pending();
   if(data.test) {
     view(true);const t=$('trial');
     text(t,'Did this fix the site?','b');

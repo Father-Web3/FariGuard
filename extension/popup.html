@@ -1,33 +1,47 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Fari Guard</title><link rel="icon" type="image/svg+xml" href="toolbar.svg"><link rel="stylesheet" href="style.css"></head>
 <body class="panel">
-<header><img src="toolbar.svg" width="32" height="32" alt=""><strong>Fari Guard</strong>
-<button class="quiet right" id="settings" title="Filter lists and preferences">Settings ↗</button></header>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+<defs><clipPath id="shieldClip"><path d="M10 1.6 16.6 4.2V9.4C16.6 13.6 13.9 16.7 10 18.4 6.1 16.7 3.4 13.6 3.4 9.4V4.2Z"/></clipPath></defs>
+<symbol id="outline" viewBox="0 0 20 20"><path d="M10 1.6 16.6 4.2V9.4C16.6 13.6 13.9 16.7 10 18.4 6.1 16.7 3.4 13.6 3.4 9.4V4.2Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+<symbol id="gear" viewBox="0 0 20 20"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 5.5h7.5M14.5 5.5H17M3 14.5h2.5M9.5 14.5H17"/><circle cx="12.5" cy="5.5" r="2"/><circle cx="7.5" cy="14.5" r="2"/></g></symbol>
+</svg>
+<header><img src="toolbar.svg" width="26" height="26" alt=""><strong>Fari Guard</strong>
+<button class="icon right" id="settings" title="Settings" aria-label="Open settings"><svg width="18" height="18"><use href="#gear"/></svg></button></header>
 <main>
 <p id="status" role="status">Reading this tab…</p>
 <section id="sitePanel" hidden>
-<div class="hero">
-<div class="domain"><i></i><b id="domain"></b></div>
-<div class="metrics"><div><strong id="blocked"></strong>Blocked</div><div><strong id="popups"></strong>Popups</div><div><strong id="cleaned"></strong>Links cleaned</div></div>
+<div class="site">
+<div class="domain"><b id="domain"></b><span id="state" class="state"></span></div>
+<div class="metrics">
+<div class="m-blocked"><strong id="blocked"></strong><span>blocked</span></div>
+<div class="m-popups"><strong id="popups"></strong><span>popups</span></div>
+<div class="m-cleaned"><strong id="cleaned"></strong><span>links cleaned</span></div>
+</div>
 </div>
 <p id="privateNote" class="note" hidden>Private window: Fari Guard blocks here too and keeps nothing after you close it. Site changes can only be saved from a normal window.</p>
-<nav><button id="protect" aria-pressed="true">Protection</button><button id="repair" aria-pressed="false">Fix this site</button></nav>
+<nav class="tabs" role="tablist"><button id="protect" role="tab" aria-pressed="true">Protection</button><button id="repair" role="tab" aria-pressed="false">Fix this site</button></nav>
 <div id="protection">
-<label for="mode">Site profile</label>
-<select id="mode">
-<option value="balanced">Balanced</option><option value="streaming">Streaming</option><option value="strict">Strict</option><option value="maximum">Maximum</option><option value="custom">Custom</option><option value="off">Off on this site</option>
-</select>
-<p id="description"></p><div id="custom" hidden></div>
+<h2 id="modeLabel" class="label">Site profile</h2>
+<div id="modes" class="modes" role="radiogroup" aria-labelledby="modeLabel">
+<button role="radio" data-mode="balanced" class="p-balanced"><svg viewBox="0 0 20 20"><rect x="0" y="10.5" width="20" height="10" fill="currentColor" clip-path="url(#shieldClip)"/><use href="#outline"/></svg>Balanced</button>
+<button role="radio" data-mode="streaming" class="p-streaming"><svg viewBox="0 0 20 20"><use href="#outline"/><path d="M8.3 6.6v6l4.8-3Z" fill="currentColor"/></svg>Streaming</button>
+<button role="radio" data-mode="strict" class="p-strict"><svg viewBox="0 0 20 20"><rect x="0" y="6.5" width="20" height="14" fill="currentColor" clip-path="url(#shieldClip)"/><use href="#outline"/></svg>Strict</button>
+<button role="radio" data-mode="maximum" class="p-maximum"><svg viewBox="0 0 20 20"><rect x="0" y="0" width="20" height="20" fill="currentColor" clip-path="url(#shieldClip)"/><use href="#outline"/></svg>Maximum</button>
+<button role="radio" data-mode="custom" class="p-custom"><svg viewBox="0 0 20 20"><use href="#outline"/><path d="M7 7.5h6M7 10.5h6M7 13.5h3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>Custom</button>
+<button role="radio" data-mode="off" class="p-off"><svg viewBox="0 0 20 20"><use href="#outline"/><path d="M5 15.5 15 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>Off</button>
+</div>
+<p id="description" class="hint"></p><div id="custom" hidden></div>
 <label class="check" id="scope"><input type="checkbox" id="family"><span id="scopeText"></span></label>
 <label class="check"><input type="checkbox" id="clean">Clean tracking parameters from links</label>
 <button class="primary" id="apply">Apply &amp; reload</button>
-<div class="flex"><button id="pick">Hide an element</button><button id="unhide">Undo hide</button></div>
+<div class="pair"><button id="pick">Hide an element</button><button id="unhide">Undo hide</button></div>
 </div>
 <div id="troubleshoot" hidden>
 <div id="trial"></div>
-<label for="duration">Allow one service for</label>
+<label for="duration" class="label">Allow one service for</label>
 <select id="duration"><option value="30">30 seconds</option><option value="300" selected>5 minutes</option><option value="3600">1 hour</option><option value="0">This tab on this site</option></select>
-<p>Try one blocked request type at a time. This reloads the page and may let a tracker connect.</p>
+<p class="hint">Try one blocked request type at a time. This reloads the page and may let a tracker connect.</p>
 <div id="rows"></div>
 <div id="saved"></div>
 </div>

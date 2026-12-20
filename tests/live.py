@@ -88,7 +88,8 @@ def with_lists(xpi, target, port):
   const result = {failed:true, counts:{}};
   try {
     let status = await send({action:'filters'});
-    for (const name of status.available) {
+    // The five lists this check has always measured, downloaded live.
+    for (const name of ['EasyList','EasyPrivacy','Turkish','Russian','Cookies']) {
       status = await send({action:'fetchList',name});
       if (status.error) throw Error(status.error);
     }

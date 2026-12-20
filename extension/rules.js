@@ -521,9 +521,9 @@ const Filters = (() => {
     for(const body of Object.values(lists)) {
       if(body) totalLines++;
       for(let i=body.indexOf('\n');i!==-1;i=body.indexOf('\n',i+1)) {
-        if(i+1<body.length && ++totalLines>400000) throw Error('Too many filter lines');
+        if(i+1<body.length && ++totalLines>1000000) throw Error('Too many filter lines');
       }
-      if(totalLines>400000) throw Error('Too many filter lines');
+      if(totalLines>1000000) throw Error('Too many filter lines');
     }
     const genericExceptions=new Set(),specificExceptions=new Set();
     const protectedList=name=>name==='Personal' || name==='Georgian';
