@@ -104,7 +104,9 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.Temporar
     throw Error('Settings did not reach the expected state');
   };
   const id=k=>document.getElementById(k);
-  await until(()=>document.querySelectorAll('#sources .row').length===5);
+  // Every catalog list and the Georgian filters, grouped.
+  await until(()=>document.querySelectorAll('#sources [data-list]').length>=26 &&
+    document.querySelectorAll('#sources .group').length===6);
   const logo=document.querySelector('header img'), toolbar=new Image();
   toolbar.src=browser.runtime.getURL('toolbar.svg');
   await Promise.all([logo.decode(),toolbar.decode()]);
@@ -113,7 +115,6 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.Temporar
   id('documents').checked=true;
   id('save').click();
   await until(()=>id('status').textContent.includes('Settings saved'));
-  id('advanced').open=true;
   id('customRules').value=[
     '!#if env_firefox && !env_mobile', '/campaign-[0-9]+\\.js$/$script',
     '!#else', '/campaign-news.js$script', '!#endif',

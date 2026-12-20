@@ -7,7 +7,7 @@ const event=k=>({addListener:fn=>listeners[k]=fn});
 const browser={
   storage:{local:{get:async()=>db,set:async o=>Object.assign(db,o)}},
   runtime:{getURL:p=>'moz-extension://test/'+p,onMessage:event('message')},
-  alarms:{clear:async()=>{},onAlarm:event('alarm')},
+  alarms:{clear:async()=>{},create:()=>{},onAlarm:event('alarm')},
   browserAction:{setBadgeText:async()=>{},setBadgeBackgroundColor:async()=>{}},
   webRequest:{onBeforeRedirect:event('redirect'),onBeforeRequest:event('filter')},
   webNavigation:{onCommitted:event('commit'),onCreatedNavigationTarget:event('new')},

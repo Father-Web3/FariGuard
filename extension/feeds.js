@@ -2,15 +2,42 @@
 'use strict';
 const Feeds=(()=>{
   const source='https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/light-onlydomains.txt';
-  const registry='https://raw.githubusercontent.com/AdguardTeam/FiltersRegistry/master/filters/';
-  const catalog={
-    EasyList:'https://easylist.to/easylist/easylist.txt',
-    EasyPrivacy:'https://easylist.to/easylist/easyprivacy.txt',
-    Turkish:registry+'filter_13_Turkish/filter.txt',
-    Russian:registry+'filter_1_Russian/filter.txt',
-    // EasyList's cookie-banner list, off until enabled. Hosted by its author.
-    Cookies:'https://secure.fanboy.co.nz/fanboy-cookiemonster.txt'
-  };
+  // AdGuard's registry on GitHub publishes its own lists and copies of other
+  // well-known lists, compiled to the syntax Fari Guard reads.
+  const adguard='https://raw.githubusercontent.com/AdguardTeam/FiltersRegistry/master/platforms/extension/ublock/filters/';
+  const agHome='https://github.com/AdguardTeam/AdGuardFilters';
+  // Each optional list: its group, the name shown in Settings, the exact
+  // "! Title:" line a download must carry, where it comes from and its home.
+  const list=(group,label,title,url,home=agHome)=>Object.freeze({group,label,title,url,home});
+  const catalog=Object.freeze({
+    EasyList:list('ads','EasyList','EasyList','https://easylist.to/easylist/easylist.txt','https://easylist.to/'),
+    AdGuardBase:list('ads','AdGuard Base','AdGuard Base filter',adguard+'2_without_easylist.txt'),
+    AdGuardMobile:list('ads','AdGuard Mobile Ads','AdGuard Mobile Ads filter',adguard+'11.txt'),
+    EasyPrivacy:list('privacy','EasyPrivacy','EasyPrivacy','https://easylist.to/easylist/easyprivacy.txt','https://easylist.to/'),
+    PeterLowe:list('privacy','Peter Lowe’s ad and tracking server list',"Peter Lowe's Blocklist",adguard+'204.txt','https://pgl.yoyo.org/adservers/'),
+    // EasyList's cookie-banner list, hosted by its author.
+    Cookies:list('cookies','EasyList Cookie List','EasyList Cookie List','https://secure.fanboy.co.nz/fanboy-cookiemonster.txt','https://easylist.to/'),
+    AdGuardCookies:list('cookies','AdGuard Cookie Notices','AdGuard Cookie Notices filter',adguard+'18.txt'),
+    AdGuardSocial:list('social','AdGuard Social Media','AdGuard Social Media filter',adguard+'4.txt'),
+    FanboySocial:list('social','Fanboy’s Social Blocking List',"Fanboy's Social Blocking List",adguard+'123.txt','https://easylist.to/'),
+    FanboyAnnoyances:list('annoyances','Fanboy’s Annoyances',"Fanboy's Annoyances",adguard+'122.txt','https://easylist.to/'),
+    AdGuardPopups:list('annoyances','AdGuard Popups','AdGuard Popups filter',adguard+'19.txt'),
+    AdGuardAppBanners:list('annoyances','AdGuard Mobile App Banners','AdGuard Mobile App Banners filter',adguard+'20.txt'),
+    AdGuardWidgets:list('annoyances','AdGuard Widgets','AdGuard Widgets filter',adguard+'22.txt'),
+    AdGuardOther:list('annoyances','AdGuard Other Annoyances','AdGuard Other Annoyances filter',adguard+'21.txt'),
+    Russian:list('regions','Russian · AdGuard','AdGuard Russian filter',adguard+'1.txt'),
+    Ukrainian:list('regions','Ukrainian · AdGuard','AdGuard Ukrainian filter',adguard+'23.txt'),
+    Turkish:list('regions','Turkish · AdGuard','AdGuard Turkish filter',adguard+'13.txt'),
+    German:list('regions','German · AdGuard','AdGuard German filter',adguard+'6.txt'),
+    French:list('regions','French · AdGuard','AdGuard French filter',adguard+'16.txt'),
+    Spanish:list('regions','Spanish and Portuguese · AdGuard','AdGuard Spanish/Portuguese filter',adguard+'9.txt'),
+    Italian:list('regions','Italian · AdGuard','AdGuard Italian filter',adguard+'26.txt'),
+    Polish:list('regions','Polish · AdGuard','AdGuard Polish filter',adguard+'27.txt'),
+    Dutch:list('regions','Dutch · AdGuard','AdGuard Dutch filter',adguard+'8.txt'),
+    Japanese:list('regions','Japanese · AdGuard','AdGuard Japanese filter',adguard+'7.txt'),
+    Chinese:list('regions','Chinese · AdGuard','AdGuard Chinese filter',adguard+'224.txt')
+  });
+  const escape=t=>t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
   // Fari Guard's Georgian filters live in georgian.txt, loaded with the
   // built-in lists. Off until the user turns them on.
   let georgian='';
@@ -83,11 +110,12 @@ const Feeds=(()=>{
   }
   async function download(name) {
     if(!Object.hasOwn(catalog,name)) throw Error('Unknown list');
-    const {body,total}=await readText(catalog[name],8000000);
+    const {body,total}=await readText(catalog[name].url,8000000);
     const header=body.slice(0,2000);
+    // The first lines must name the expected list exactly.
+    const titled=new RegExp('^! Title: '+escape(catalog[name].title)+'\\s*$','m').test(header);
     const expected=name==='Cookies' ? /^! Title: EasyList Cookie List\s*$/im.test(header) && /^! Homepage: https:\/\/easylist\.to\/?\s*$/m.test(header) :
-      name.startsWith('Easy') ? header.includes('! Title: '+name) :
-      /! Homepage: https:\/\/github.com\/AdguardTeam\/AdGuardFilters/i.test(header);
+      name.startsWith('Easy') ? header.includes('! Title: '+name) : titled;
     if(!expected || total<15000 || /<html\b/i.test(header)) throw Error('Unexpected list format for '+name);
     return body;
   }
@@ -128,13 +156,16 @@ const Feeds=(()=>{
       builtIn[name]={version:String(version(packaged[name])),inUse:!!text && text===packaged[name]};
     }
     return {custom:saved.custom,ge:saved.ge,enabled:active(saved),builtIn,
-      available:Object.keys(catalog),stats:index.stats,dates:saved.dates,failures:index.failures||{}};
+      available:Object.keys(catalog),stats:index.stats,dates:saved.dates,failures:index.failures||{},
+      catalog:Object.entries(catalog).map(([name,c])=>({name,group:c.group,label:c.label,home:c.home}))};
   }
   async function edit(saved,m,previous) {
     const next={...saved,lists:{...saved.lists},dates:{...saved.dates},off:{...saved.off}};
     if(m.action==='rules') {
       if(typeof m.custom!=='string' || m.custom.length>200000) throw Error('Personal filters exceed 200,000 characters');
       next.custom=m.custom;next.ge=m.ge===true;
+    } else if(m.action==='georgian') {
+      next.ge=m.ge===true;
     } else {
       if(!Object.hasOwn(catalog,m.name)) throw Error('Unknown list');
       if(m.action==='drop') {
@@ -157,7 +188,8 @@ const Feeds=(()=>{
     if(m.action==='rules') {
       delete failures.Personal;
       delete failures.Georgian;
-    } else delete failures[m.name];
+    } else if(m.action==='georgian') delete failures.Georgian;
+    else delete failures[m.name];
     const input=sources(next);
     for(const name of Object.keys(failures)) delete input[name];
     const index=Filters.compile(input);
@@ -168,6 +200,35 @@ const Feeds=(()=>{
     }
     return {index,next};
   }
-  return {build,restore,report,edit,readBase,install,active,readMalware,downloadMalware,upgrade};
+  // Daily checks and Update all: download every list that is on, then
+  // compile once. A list that fails keeps its previous text.
+  async function refresh(saved,previous,get=download) {
+    const next={...saved,lists:{...saved.lists},dates:{...saved.dates}}, errors={}, fresh=[];
+    for(const name of active(saved)) {
+      try {
+        const body=await get(name), before=current(saved,name);
+        if(before && body.length<before.length*0.6) throw Error('List shrank unexpectedly');
+        if(packaged[name] && version(body) && version(body)<version(packaged[name])) continue;
+        if(body===before) continue;
+        next.lists[name]=body;next.dates[name]=Date.now();fresh.push(name);
+      } catch(error) {errors[name]=error.message;}
+    }
+    const failures={...previous?.failures};
+    for(const name of fresh) delete failures[name];
+    let input=sources(next);
+    for(const name of Object.keys(failures)) delete input[name];
+    let index=Filters.compile(input);
+    // A download that compiles to almost nothing is put back.
+    const weak=fresh.filter(name=>{const s=index.stats[name];return !s || s.network+s.cosmetic+s.duplicates<100;});
+    for(const name of weak) {
+      errors[name]='Too few usable rules';
+      if(saved.lists[name]) {next.lists[name]=saved.lists[name];next.dates[name]=saved.dates[name];}
+      else {delete next.lists[name];delete next.dates[name];}
+    }
+    if(weak.length) {input=sources(next);for(const name of Object.keys(failures)) delete input[name];index=Filters.compile(input);}
+    index.failures=failures;
+    return {index,next,errors,updated:fresh.filter(n=>!weak.includes(n))};
+  }
+  return {build,restore,report,edit,refresh,readBase,install,active,readMalware,downloadMalware,upgrade};
 })();
 if(typeof module!=='undefined') module.exports=Feeds;

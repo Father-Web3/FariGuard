@@ -101,7 +101,7 @@ test('token collisions preserve case, anchors, separators and exceptions', () =>
 });
 
 test('line cap includes conditional content and comments', () => {
-  assert.throws(() => Filters.compile({a:'!x\n'.repeat(400000),b:'||cdn.test^'}),/Too many/);
+  assert.throws(() => Filters.compile({a:'!x\n'.repeat(1000000),b:'||cdn.test^'}),/Too many/);
 });
 
 test('denyallow excludes only named destinations and their subdomains on matching sites', () => {

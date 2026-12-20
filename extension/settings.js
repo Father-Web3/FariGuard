@@ -1,35 +1,72 @@
+/* Fari Guard • GPL-3.0 */
 'use strict';
 const $=id=>document.getElementById(id);
 const flags=['auto','clean','cosmetic','popups','fonts','badge','cname','redirects','documents','malware'];
-const note=t=>{ $('status').hidden=false;$('status').textContent=t; };
-function values(){
-  return {...Object.fromEntries(flags.map(k=>[k,$(k).checked])),block:$('block').value,allow:$('allow').value};
+let toast;
+const note=t=>{
+  $('status').hidden=false;$('status').textContent=t;
+  clearTimeout(toast);toast=setTimeout(()=>{$('status').hidden=true;},6000);
+};
+
+// ---------- Sections ----------
+const panes=[...document.querySelectorAll('.pane')];
+const links=[...document.querySelectorAll('.sidebar nav a')];
+function show() {
+  const wanted=location.hash.slice(1);
+  const name=panes.some(p=>p.dataset.pane===wanted)?wanted:'protection';
+  for(const p of panes) p.hidden=p.dataset.pane!==name;
+  for(const a of links) {
+    if(a.hash==='#'+name) a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current');
+  }
+  window.scrollTo(0,0);
+}
+window.addEventListener('hashchange',show);show();
+$('appVersion').textContent='Version '+browser.runtime.getManifest().version;
+
+// ---------- Switches and domain lists ----------
+// Switches save as soon as they change. The domain lists keep what was last
+// saved until Save settings, so a switch never saves half-edited lists.
+let stored={block:'',allow:''};
+const joined=v=>Array.isArray(v)?v.join('\n'):v;
+function values(lists={block:$('block').value,allow:$('allow').value}){
+  return {...Object.fromEntries(flags.map(k=>[k,$(k).checked])),...lists};
 }
 function fill(data){
   for(const k of flags) $(k).checked=data[k];
-  for(const k of ['allow','block']) $(k).value=Array.isArray(data[k])?data[k].join('\n'):data[k];
+  for(const k of ['allow','block']) $(k).value=joined(data[k]);
 }
 async function run(action,extras={}) {
   try {
-    if(action==='update') note('Checking list…');
+    if(action==='update') note('Checking the domain list…');
     const r=await browser.runtime.sendMessage({action,...extras});
     if(r.error) throw Error(r.error);
-    $('count').textContent=r.count.toLocaleString()+' domains · v'+r.version;
-    if(r.malware?.updated) $('malwareInfo').textContent=r.malware.count.toLocaleString()+' hosts, '+r.malware.source+', updated '+new Date(r.malware.updated).toLocaleDateString()+'.';
-    if(['info','settings'].includes(action)) fill(r.config);
-    $('sites').replaceChildren();
-    const names=[...new Set([...Object.keys(r.config.sites),...Object.keys(r.config.hidden)])].sort();
-    const families=Object.keys(r.config.families||{}).sort();
-    if(!names.length && !families.length) $('sites').textContent='No saved sites yet.';
-    for(const [name,family] of [...names.map(n=>[n,false]),...families.map(n=>[n,true])]) {
-      const row=document.createElement('div'),b=document.createElement('button');
-      row.className='row';row.textContent=name+(family?' and subdomains · '+r.config.families[name].mode:' · '+(r.config.sites[name]?.mode||'site rules'));
-      b.textContent='Reset';b.onclick=()=>{if(confirm('Reset settings for '+name+'?')) run('forget',{site:name,family});};
-      row.append(b);$('sites').append(row);
+    $('count').textContent=r.count.toLocaleString()+' domains';
+    $('listVersion').textContent=r.version==='Unavailable'?'Domain list unavailable':'Version '+r.version;
+    if(r.malware?.updated) $('malwareInfo').textContent=r.malware.count.toLocaleString()+' malware hosts, '+
+      (r.malware.source==='downloaded'?'downloaded':'built in')+', updated '+new Date(r.malware.updated).toLocaleDateString();
+    if(['info','settings'].includes(action)) {
+      fill(r.config);
+      stored={block:joined(r.config.block),allow:joined(r.config.allow)};
     }
-    if(action!=='info') note(({update:'List checked.',rollback:'Bundled list restored.',forget:'Site reset.'})[action]||'Settings saved.');
+    sites(r.config);
+    if(action!=='info') note(({update:'Domain list checked.',rollback:'Built-in domain list restored.',forget:'Site reset.'})[action]||'Settings saved.');
   }catch(e){note(e.message);}
 }
+const profiles={balanced:'Balanced profile',streaming:'Streaming profile',strict:'Strict profile',maximum:'Maximum profile',custom:'Custom profile',off:'Protection off'};
+function sites(config) {
+  $('sites').replaceChildren();
+  const names=[...new Set([...Object.keys(config.sites),...Object.keys(config.hidden)])].sort();
+  const families=Object.keys(config.families||{}).sort();
+  if(!names.length && !families.length) {el('p','No saved sites yet. Choose a profile or hide an element from the toolbar button, and the site appears here.',$('sites')).className='none';return;}
+  for(const [name,family] of [...names.map(n=>[n,false]),...families.map(n=>[n,true])]) {
+    const row=el('div','',$('sites'));row.className='row';
+    const label=el('div','',row);el('b',family?name+' and subdomains':name,label);
+    const mode=family?config.families[name].mode:config.sites[name]?.mode;
+    el('small',profiles[mode]||mode||'Hidden elements and exceptions',label);
+    el('button','Reset',row).onclick=()=>{if(confirm('Reset settings for '+name+'?')) run('forget',{site:name,family});};
+  }
+}
+for(const k of flags) $(k).onchange=()=>run('settings',values(stored));
 $('save').onclick=()=>run('settings',values());
 for(const k of ['update','rollback']) $(k).onclick=()=>run(k);
 $('export').onclick=()=>{
@@ -55,56 +92,120 @@ $('file').onchange=async()=>{
   }catch{note('Invalid settings file.');}
   $('file').value='';
 };
-const el=(tag,label,parent)=>{
+
+// ---------- Filter lists ----------
+function el(tag,label,parent) {
   const elem=document.createElement(tag);
   elem.textContent=label;parent.append(elem);return elem;
-};
-const names={Turkish:'AdGuard Turkish',Russian:'AdGuard Russian',Cookies:'EasyList Cookie List · cookie banners'};
-// Built-in list versions are YYYYMMDDHHMM in UTC.
-const versionDate=v=>/^\d{12}$/.test(v)?new Date(Date.UTC(+v.slice(0,4),+v.slice(4,6)-1,+v.slice(6,8))).toLocaleDateString(undefined,{timeZone:'UTC'}):'packaged copy';
-async function listAction(action,name) {
-  const inputs=$('subscriptions').querySelectorAll('button');
-  inputs.forEach(b=>b.disabled=true);
-  try {
-    if(action==='fetchList') note('Downloading '+(names[name]||name)+'…');
-    const r=await browser.runtime.sendMessage({action,name,ge:$('ge').checked,custom:$('customRules').value});
-    if(r.error) throw Error(r.error);
-    if(action==='filters') {
-      $('ge').checked=r.ge;$('customRules').value=r.custom;
-      $('advanced').open=!!(r.ge||r.custom);
-    }
-    $('sources').replaceChildren();$('report').replaceChildren();
-    for(const n of r.available) {
-      const active=r.enabled.includes(n), builtIn=r.builtIn?.[n];
-      const row=el('div','',$('sources'));row.className='row';
-      const title=el('div','',row);el('b',names[n]||n,title);
-      const state=!active?'Off':builtIn?.inUse?'Built in · '+versionDate(builtIn.version):'Updated '+new Date(r.dates[n]).toLocaleDateString();
-      el('small',r.failures[n]?'Inactive · update or remove':state,title);
-      const buttons=el('div','',row);
-      if(builtIn && !active) {el('button','Turn on',buttons).onclick=()=>listAction('enable',n);continue;}
-      el('button',active?'Update':'Enable',buttons).onclick=()=>listAction('fetchList',n);
-      if(active) el('button',builtIn?'Turn off':'Remove',buttons).onclick=()=>listAction('drop',n);
-    }
-    for(const [name,reason] of Object.entries(r.failures)) {
-      el('p',name+' is inactive. '+reason+'. The saved text has been retained.', $('report'));
-    }
-    if(Object.keys(r.stats).length) el('h3','Filter report',$('report'));
-    for(const [label,s] of Object.entries(r.stats)) {
-      const info=el('details','',$('report'));
-      const used=s.network+s.cosmetic;
-      el('summary',label+' · '+used.toLocaleString()+' active · '+s.skipped.toLocaleString()+' skipped',info);
-      el('p',s.network+' network, '+s.cosmetic+' cosmetic, '+s.duplicates+' duplicates and '+s.conflicts+' opposing rules, '+s.directives+' cancellation directives and '+s.disabled+' disabled. Exceptions win at equal priority.',info);
-      if(s.documents) el('p',s.documents+' document rules apply only when page blocking is enabled.',info);
-      if(s.inactive) el('p',(s.inactive-s.unknown)+' skipped lines belong to inactive branches. '+s.unknown+' have unknown conditions.',info);
-      if(s.examples.length) {
-        el('b','Examples of skipped rules',info);
-        for(const line of s.examples) el('code',line,info);
-      }
-    }
-    if(action!=='filters') note('Filters updated. Reload open pages to refresh hidden elements.');
-  } catch(e) {note(e.message+' Existing filters are unchanged.');}
-  finally {inputs.forEach(b=>b.disabled=false);}
 }
+const groups={ads:'Ads',privacy:'Privacy',cookies:'Cookie notices',social:'Social widgets',annoyances:'Annoyances',regions:'Regions and languages'};
+const open=new Set(['ads','privacy']);
+let last=null,labels={Personal:'My filters',Georgian:'Georgian filters'};
+// Built-in list versions are YYYYMMDDHHMM in UTC.
+const versionDate=v=>/^\d{12}$/.test(v)?new Date(Date.UTC(+v.slice(0,4),+v.slice(4,6)-1,+v.slice(6,8))).toLocaleDateString(undefined,{timeZone:'UTC'}):'';
+const rules=s=>s?(s.network+s.cosmetic).toLocaleString()+' rules':'';
+function row(parent,{key,label,on,meta,bad,builtIn,home,update,toggle}) {
+  const line=el('div','',parent);line.className='list';line.dataset.list=key;
+  line.dataset.search=(label+' '+key).toLowerCase();
+  const input=document.createElement('input');
+  input.type='checkbox';input.className='switch';input.checked=on;input.setAttribute('aria-label',label);
+  input.onchange=()=>toggle(input.checked);
+  line.append(input);
+  const name=el('div','',line);name.className='name';
+  const title=el('b',label,name);
+  if(builtIn) el('span','Built in',title).className='tag';
+  const small=el('small',meta,name);if(bad) small.className='bad';
+  const tools=el('div','',line);tools.className='tools';
+  if(home) {const a=el('a','Source',tools);a.href=home;a.target='_blank';a.rel='noreferrer';}
+  if(update) el('button','Update',tools).onclick=update;
+}
+function render(r) {
+  last=r;
+  for(const c of r.catalog) labels[c.name]=c.label;
+  const box=$('sources');box.replaceChildren();
+  for(const [group,title] of Object.entries(groups)) {
+    const items=r.catalog.filter(c=>c.group===group);
+    const on=items.filter(c=>r.enabled.includes(c.name)).length+(group==='regions'&&r.ge?1:0);
+    const total=items.length+(group==='regions'?1:0);
+    const details=el('details','',box);details.className='group';details.dataset.group=group;
+    details.open=open.has(group) || on>0;
+    details.ontoggle=()=>details.open?open.add(group):open.delete(group);
+    const summary=el('summary',title,details);
+    const count=el('span',on+' of '+total+' on',summary);count.className='count'+(on?' some':'');
+    if(group==='regions') row(details,{key:'Georgian',label:'Georgian · Fari Guard',on:!!r.ge,builtIn:true,
+      meta:r.ge?'.ge websites and Georgian movie sites, '+rules(r.stats.Georgian):'Off',
+      home:'https://github.com/Father-Web3/FariGuard/blob/main/extension/georgian.txt',
+      toggle:on=>listAction('georgian',{ge:on})});
+    for(const c of items) {
+      const n=c.name,active=r.enabled.includes(n),built=r.builtIn?.[n],failure=r.failures[n];
+      const when=built?.inUse?'Built-in copy from '+versionDate(built.version):r.dates[n]?'Updated '+new Date(r.dates[n]).toLocaleDateString():'';
+      row(details,{key:n,label:c.label,on:active,builtIn:!!built,home:c.home,bad:!!failure,
+        meta:failure?'Not in use: '+failure+'. Update it or turn it off.':!active?'Off':[when,rules(r.stats[n])].filter(Boolean).join(', '),
+        update:active?()=>listAction('fetchList',{name:n}):null,
+        toggle:on=>listAction(on?(built?'enable':'fetchList'):'drop',{name:n})});
+    }
+  }
+  search();
+  report(r);
+}
+function report(r) {
+  $('report').replaceChildren();
+  for(const [name,reason] of Object.entries(r.failures)) {
+    el('p',(labels[name]||name)+' is not in use. '+reason+'. Its saved text is kept.', $('report'));
+  }
+  for(const [label,s] of Object.entries(r.stats)) {
+    const info=el('details','',$('report'));
+    const used=s.network+s.cosmetic;
+    el('summary',(labels[label]||label)+' · '+used.toLocaleString()+' active · '+s.skipped.toLocaleString()+' skipped',info);
+    el('p',s.network+' network, '+s.cosmetic+' cosmetic, '+s.duplicates+' duplicates and '+s.conflicts+' opposing rules, '+s.directives+' cancellation directives and '+s.disabled+' disabled. Exceptions win at equal priority.',info);
+    if(s.documents) el('p',s.documents+' document rules apply only when page blocking is on.',info);
+    if(s.inactive) el('p',(s.inactive-s.unknown)+' skipped lines belong to inactive branches. '+s.unknown+' have unknown conditions.',info);
+    if(s.examples.length) {
+      el('b','Examples of skipped rules',info);
+      for(const line of s.examples) el('code',line,info);
+    }
+  }
+}
+function search() {
+  const q=$('listSearch').value.trim().toLowerCase();
+  for(const g of $('sources').querySelectorAll('.group')) {
+    let shown=0;
+    for(const line of g.querySelectorAll('.list')) {
+      line.hidden=!!q && !line.dataset.search.includes(q) && !g.dataset.group.includes(q);
+      if(!line.hidden) shown++;
+    }
+    g.hidden=!shown;
+    if(q && shown) g.open=true;
+  }
+  if(q && !$('sources').querySelector('.group:not([hidden])')) {
+    if(!$('noMatch')) {const p=el('p','No list matches “'+$('listSearch').value.trim()+'”.',$('sources'));p.id='noMatch';p.className='empty';}
+  } else $('noMatch')?.remove();
+}
+$('listSearch').oninput=search;
+const busy=on=>{for(const c of document.querySelectorAll('[data-pane=lists] button,[data-pane=lists] .switch,[data-pane=filters] button')) c.disabled=on;};
+async function listAction(action,extra={}) {
+  busy(true);
+  const name=labels[extra.name]||extra.name;
+  try {
+    if(action==='fetchList') note('Downloading '+name+'…');
+    if(action==='refreshLists') note('Updating every list that is on…');
+    const r=await browser.runtime.sendMessage({action,...extra});
+    if(r.error) throw Error(r.error);
+    if(action==='filters') $('customRules').value=r.custom;
+    render(r);
+    if(action==='refreshLists') {
+      const failed=Object.keys(r.errors||{}).map(n=>labels[n]||n);
+      note((r.updated.length?'Updated '+r.updated.length+(r.updated.length===1?' list.':' lists.'):'Every list is up to date.')+
+        (failed.length?' Could not update '+failed.join(', ')+'.':''));
+    } else if(action!=='filters') note(({drop:name+' turned off.',enable:name+' turned on.',fetchList:name+' is up to date.',
+      georgian:extra.ge?'Georgian filters turned on.':'Georgian filters turned off.'})[action]||'Filters updated. Reload open pages to refresh hidden elements.');
+  } catch(e) {
+    note(e.message+' Existing filters are unchanged.');
+    if(last) render(last);
+  }
+  finally {busy(false);}
+}
+$('updateAll').onclick=()=>listAction('refreshLists');
 $('loadRules').onclick=()=>$('rulesFile').click();
 $('rulesFile').onchange=async()=>{
   const f=$('rulesFile').files[0];
@@ -115,7 +216,7 @@ $('rulesFile').onchange=async()=>{
   if(text.length>200000) return note('Limit 200,000 characters.');
   $('customRules').value=text;note('Review your text and select Apply filters to save it.');
 };
-$('saveRules').onclick=()=>listAction('rules');
+$('saveRules').onclick=()=>{if(last) listAction('rules',{custom:$('customRules').value,ge:!!last.ge});};
 run('info');
 // Firefox lets each person decide whether an extension runs in private windows.
 browser.extension.isAllowedIncognitoAccess().then(allowed=>{
