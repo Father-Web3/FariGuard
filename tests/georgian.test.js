@@ -74,10 +74,17 @@ test(':style() works like #$# and keeps the same limits',()=>{
     assert.equal(Filters.parse(bad),undefined,bad);
 });
 
-test('the filters stay off until turned on',()=>{
+test('on by default, turned on once for earlier installs, and a later choice stays',async()=>{
   Feeds.install({Georgian:text});
   const off=Feeds.build({custom:'',lists:{},dates:{},ge:false});
   assert.equal(off.stats.Georgian,undefined);
-  const on=Feeds.build({custom:'',lists:{},dates:{},ge:true});
-  assert.equal(on.stats.Georgian.skipped,0);
+  // Settings saved by 0.3.6 or earlier, where the switch was off by default.
+  const old={custom:'',lists:{},dates:{},ge:false};
+  const upgraded=Feeds.upgrade(old);
+  assert.equal(upgraded.ge,true);assert.equal(upgraded.geDefault,true);assert.equal(old.ge,false);
+  assert.equal(Feeds.build(upgraded).stats.Georgian.skipped,0);
+  // Turning it off afterwards is kept across restarts.
+  const {next}=await Feeds.edit(upgraded,{action:'rules',custom:'',ge:false});
+  assert.equal(next.ge,false);assert.equal(next.geDefault,true);
+  assert.equal(Feeds.upgrade(next),next);
 });
