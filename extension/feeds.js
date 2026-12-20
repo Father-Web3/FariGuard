@@ -63,6 +63,25 @@ const Feeds=(()=>{
     } finally {await reader.cancel().catch(()=>{});}
     return {body,total};
   }
+  // Known malware hosts from abuse.ch URLhaus, published by malware-filter.
+  // One host per line: domain names and IPv4 addresses.
+  const malwareUrl='https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-domains-online.txt';
+  const ipv4=/^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/;
+  const domainOf=typeof Engine!=='undefined'?Engine.domain:require('./engine.js').domain;
+  function readMalware(text) {
+    const head=String(text).slice(0,2000);
+    const updated=/^# Updated:\s*(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)\s*$/m.exec(head)?.[1];
+    if(!/^# Title: .*Malicious/m.test(head) || !/urlhaus/i.test(head) || !updated) throw Error('Unrecognized malware list');
+    const set=new Set();let other=0;
+    for(const raw of text.split(/\r?\n/)) {
+      const line=raw.trim().toLowerCase();
+      if(!line || line.startsWith('#')) continue;
+      if(ipv4.test(line) || domainOf(line)) set.add(line); else other++;
+    }
+    if(set.size<100 || other>set.size*0.05) throw Error('Malware list looks incomplete');
+    return {set,updated};
+  }
+  const downloadMalware=async()=>(await readText(malwareUrl,2000000)).body;
   async function readBase() {
     return (await readText(source,6000000)).body;
   }
@@ -152,6 +171,6 @@ const Feeds=(()=>{
     }
     return {index,next};
   }
-  return {build,restore,report,edit,readBase,install,active};
+  return {build,restore,report,edit,readBase,install,active,readMalware,downloadMalware};
 })();
 if(typeof module!=='undefined') module.exports=Feeds;

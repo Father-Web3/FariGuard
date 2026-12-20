@@ -20,7 +20,11 @@
     if(lastSite!==site) {lastSite=site;lastFamily=FilterSyntax.registrable(site);}
     return config.families[lastFamily];
   }
-  const compile=()=>{decide=Engine.compile(config,pack?.set,rules,profile);};
+  // Known malware hosts: the packaged copy, or a newer download when daily
+  // checks are on. Passes from the warning page are per tab, in memory only.
+  let danger={set:new Set(),updated:'',source:''}, packagedDanger=danger;
+  const passes=new Map();
+  const compile=()=>{decide=Engine.compile(config,pack?.set,rules,profile,danger.set);};
   const mode=site=>profile(site)?.mode || config.mode;
   function source(d,p) {
     if(d.type==='main_frame') return Engine.host(d.url);
@@ -91,6 +95,8 @@
     // Never attribute an unloading document's activity to its replacement.
     if(p?.site!==site) p=undefined;
     const result=decide(d,site,mode(site),h);
+    if(result?.danger && passes.get(id)?.has(h)) return {};
+    if(result?.warn) return {redirectUrl:api.runtime.getURL('blocked.html')+'#'+encodeURIComponent(d.url)};
     if(!result) {
       if(config.cname && mode(site)!=='off' && Aliases.eligible(d,site,h) &&
           !decide.permits(h,d.type,site) && currentTest(id,site)?.key!==h+'|'+d.type) {
@@ -122,9 +128,17 @@
   }
   const ready=(async()=>{
     const read=path=>fetch(api.runtime.getURL(path)).then(r=>r.text());
-    const [local,raw,suffixes,easyList,easyPrivacy]=await Promise.all([db.get(['config','list','filters']),
+    const [local,raw,suffixes,easyList,easyPrivacy,malware]=await Promise.all([db.get(['config','list','filters','malware']),
       read('light.txt'),read('public_suffix_list.dat').catch(()=>''),
-      read('easylist.txt').catch(()=>''),read('easyprivacy.txt').catch(()=>'')]);
+      read('easylist.txt').catch(()=>''),read('easyprivacy.txt').catch(()=>''),read('malware.txt').catch(()=>'')]);
+    for(const [text,source] of [[malware,'built in'],[local.malware,'downloaded']]) {
+      if(!text) continue;
+      try {
+        const list=Feeds.readMalware(text);
+        if(source==='built in') packagedDanger={...list,source};
+        if(list.updated>danger.updated) danger={...list,source};
+      } catch(e) {console.warn('Malware list unusable',e.message);}
+    }
     Feeds.install({EasyList:easyList,EasyPrivacy:easyPrivacy});
     // Base protection must still start if the optional suffix index is damaged.
     try {FilterSyntax.installSuffixes(suffixes);}
@@ -157,7 +171,7 @@
   api.tabs.onRemoved.addListener(id=>{
     cleaned.delete(id);targets.delete(id);redirects.delete(id);
     for(const [key,t] of targets) if(t.id===id) targets.delete(key);
-    pages.delete(id);tests.delete(id);clearTimeout(timers.get(id));timers.delete(id);
+    pages.delete(id);tests.delete(id);passes.delete(id);clearTimeout(timers.get(id));timers.delete(id);
   });
   // One random marker per session. A cached injection from the previous
   // document and the fresh one inserted at commit must always agree, even
@@ -222,16 +236,22 @@
     await db.set({nextUpdate:when});
     api.alarms.create('list',{when,periodInMinutes:1440});
   }
+  async function refreshMalware() {
+    const text=await Feeds.downloadMalware(), next=Feeds.readMalware(text);
+    if(next.updated<=danger.updated) return;
+    await db.set({malware:text});danger={...next,source:'downloaded'};compile();
+  }
   async function update(reset=false) {
     if(updating) throw Error('Update in progress');
     updating=true;
     try {
-      if(reset) {await db.remove('list');pack=base;}
+      if(reset) {await db.remove(['list','malware']);pack=base;danger=packagedDanger;}
       else {
         const raw=await Feeds.readBase();
         const candidate=Engine.list(raw);
         if(candidate.version<pack.version) throw Error('Older list rejected');
         await db.set({list:raw});pack=candidate;
+        if(config.malware) await refreshMalware().catch(e=>console.warn('Malware list unchanged',e.message));
       }
       compile();return info();
     } finally {updating=false;}
@@ -251,12 +271,14 @@
     if(a.name!=='list' || !config.auto) return;
     await db.set({nextUpdate:Date.now()+86400000});
     await update().catch(e=>console.warn('List unchanged',e.message));
+    if(config.malware) await refreshMalware().catch(e=>console.warn('Malware list unchanged',e.message));
     for(const name of Feeds.active(saved)) {
       if(!config.auto) break;
       await changeLists({action:'fetchList',name}).catch(e=>console.warn('List unchanged',e.message));
     }
   });
-  const info=()=>({version:pack?.version || 'Unavailable',count:pack?.set.size || 0,config});
+  const info=()=>({version:pack?.version || 'Unavailable',count:pack?.set.size || 0,config,
+    malware:{count:danger.set.size,updated:danger.updated,source:danger.source}});
   async function save(next) {
     const previous=config.auto;
     await db.set({config:next});config=next;compile();
@@ -272,13 +294,20 @@
     await ready;
     const internal=sender.url?.startsWith(api.runtime.getURL(''));
     if(internal && m.action==='filters') return Feeds.report(saved,rules);
+    // The warning page's Continue anyway: this host, this tab, until it closes.
+    if(internal && m.action==='pass') {
+      const tabId=sender.tab?.id, h=Engine.host(m.url);
+      if(!Number.isInteger(tabId) || !h) throw Error('Nothing to open');
+      if(!passes.has(tabId)) passes.set(tabId,new Set());
+      passes.get(tabId).add(h);return {ok:true};
+    }
     if(internal && ['rules','fetchList','drop','enable'].includes(m.action)) return changeLists(m);
     const next=['styles','info','read','update','rollback'].includes(m.action)?null:normalize(structuredClone(config));
     if(internal) {
       if(m.action==='info') return info();
       if(m.action==='update' || m.action==='rollback') return update(m.action==='rollback');
       if(m.action==='settings') {
-        for(const key of ['auto','clean','cosmetic','popups','fonts','badge','cname','redirects','documents']) next[key]=m[key]===true;
+        for(const key of ['auto','clean','cosmetic','popups','fonts','badge','cname','redirects','documents','malware']) next[key]=m[key]===true;
         next.block=domains(m.block);next.allow=domains(m.allow);
         const allowed=new Set(next.allow);
         if(next.block.some(x=>allowed.has(x))) throw Error('Remove domains present in both lists');
@@ -355,7 +384,7 @@
   let queue=Promise.resolve();
   api.runtime.onMessage.addListener((m,sender)=>{
     const run=()=>handle(m,sender).catch(e=>({error:e.message}));
-    if(['read','styles','info','update','rollback','filters','fetchList','drop','enable','rules'].includes(m.action)) return run();
+    if(['read','styles','info','update','rollback','filters','fetchList','drop','enable','rules','pass'].includes(m.action)) return run();
     queue=queue.then(run,run);return queue;
   });
 })();

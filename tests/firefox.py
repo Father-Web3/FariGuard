@@ -84,6 +84,11 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.Temporar
                     data = json.dumps(manifest)
                 if name == 'settings.html':
                     data = data.replace(b'</body>',b'<script src="check-settings.js"></script></body>')
+                if name == 'malware.txt':
+                    # A stand-in malware list naming one test host.
+                    data = ('# Title: Online Malicious Domains Blocklist\n# Updated: 2099-01-01T00:00:00Z\n'
+                            '# Source: https://urlhaus.abuse.ch/api/\nmalware-fixture.test\n' +
+                            ''.join('filler-%d.test\n' % i for i in range(120))).encode()
                 out.writestr(name,data)
             out.writestr('open-settings.js',
                          'browser.runtime.onInstalled.addListener(() => browser.runtime.openOptionsPage());')
@@ -209,6 +214,14 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.Temporar
         driver.get(url+'navigation-allowed-again')
         assert driver.find_element('id','reached').is_displayed()
         print('Firefox passed document blocking, exceptions and dynamic sponsored card checks')
+        # A visit to a listed malware host lands on the extension's warning page
+        # before any connection is made.
+        driver.get('http://malware-fixture.test:%d/download.exe' % server.server_port)
+        WebDriverWait(driver,10).until(lambda d: d.current_url.startswith('moz-extension://'))
+        assert '/blocked.html#' in driver.current_url, driver.current_url
+        assert 'malware-fixture.test' in driver.current_url, driver.current_url
+        assert '/download.exe' not in hits, hits
+        print('Firefox passed the malware warning page check')
     # Private browsing: every window in this profile is private. The unmodified
     # release must block requests and hide elements there too.
     private = Options()

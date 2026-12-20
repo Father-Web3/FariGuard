@@ -1,7 +1,7 @@
 /* Fari Guard • pure policy functions */
 'use strict';
 const Engine = (() => {
-  const defaults = {mode:'balanced', clean:false, cname:false, redirects:false, documents:false, auto:false, cosmetic:true, popups:true, fonts:false, badge:true,
+  const defaults = {mode:'balanced', clean:false, cname:false, redirects:false, documents:false, auto:false, cosmetic:true, popups:true, fonts:false, badge:true, malware:true,
     allow:[], block:[], sites:Object.create(null), families:Object.create(null), hidden:Object.create(null)};
   const modes = ['balanced','streaming','strict','maximum','custom','off'];
   const builtin = new Set(('doubleclick.net googleadservices.com googlesyndication.com googletagservices.com '+
@@ -72,8 +72,12 @@ const Engine = (() => {
   // Base protection keeps working if that file is missing.
   const standIns=typeof module!=='undefined'?require('./stand-ins.js'):
     typeof StandIns!=='undefined'?StandIns:null;
-  function compile(config,pack,extra,profile=site=>config.sites[site]) {
+  const ipv4=/^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/;
+  // Known malware hosts: a domain also covers its subdomains, an IP address
+  // matches only itself.
+  function compile(config,pack,extra,profile=site=>config.sites[site],danger) {
     const allow=new Set(config.allow), block=new Set(config.block);
+    const risky=h=>!!(config.malware && danger?.size && (ipv4.test(h) ? danger.has(h) : suffix(h,danger)));
     function permits(h,type,site) {
       const exception=config.sites[site]?.rules?.[h+'|'+type];
       return exception==='allow' || (exception!=='block' && !!suffix(h,allow));
@@ -85,6 +89,9 @@ const Engine = (() => {
     function decide(d,site,mode,h=host(d.url)) {
       if(!h || !site || mode==='off') return null;
       if(d.type==='main_frame') {
+        // A known malware site gets a warning page instead of loading.
+        if(risky(h) && !suffix(h,allow) && config.sites[site]?.rules?.[h+'|main_frame']!=='allow')
+          return {cancel:true,warn:true,danger:true,reason:'Malware site · URLhaus'};
         // Only an explicit document filter can stop a page request. The
         // user must enable this independently of popup and redirect checks.
         if(config.documents && d.method==='GET' && !permits(h,d.type,site)) {
@@ -107,6 +114,7 @@ const Engine = (() => {
       if(exception==='block') return deny('Site rule');
       if(suffix(h,allow)) return null;
       if(suffix(h,block)) return deny('Your blocklist');
+      if(risky(h)) return {...deny('Malware site · URLhaus'),danger:true};
       // A redirect is a navigation, never an ordinary subresource.
       const matched=d.type==='redirect'?null:extra?.match(d,site,h);
       if(matched?.substitute && !matched.allow && d.method==='GET' &&

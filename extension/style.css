@@ -27,6 +27,14 @@ input{accent-color:#14745d;width:16px;height:16px;vertical-align:middle;margin:0
 #trial:not(:empty){padding:13px;background:var(--wash);border-radius:12px;margin-bottom:14px;overflow-wrap:anywhere}
 #trial button{margin-right:6px}
 #status:not([hidden]){padding:12px;background:var(--wash);border-radius:10px;color:var(--ink)}
+.warning{background:var(--paper);color:var(--ink);font:15px/1.5 system-ui,sans-serif;margin:0}
+.warning main{max-width:620px;margin:8vh auto;padding:28px 30px;background:var(--card);border:1px solid var(--line);border-top:5px solid #c4361f;border-radius:16px}
+.warning header{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.warning h1{font-size:24px;line-height:1.25;margin:0 0 12px}
+.warning .address{font:13px/1.4 ui-monospace,monospace;word-break:break-all;padding:9px 11px;background:var(--wash);border-radius:8px}
+.warning .actions{display:flex;gap:10px;margin:20px 0 14px;flex-wrap:wrap}
+.warning .actions button{padding:9px 16px;border-radius:9px;font:inherit;cursor:pointer}
+.warning .small{font-size:13px;color:var(--sub);margin:6px 0}
 .note:not([hidden]){margin:10px 0 0;padding:9px 11px;background:var(--wash);border-radius:10px;color:var(--ink);font-size:12px}
 .settings main,.settings header{max-width:760px;margin:auto}.settings header{background:transparent;padding-top:32px}
 h1{letter-spacing:-1.3px;font-size:30px;margin:10px 0}h2{margin:0 0 12px;font-size:17px}

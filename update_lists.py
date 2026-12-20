@@ -20,6 +20,7 @@ LISTS = {
 }
 MALWARE = ('malware.txt', 'https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-domains-online.txt')
 DOMAIN = re.compile(r'^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$')
+IPV4 = re.compile(r'^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$')
 LICENCE = re.compile(r'^! Licen[cs]e: https://easylist\.to/pages/licence\.html\s*$', re.M)
 LIMIT = 8_000_000
 START, END = '<!-- built-in lists -->', '<!-- /built-in lists -->'
@@ -59,7 +60,7 @@ def check_malware(data):
     text = data.decode('utf-8')
     header = [line for line in text.splitlines()[:30] if line.startswith('#')]
     entries = [line.strip() for line in text.splitlines() if line.strip() and not line.startswith('#')]
-    valid = [line for line in entries if DOMAIN.match(line)]
+    valid = [line for line in entries if DOMAIN.match(line) or IPV4.match(line)]
     updated = next((m.group(1).strip() for m in map(re.compile(r'^#\s*Updated:\s*(.+)$', re.I).match, header) if m), '')
     problems = [message for ok, message in (
         (any('urlhaus' in line.lower() for line in header), 'header does not name URLhaus'),
@@ -88,7 +89,7 @@ def notice(entries):
         updated, digest, count = entries['malware']
         lines.append('')
         lines.append(f'{MALWARE[0]} is an unmodified copy of the online domain edition of the Malicious URL Blocklist '
-                     f'by malware-filter, updated {updated}, from {MALWARE[1]}, with {count} domains. SHA-256 {digest}. '
+                     f'by malware-filter, updated {updated}, from {MALWARE[1]}, with {count} hosts. SHA-256 {digest}. '
                      'It is built from abuse.ch URLhaus data and published under CC0 1.0 and the MIT License, '
                      'see https://gitlab.com/malware-filter/urlhaus-filter#license. This project is independent of '
                      'malware-filter and abuse.ch.')
