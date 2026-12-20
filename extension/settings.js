@@ -59,7 +59,7 @@ const el=(tag,label,parent)=>{
   const elem=document.createElement(tag);
   elem.textContent=label;parent.append(elem);return elem;
 };
-const names={Turkish:'AdGuard Turkish',Russian:'AdGuard Russian'};
+const names={Turkish:'AdGuard Turkish',Russian:'AdGuard Russian',Cookies:'EasyList Cookie List · cookie banners'};
 // Built-in list versions are YYYYMMDDHHMM in UTC.
 const versionDate=v=>/^\d{12}$/.test(v)?new Date(Date.UTC(+v.slice(0,4),+v.slice(4,6)-1,+v.slice(6,8))).toLocaleDateString(undefined,{timeZone:'UTC'}):'packaged copy';
 async function listAction(action,name) {

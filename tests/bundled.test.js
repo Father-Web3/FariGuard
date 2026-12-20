@@ -83,3 +83,19 @@ test('settings saved by an older version keep working and gain the built-in list
   assert.deepEqual(Feeds.active(old),['EasyList','EasyPrivacy','Turkish']);
   assert.ok(blocks(index,'packed-ad.test') && blocks(index,'tr-ad.test'));
 });
+
+test('the optional EasyList Cookie List downloads only with its own header',async()=>{
+  const cookie=(title,home='https://easylist.to/')=>'[Adblock Plus 2.0]\n! Title: '+title+'\n! Homepage: '+home+'\n'+
+    Array.from({length:2000},(_,i)=>'##.consent-banner-'+i).join('\n')+'\n';
+  try {
+    global.fetch=async()=>new Response(cookie('Easylist Cookie List'));
+    const {next,index}=await Feeds.edit(fresh(),{action:'fetchList',name:'Cookies'});
+    assert.ok(next.lists.Cookies);assert.ok(index.stats.Cookies.cosmetic>=2000);
+    assert.ok(Feeds.active(next).includes('Cookies'));
+    assert.equal(Feeds.active(fresh()).includes('Cookies'),false,'off by default');
+    global.fetch=async()=>new Response(cookie('Something Else'));
+    await assert.rejects(Feeds.edit(fresh(),{action:'fetchList',name:'Cookies'}),/Unexpected list format/);
+    global.fetch=async()=>new Response(cookie('Easylist Cookie List','https://example.com/'));
+    await assert.rejects(Feeds.edit(fresh(),{action:'fetchList',name:'Cookies'}),/Unexpected list format/);
+  } finally {global.fetch=async url=>{throw Error('Unexpected download of '+url);};}
+});

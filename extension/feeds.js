@@ -7,7 +7,9 @@ const Feeds=(()=>{
     EasyList:'https://easylist.to/easylist/easylist.txt',
     EasyPrivacy:'https://easylist.to/easylist/easyprivacy.txt',
     Turkish:registry+'filter_13_Turkish/filter.txt',
-    Russian:registry+'filter_1_Russian/filter.txt'
+    Russian:registry+'filter_1_Russian/filter.txt',
+    // EasyList's cookie-banner list, off until enabled. Hosted by its author.
+    Cookies:'https://secure.fanboy.co.nz/fanboy-cookiemonster.txt'
   };
   const georgian=[
     'ge##[aria-label="რეკლამა"]',
@@ -89,7 +91,8 @@ const Feeds=(()=>{
     if(!Object.hasOwn(catalog,name)) throw Error('Unknown list');
     const {body,total}=await readText(catalog[name],8000000);
     const header=body.slice(0,2000);
-    const expected=name.startsWith('Easy') ? header.includes('! Title: '+name) :
+    const expected=name==='Cookies' ? /^! Title: EasyList Cookie List\s*$/im.test(header) && /^! Homepage: https:\/\/easylist\.to\/?\s*$/m.test(header) :
+      name.startsWith('Easy') ? header.includes('! Title: '+name) :
       /! Homepage: https:\/\/github.com\/AdguardTeam\/AdGuardFilters/i.test(header);
     if(!expected || total<15000 || /<html\b/i.test(header)) throw Error('Unexpected list format for '+name);
     return body;

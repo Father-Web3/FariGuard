@@ -104,7 +104,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.Temporar
     throw Error('Settings did not reach the expected state');
   };
   const id=k=>document.getElementById(k);
-  await until(()=>document.querySelectorAll('#sources .row').length===4);
+  await until(()=>document.querySelectorAll('#sources .row').length===5);
   const logo=document.querySelector('header img'), toolbar=new Image();
   toolbar.src=browser.runtime.getURL('toolbar.svg');
   await Promise.all([logo.decode(),toolbar.decode()]);
