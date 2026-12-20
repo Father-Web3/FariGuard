@@ -41,7 +41,7 @@ A profile can cover a registrable domain and its subdomains, or only the current
 
 ## Filters and updates
 
-EasyList and EasyPrivacy are built in and on by default, next to HaGeZi's domain list. A built-in malware list from abuse.ch URLhaus shows a warning page before known malware sites open, with Go back and Continue anyway. They are copies inside the extension, so protection works from the first page, and daily checks keep them current. [Filter syntax and examples](FILTERS.md) cover built-in lists, optional subscriptions, personal rules, Georgian filters and supported substitutions. List updates are opt-in and run once a day. The schedule survives browser restarts. GitHub commits never install extension code in Firefox automatically.
+EasyList and EasyPrivacy are built in and on by default, next to HaGeZi's domain list. A built-in malware list from abuse.ch URLhaus shows a warning page before known malware sites open, with Go back and Continue anyway. They are copies inside the extension, so protection works from the first page, and daily checks keep them current. [Filter syntax and examples](FILTERS.md) cover built-in lists, optional subscriptions, personal rules, Georgian filters and supported substitutions. List updates are on by default and run once a day. Turn off **Check daily for list updates** in Settings to keep the built-in copies without contacting list sites. The schedule survives browser restarts. GitHub commits never install extension code in Firefox automatically.
 
 ## Limits
 

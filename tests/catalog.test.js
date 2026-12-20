@@ -76,3 +76,58 @@ test('Update all puts back a download with almost no rules',async()=>{
   assert.deepEqual(updated,[]);assert.equal(errors.German,'Too few usable rules');
   assert.equal(next.lists.German,saved.lists.German);assert.ok(blocks(index,'keep1.test'));
 });
+
+const dated=(title,prefix,when)=>body(title,prefix).replace('! Expires: 5 days','! TimeUpdated: '+when+'\n! Expires: 5 days');
+
+test('Update all still updates healthy lists when one breaks compiling',async()=>{
+  const saved={...fresh(),lists:{German:body('AdGuard German filter','old'),Dutch:body('AdGuard Dutch filter','nl-old')},dates:{German:1,Dutch:1}};
+  // Far past the total line limit, so compiling it throws.
+  const huge='[Adblock Plus 2.0]\n! Title: AdGuard Dutch filter\n'+'||huge.test^\n'+'!x\n'.repeat(1000001);
+  const get=async name=>name==='German'?body('AdGuard German filter','new'):huge;
+  const {index,next,errors,updated}=await Feeds.refresh(saved,Feeds.build(saved),get);
+  assert.deepEqual(updated,['German']);
+  assert.match(errors.Dutch,/Too many filter lines/);
+  assert.ok(blocks(index,'new1.test'));assert.ok(blocks(index,'nl-old1.test'));
+  assert.equal(next.lists.Dutch,saved.lists.Dutch);
+});
+
+test('Update all skips compiling when nothing changed',async()=>{
+  const saved={...fresh(),lists:{German:body('AdGuard German filter','same')},dates:{German:1}};
+  const previous=Feeds.build(saved);
+  const r=await Feeds.refresh(saved,previous,async()=>saved.lists.German);
+  assert.equal(r.index,previous);assert.equal(r.next,saved);assert.deepEqual(r.updated,[]);
+});
+
+test('an older copy never replaces a newer one',async t=>{
+  const saved={...fresh(),lists:{German:dated('AdGuard German filter','newer','2026-12-20T10:00:00+00:00')},dates:{German:1}};
+  const stale=dated('AdGuard German filter','stale','2026-12-18T10:00:00+00:00');
+  const r=await Feeds.refresh(saved,Feeds.build(saved),async()=>stale);
+  assert.deepEqual(r.updated,[]);assert.equal(r.next.lists.German,saved.lists.German);
+  const url='https://raw.githubusercontent.com/AdguardTeam/FiltersRegistry/master/platforms/extension/ublock/filters/6.txt';
+  t.after(serve({[url]:stale}));
+  await assert.rejects(Feeds.edit(saved,{action:'fetchList',name:'German'}),/copy in use is newer/);
+});
+
+test('a scheduled check stops before the next request once daily checks are off',async()=>{
+  const saved={...fresh(),lists:{German:body('AdGuard German filter','de'),Dutch:body('AdGuard Dutch filter','nl')},dates:{German:1,Dutch:1}};
+  const asked=[];let auto=true;
+  const get=async name=>{asked.push(name);auto=false;return body(name==='German'?'AdGuard German filter':'AdGuard Dutch filter',name+'-new');};
+  const r=await Feeds.refresh(saved,Feeds.build(saved),get,()=>!auto);
+  assert.equal(asked.length,1,'no request after the opt-out');
+  assert.equal(r.updated.length,1);
+});
+
+test('Update on an unchanged list saves and rebuilds nothing',async t=>{
+  const url='https://raw.githubusercontent.com/AdguardTeam/FiltersRegistry/master/platforms/extension/ublock/filters/6.txt';
+  const text=body('AdGuard German filter','same');
+  const saved={...fresh(),lists:{German:text},dates:{German:1}};
+  const index=Feeds.build(saved);
+  t.after(serve({[url]:text}));
+  const r=await Feeds.edit(saved,{action:'fetchList',name:'German'},index);
+  assert.equal(r.unchanged,true);assert.equal(r.index,index);assert.equal(r.next,saved);
+});
+
+test('EasyList downloads must carry exactly the EasyList title',async t=>{
+  t.after(serve({'https://easylist.to/easylist/easylist.txt':body('EasyList Cookie List','cookie')}));
+  await assert.rejects(Feeds.edit(fresh(),{action:'fetchList',name:'EasyList'}),/Unexpected list format/);
+});

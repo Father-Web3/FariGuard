@@ -25,7 +25,9 @@ jobs:
       - name: Download and check EasyList and EasyPrivacy
         run: python3 update_lists.py
       - name: Check the copies, their notice and the rules they compile to
-        run: node --test tests/lists.test.js
+        # Every test, the malware reader included, so the branch never holds
+        # a list the extension would reject.
+        run: node --test tests/*.test.js
       - name: Commit the refreshed copies
         env:
           TOKEN: ${{ github.token }}

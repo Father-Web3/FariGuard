@@ -51,7 +51,7 @@ test('turning a built-in list off and on again never downloads',async()=>{
 test('a downloaded update replaces the built-in copy only when newer',async()=>{
   try {
     global.fetch=async()=>new Response(list('EasyList','202601010000',many('old',2000)));
-    await assert.rejects(Feeds.edit(fresh(),{action:'fetchList',name:'EasyList'}),/built-in copy is newer/);
+    await assert.rejects(Feeds.edit(fresh(),{action:'fetchList',name:'EasyList'}),/copy in use is newer/);
     global.fetch=async()=>new Response(list('EasyList','202612200000',['fresh-ad.test',...many('new',2000)]));
     const {next,index}=await Feeds.edit(fresh(),{action:'fetchList',name:'EasyList'});
     assert.ok(blocks(index,'fresh-ad.test'));

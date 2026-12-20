@@ -1,7 +1,24 @@
 # Changelog
 
-## 0.3.9 · unreleased
+## 0.3.9 · December 20, 2026
 
+A stability release, from an outside review of 0.3.8.
+
+- Settings: a switch saves only itself. Before, flipping one while Settings was still loading could save empty block and allow lists and turn other switches off. Switches now wait until Settings has loaded, and unsaved edits in the domain lists stay put.
+- Startup: if Firefox can't read or write the extension's storage, the built-in lists still protect. Before, a failed save during the 0.3.8 upgrade could leave filtering off while Settings showed full list counts.
+- Update all and the daily check: one list that can't be read no longer stops the others from updating. Nothing is rebuilt when no list changed, and the malware list downloads once per check, also when the domain list fails.
+- A downloaded list older than the copy in use is never applied, using EasyList's version or AdGuard's update time.
+- Off on a site that follows a domain-wide profile starts with that site only, like everywhere else.
+- Fix this site: a trial keeps working through a step on another site, such as a login or payment page, and an ended trial can still be kept for 10 minutes.
+- The marker on hidden sponsored items is different in every tab, so pages in a private and a normal window can't compare it.
+- Settings: Save settings and Load settings file wait until Settings has loaded. If it can't load, Settings says so and offers Try again instead of saving defaults. A loaded settings file is a preview until you choose Save settings or Discard. A slow reply never flips back a switch you changed again.
+- Update all says which lists couldn't be updated, also on their rows, and no longer calls that up to date. A running daily check stops before its next download once you turn daily checks off. Updating a list, or the domain list, that hasn't changed saves and rebuilds nothing.
+- EasyList and EasyPrivacy downloads must carry their exact title.
+- Use built-in list restores the domain list only. A newer malware list stays.
+- Continue anyway on the malware warning skips only the warning. Link cleaning and filters still run on that site.
+- Private windows: every control on the Protection tab is read-only, Custom's checkboxes included.
+- Filter lists: a group you close stays closed, and the "No list matches" message follows each search.
+- Releases happen only from main, and stop if the version's tag points at another commit. The list refresher refuses redirects, checks the malware list as the extension does, never writes an older copy, and writes nothing unless every list passes.
 - Fix this site: the note under the time picker has room to breathe.
 
 ## 0.3.8 · December 20, 2026

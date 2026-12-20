@@ -33,10 +33,17 @@
       ((d.frameId===0 || d.parentFrameId===0 && d.type==='sub_frame') && Engine.host(d.documentUrl)) ||
       p?.site || Engine.host(d.documentUrl) || Engine.host(d.originUrl);
   }
-  const currentTest=(id,site)=>{
+  // A trial applies while it runs and only on its own site. After it ends
+  // it can still be kept for 10 minutes, so a slow check isn't lost.
+  const KEEP_AFTER=600000;
+  function recentTest(id,site) {
     const t=tests.get(id);
-    if(!t || (t.until && t.until<=Date.now())) {tests.delete(id); return;}
-    return t.site===site?t:undefined;
+    if(t?.until && t.until+KEEP_AFTER<=Date.now()) {tests.delete(id);return;}
+    return t?.site===site?t:undefined;
+  }
+  const currentTest=(id,site)=>{
+    const t=recentTest(id,site);
+    return t && (!t.until || t.until>Date.now())?t:undefined;
   };
   function badge(id) {
     if(timers.has(id)) return;
@@ -51,7 +58,6 @@
   function begin(id,site) {
     const p={site,blocked:0,cleaned:0,popups:0,rows:new Map()};
     pages.set(id,p);
-    if(tests.get(id)?.site!==site) tests.delete(id);
     badge(id);return p;
   }
   function record(id,p,h,type,reason) {
@@ -94,8 +100,7 @@
     if(!site) return {};
     // Never attribute an unloading document's activity to its replacement.
     if(p?.site!==site) p=undefined;
-    const result=decide(d,site,mode(site),h);
-    if(result?.danger && passes.get(id)?.has(h)) return {};
+    const result=decide(d,site,mode(site),h,!!passes.get(id)?.has(h));
     if(result?.warn) return {redirectUrl:api.runtime.getURL('blocked.html')+'#'+encodeURIComponent(d.url)};
     if(!result) {
       if(config.cname && mode(site)!=='off' && Aliases.eligible(d,site,h) &&
@@ -128,7 +133,10 @@
   }
   const ready=(async()=>{
     const read=path=>fetch(api.runtime.getURL(path)).then(r=>r.text());
-    const [local,raw,suffixes,easyList,easyPrivacy,malware,georgian]=await Promise.all([db.get(['config','list','filters','malware']),
+    // Storage can fail (a damaged profile, a full disk). The packaged lists
+    // must still protect, so a failed read starts from defaults.
+    const stored=db.get(['config','list','filters','malware']).catch(e=>{console.error('Settings unreadable, using defaults',e);return {};});
+    const [local,raw,suffixes,easyList,easyPrivacy,malware,georgian]=await Promise.all([stored,
       read('light.txt'),read('public_suffix_list.dat').catch(()=>''),
       read('easylist.txt').catch(()=>''),read('easyprivacy.txt').catch(()=>''),read('malware.txt').catch(()=>''),
       read('georgian.txt').catch(()=>'')]);
@@ -151,23 +159,28 @@
     config=normalize({...config,...local.config});
     // 0.3.8 turns daily list updates on by default. Settings saved by an
     // earlier version get them on once; after that the person's choice stays.
+    // Saving the marker is best effort: protection starts either way.
     if(!config.autoDefault) {
       config.auto=true;config.autoDefault=true;
-      if(local.config) await db.set({config});
+      if(local.config) db.set({config}).catch(e=>console.warn('Could not save settings',e.message));
     }
     // Built-in lists apply on a fresh install too, before anything is saved.
     try {
       if(local.filters) {
-        const stored=Feeds.upgrade(local.filters);
-        rules=Feeds.restore(stored);saved=stored;
-        if(stored!==local.filters) await db.set({filters:stored});
+        const upgraded=Feeds.upgrade(local.filters);
+        rules=Feeds.restore(upgraded);saved=upgraded;
+        if(upgraded!==local.filters) db.set({filters:upgraded}).catch(e=>console.warn('Could not save filters',e.message));
       }
       else rules=Feeds.restore(saved);
     } catch(e) {console.error('Could not restore extra lists',e.message);}
     compile();
     api.browserAction.setBadgeBackgroundColor({color:'#12634f'}).catch(()=>{});
-    await schedule();
-  })().catch(e=>console.error('Fari Guard startup',e)).finally(()=>{loaded=true;});
+    await schedule().catch(e=>console.warn('Daily check not scheduled',e.message));
+  })().catch(e=>{
+    // Whatever failed, filter with what is loaded instead of nothing.
+    console.error('Fari Guard startup',e);
+    try {compile();} catch {}
+  }).finally(()=>{loaded=true;});
   api.webRequest.onBeforeRequest.addListener(d=>loaded?filter(d):ready.then(()=>filter(d)),
     {urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},['blocking']);
   api.webRequest.onBeforeRedirect.addListener(d=>{
@@ -182,13 +195,18 @@
   api.tabs.onRemoved.addListener(id=>{
     cleaned.delete(id);targets.delete(id);redirects.delete(id);
     for(const [key,t] of targets) if(t.id===id) targets.delete(key);
-    pages.delete(id);tests.delete(id);passes.delete(id);clearTimeout(timers.get(id));timers.delete(id);
+    pages.delete(id);tests.delete(id);passes.delete(id);markers.delete(id);clearTimeout(timers.get(id));timers.delete(id);
   });
-  // One random marker per session. A cached injection from the previous
+  // One random marker per tab. A cached injection from the previous
   // document and the fresh one inserted at commit must always agree, even
-  // when the content script asks before Firefox reports the commit.
-  let marker;
-  const textMarker=()=>marker??='data-fari-'+crypto.getRandomValues(new Uint32Array(2)).join('-');
+  // when the content script asks before Firefox reports the commit. Pages
+  // can read it, so it is never shared between tabs or windows: a private
+  // window and a normal one can't be linked through it.
+  const markers=new Map();
+  function textMarker(id) {
+    if(!markers.has(id)) markers.set(id,'data-fari-'+crypto.getRandomValues(new Uint32Array(2)).join('-'));
+    return markers.get(id);
+  }
   async function insert(id,code) {
     if(!code) return '';
     try {
@@ -201,7 +219,7 @@
     const enabled=mode(page.site)!=='off', ads=enabled && config.cosmetic;
     const extra=ads?rules.styles(page.site):{hide:[],show:[]};
     const hidden=enabled?config.hidden[page.site]||[]:[];
-    const marker=extra.tasks?.some(t=>t.base)?textMarker():'';
+    const marker=extra.tasks?.some(t=>t.base)?textMarker(id):'';
     const css=Cosmetics.build({extra,ads,hidden,marker});
     // The page only needs its text tasks. Selector lists stay here.
     page.injection=Promise.all([insert(id,css.generic),insert(id,css.specific)])
@@ -256,13 +274,23 @@
     if(updating) throw Error('Update in progress');
     updating=true;
     try {
-      if(reset) {await db.remove(['list','malware']);pack=base;danger=packagedDanger;}
+      // Use built-in list restores the domain list only. The malware list
+      // keeps its newer download.
+      if(reset) {await db.remove(['list']);pack=base;}
       else {
-        const raw=await Feeds.readBase();
-        const candidate=Engine.list(raw);
-        if(candidate.version<pack.version) throw Error('Older list rejected');
-        await db.set({list:raw});pack=candidate;
-        if(config.malware) await refreshMalware().catch(e=>console.warn('Malware list unchanged',e.message));
+        // The domain list and the malware list update independently, so one
+        // failing never holds back the other. Each is downloaded once.
+        const domains=(async()=>{
+          const raw=await Feeds.readBase();
+          const candidate=Engine.list(raw);
+          if(candidate.version<pack.version) throw Error('Older list rejected');
+          // The same version again: nothing to store.
+          if(candidate.version===pack.version) return;
+          await db.set({list:raw});pack=candidate;
+        })();
+        const malware=config.malware?refreshMalware().catch(e=>console.warn('Malware list unchanged',e.message)):null;
+        const [result]=await Promise.allSettled([domains,malware]);
+        if(result.status==='rejected') {compile();throw result.reason;}
       }
       compile();return info();
     } finally {updating=false;}
@@ -271,7 +299,8 @@
     if(writing) throw Error('Another filter update is running');
     writing=true;
     try {
-      const {index,next}=await Feeds.edit(saved,m,rules);
+      const {index,next,unchanged}=await Feeds.edit(saved,m,rules);
+      if(unchanged) return Feeds.report(saved,rules);
       await db.set({filters:next});
       saved=next;rules=index;compile();
       for(const page of pages.values()) delete page.injection;
@@ -279,11 +308,11 @@
     } finally {writing=false;}
   }
   // Downloads every list that is on and compiles once at the end.
-  async function refreshLists() {
+  async function refreshLists(scheduled=false) {
     if(writing) throw Error('Another filter update is running');
     writing=true;
     try {
-      const {index,next,errors,updated}=await Feeds.refresh(saved,rules);
+      const {index,next,errors,updated}=await Feeds.refresh(saved,rules,undefined,scheduled?()=>!config.auto:undefined);
       if(updated.length) {
         await db.set({filters:next});
         saved=next;rules=index;compile();
@@ -296,8 +325,7 @@
     if(a.name!=='list' || !config.auto) return;
     await db.set({nextUpdate:Date.now()+86400000});
     await update().catch(e=>console.warn('List unchanged',e.message));
-    if(config.malware) await refreshMalware().catch(e=>console.warn('Malware list unchanged',e.message));
-    if(config.auto) await refreshLists().catch(e=>console.warn('Lists unchanged',e.message));
+    if(config.auto) await refreshLists(true).catch(e=>console.warn('Lists unchanged',e.message));
   });
   const info=()=>({version:pack?.version || 'Unavailable',count:pack?.set.size || 0,config,
     malware:{count:danger.set.size,updated:danger.updated,source:danger.source}});
@@ -312,6 +340,7 @@
     if(typeof s!=='string' || s.length>200000) throw Error('Rule list too long');
     return [...Engine.list(s,false).set];
   }
+  const flagKeys=['auto','clean','cosmetic','popups','fonts','badge','cname','redirects','documents','malware'];
   async function handle(m,sender) {
     await ready;
     const internal=sender.url?.startsWith(api.runtime.getURL(''));
@@ -329,8 +358,15 @@
     if(internal) {
       if(m.action==='info') return info();
       if(m.action==='update' || m.action==='rollback') return update(m.action==='rollback');
+      // A switch changes only its own setting. Domain lists and every other
+      // switch keep their saved values, even if Settings hasn't loaded yet.
+      if(m.action==='flag') {
+        if(!flagKeys.includes(m.key) || typeof m.value!=='boolean') throw Error('Unknown setting');
+        next[m.key]=m.value;
+        await save(next);return info();
+      }
       if(m.action==='settings') {
-        for(const key of ['auto','clean','cosmetic','popups','fonts','badge','cname','redirects','documents','malware']) next[key]=m[key]===true;
+        for(const key of flagKeys) next[key]=m[key]===true;
         next.block=domains(m.block);next.allow=domains(m.allow);
         const allowed=new Set(next.allow);
         if(next.block.some(x=>allowed.has(x))) throw Error('Remove domains present in both lists');
@@ -370,9 +406,9 @@
     if(p.site!==site) throw Error('Wait for navigation to finish.');
     const family=FilterSyntax.registrable(site), selected=profile(site);
     const pref=(next||config).sites[site] || {rules:{}};
-    const test=currentTest(id,site);
+    const test=recentTest(id,site);
     if(m.action==='read') return {site,private:!!tab.incognito,mode:mode(site),blocked:p.blocked,popups:p.popups,cleaned:p.cleaned,
-      rows:[...p.rows.values()],test,family,exact:!!pref.mode,shared:!!config.families[family]?.mode,types:selected?.types||[],rules:Object.keys(pref.rules),blocks:Object.keys(pref.rules).filter(k=>pref.rules[k]==='block'),
+      rows:[...p.rows.values()],test:test&&{...test,ended:!!test.until&&test.until<=Date.now()},family,exact:!!pref.mode,shared:!!config.families[family]?.mode,types:selected?.types||[],rules:Object.keys(pref.rules),blocks:Object.keys(pref.rules).filter(k=>pref.rules[k]==='block'),
       hidden:config.hidden[site]?.length||0,clean:selected?.clean??config.clean,count:pack?.set.size||0};
     if(!tab.active) throw Error('Tab changed');
     switch(m.action) {
@@ -392,7 +428,7 @@
         tests.set(id,{site,key:m.key,until:m.seconds?Date.now()+1000*m.seconds:0});return {ok:true};
       case 'undo': tests.delete(id);return {ok:true};
       case 'keep':
-        if(!test) throw Error('Test expired');
+        if(!test) throw Error('That trial ended more than 10 minutes ago. Try it again.');
         pref.rules[test.key]='allow';next.sites[site]=pref;tests.delete(id);break;
       case 'block':
         if(pref.rules[m.key]!=='allow') throw Error('Select a saved exception');

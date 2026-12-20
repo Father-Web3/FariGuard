@@ -24,33 +24,51 @@ window.addEventListener('hashchange',show);show();
 $('appVersion').textContent='Version '+browser.runtime.getManifest().version;
 
 // ---------- Switches and domain lists ----------
-// Switches save as soon as they change. The domain lists keep what was last
-// saved until Save settings, so a switch never saves half-edited lists.
-let stored={block:'',allow:''};
+// Switches save as soon as they change. The domain lists save with Save settings.
 const joined=v=>Array.isArray(v)?v.join('\n'):v;
-function values(lists={block:$('block').value,allow:$('allow').value}){
-  return {...Object.fromEntries(flags.map(k=>[k,$(k).checked])),...lists};
+function values(){
+  return {...Object.fromEntries(flags.map(k=>[k,$(k).checked])),block:$('block').value,allow:$('allow').value};
 }
 function fill(data){
   for(const k of flags) $(k).checked=data[k];
   for(const k of ['allow','block']) $(k).value=joined(data[k]);
 }
-async function run(action,extras={}) {
+// Nothing that writes settings works until they have loaded. A switch
+// reply only updates its own switch, and only if it wasn't changed again
+// meanwhile. An import is a preview until Save settings or Discard.
+const writers=()=>[...flags.map(k=>$(k)),$('save'),$('import')];
+let loaded=false, preview=false, saved={};
+const revision={};
+function banner(text,actions=[]) {
+  $('banner').hidden=!text;$('bannerText').textContent=text||'';
+  $('bannerActions').replaceChildren(...actions.map(([label,fn,primary])=>{
+    const b=document.createElement('button');b.textContent=label;b.onclick=fn;if(primary) b.className='primary';return b;
+  }));
+}
+async function run(action,extras={},rev) {
   try {
     if(action==='update') note('Checking the domain list…');
     const r=await browser.runtime.sendMessage({action,...extras});
     if(r.error) throw Error(r.error);
+    saved={...r.config};
     $('count').textContent=r.count.toLocaleString()+' domains';
     $('listVersion').textContent=r.version==='Unavailable'?'Domain list unavailable':'Version '+r.version;
     if(r.malware?.updated) $('malwareInfo').textContent=r.malware.count.toLocaleString()+' malware hosts, '+
       (r.malware.source==='downloaded'?'downloaded':'built in')+', updated '+new Date(r.malware.updated).toLocaleDateString();
     if(['info','settings'].includes(action)) {
-      fill(r.config);
-      stored={block:joined(r.config.block),allow:joined(r.config.allow)};
+      fill(r.config);preview=false;banner('');
+      loaded=true;for(const c of writers()) c.disabled=false;
     }
+    // A switch never touches the domain list editors or other switches.
+    if(action==='flag' && revision[extras.key]===rev) $(extras.key).checked=r.config[extras.key];
     sites(r.config);
-    if(action!=='info') note(({update:'Domain list checked.',rollback:'Built-in domain list restored.',forget:'Site reset.'})[action]||'Settings saved.');
-  }catch(e){note(e.message);}
+    if(action!=='info') note(({update:'Domain list checked.',rollback:'Built-in domain list restored.',forget:'Site reset.',flag:'Saved.'})[action]||'Settings saved.');
+  }catch(e){
+    note(e.message);
+    // A failed switch goes back to its saved value, unless changed again.
+    if(action==='flag' && revision[extras.key]===rev && extras.key in saved) $(extras.key).checked=saved[extras.key];
+    if(action==='info' && !loaded) banner('Settings couldn’t load, so nothing can be changed yet. '+e.message,[['Try again',()=>run('info'),true]]);
+  }
 }
 const profiles={balanced:'Balanced profile',streaming:'Streaming profile',strict:'Strict profile',maximum:'Maximum profile',custom:'Custom profile',off:'Protection off'};
 function sites(config) {
@@ -66,8 +84,16 @@ function sites(config) {
     el('button','Reset',row).onclick=()=>{if(confirm('Reset settings for '+name+'?')) run('forget',{site:name,family});};
   }
 }
-for(const k of flags) $(k).onchange=()=>run('settings',values(stored));
-$('save').onclick=()=>run('settings',values());
+// Each switch saves only itself, and only once Settings has loaded.
+for(const c of writers()) c.disabled=true;
+for(const k of flags) {
+  $(k).onchange=()=>{
+    if(!loaded || preview) return;
+    const rev=revision[k]=(revision[k]||0)+1;
+    run('flag',{key:k,value:$(k).checked},rev);
+  };
+}
+$('save').onclick=()=>{if(loaded) run('settings',values());};
 for(const k of ['update','rollback']) $(k).onclick=()=>run(k);
 $('export').onclick=()=>{
   const a=document.createElement('a');
@@ -88,7 +114,9 @@ $('file').onchange=async()=>{
     if(!flags.every(k=>typeof data[k]==='boolean') || !['allow','block'].every(k=>typeof data[k]==='string')) throw Error();
     // A settings file cannot turn on DNS or network updates without a local choice.
     data.cname=$('cname').checked;data.auto=$('auto').checked;
-    fill(data);note('Review the imported settings and click Save settings to apply them.');
+    fill(data);preview=true;
+    banner('These imported settings are shown but not saved. Switches won’t save one by one until you decide.',
+      [['Save settings',()=>run('settings',values()),true],['Discard',()=>run('info')]]);
   }catch{note('Invalid settings file.');}
   $('file').value='';
 };
@@ -99,7 +127,11 @@ function el(tag,label,parent) {
   elem.textContent=label;parent.append(elem);return elem;
 }
 const groups={ads:'Ads',privacy:'Privacy',cookies:'Cookie notices',social:'Social widgets',annoyances:'Annoyances',regions:'Regions and languages'};
+// Groups open by default the first time; after that they stay as left.
 const open=new Set(['ads','privacy']);
+let first=true;
+// The last failed update for each list, shown on its row.
+const failed={};
 let last=null,labels={Personal:'My filters',Georgian:'Georgian filters'};
 // Built-in list versions are YYYYMMDDHHMM in UTC.
 const versionDate=v=>/^\d{12}$/.test(v)?new Date(Date.UTC(+v.slice(0,4),+v.slice(4,6)-1,+v.slice(6,8))).toLocaleDateString(undefined,{timeZone:'UTC'}):'';
@@ -128,8 +160,10 @@ function render(r) {
     const on=items.filter(c=>r.enabled.includes(c.name)).length+(group==='regions'&&r.ge?1:0);
     const total=items.length+(group==='regions'?1:0);
     const details=el('details','',box);details.className='group';details.dataset.group=group;
-    details.open=open.has(group) || on>0;
-    details.ontoggle=()=>details.open?open.add(group):open.delete(group);
+    if(first && on) open.add(group);
+    details.open=open.has(group);
+    // Searching opens groups for a moment; that isn't the person's choice.
+    details.ontoggle=()=>{if(!$('listSearch').value.trim()) details.open?open.add(group):open.delete(group);};
     const summary=el('summary',title,details);
     const count=el('span',on+' of '+total+' on',summary);count.className='count'+(on?' some':'');
     if(group==='regions') row(details,{key:'Georgian',label:'Georgian · Fari Guard',on:!!r.ge,builtIn:true,
@@ -139,12 +173,15 @@ function render(r) {
     for(const c of items) {
       const n=c.name,active=r.enabled.includes(n),built=r.builtIn?.[n],failure=r.failures[n];
       const when=built?.inUse?'Built-in copy from '+versionDate(built.version):r.dates[n]?'Updated '+new Date(r.dates[n]).toLocaleDateString():'';
-      row(details,{key:n,label:c.label,on:active,builtIn:!!built,home:c.home,bad:!!failure,
-        meta:failure?'Not in use: '+failure+'. Update it or turn it off.':!active?'Off':[when,rules(r.stats[n])].filter(Boolean).join(', '),
+      const meta=failure?'Not in use: '+failure+'. Update it or turn it off.':!active?'Off':
+        failed[n]?'Couldn’t update: '+failed[n]+'. Still using '+(when?when.toLowerCase():'the saved copy')+'.':
+        [when,rules(r.stats[n])].filter(Boolean).join(', ');
+      row(details,{key:n,label:c.label,on:active,builtIn:!!built,home:c.home,bad:!!failure||!!(active&&failed[n]),meta,
         update:active?()=>listAction('fetchList',{name:n}):null,
         toggle:on=>listAction(on?(built?'enable':'fetchList'):'drop',{name:n})});
     }
   }
+  first=false;
   search();
   report(r);
 }
@@ -175,10 +212,11 @@ function search() {
       if(!line.hidden) shown++;
     }
     g.hidden=!shown;
-    if(q && shown) g.open=true;
+    g.open=q?shown>0:open.has(g.dataset.group);
   }
   if(q && !$('sources').querySelector('.group:not([hidden])')) {
-    if(!$('noMatch')) {const p=el('p','No list matches “'+$('listSearch').value.trim()+'”.',$('sources'));p.id='noMatch';p.className='empty';}
+    const p=$('noMatch')||el('p','',$('sources'));p.id='noMatch';p.className='empty';
+    p.textContent='No list matches “'+$('listSearch').value.trim()+'”.';
   } else $('noMatch')?.remove();
 }
 $('listSearch').oninput=search;
@@ -192,15 +230,22 @@ async function listAction(action,extra={}) {
     const r=await browser.runtime.sendMessage({action,...extra});
     if(r.error) throw Error(r.error);
     if(action==='filters') $('customRules').value=r.custom;
+    if(action==='refreshLists') {
+      for(const n of Object.keys(failed)) delete failed[n];
+      Object.assign(failed,r.errors||{});
+    }
+    if(action==='fetchList') delete failed[extra.name];
     render(r);
     if(action==='refreshLists') {
-      const failed=Object.keys(r.errors||{}).map(n=>labels[n]||n);
-      note((r.updated.length?'Updated '+r.updated.length+(r.updated.length===1?' list.':' lists.'):'Every list is up to date.')+
-        (failed.length?' Could not update '+failed.join(', ')+'.':''));
+      const names=Object.keys(r.errors||{}).map(n=>labels[n]||n), count=r.updated.length;
+      // Only say everything is current when every check worked.
+      note((count?'Updated '+count+(count===1?' list.':' lists.'):names.length?'No list was updated.':'Every list is up to date.')+
+        (names.length?' Couldn’t update '+names.join(', ')+'. Those keep their current copy.':''));
     } else if(action!=='filters') note(({drop:name+' turned off.',enable:name+' turned on.',fetchList:name+' is up to date.',
       georgian:extra.ge?'Georgian filters turned on.':'Georgian filters turned off.'})[action]||'Filters updated. Reload open pages to refresh hidden elements.');
   } catch(e) {
     note(e.message+' Existing filters are unchanged.');
+    if(action==='fetchList' && last?.enabled.includes(extra.name)) failed[extra.name]=e.message.replace(/\.$/,'');
     if(last) render(last);
   }
   finally {busy(false);}
