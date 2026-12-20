@@ -208,4 +208,20 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.Temporar
         driver.get(url+'navigation-allowed-again')
         assert driver.find_element('id','reached').is_displayed()
         print('Firefox passed document blocking, exceptions and dynamic sponsored card checks')
+    # Private browsing: every window in this profile is private. The unmodified
+    # release must block requests and hide elements there too.
+    private = Options()
+    private.add_argument('-headless')
+    private.set_preference('browser.privatebrowsing.autostart', True)
+    with webdriver.Firefox(options=private) as driver:
+        hits.clear()
+        driver.get(url)
+        assert '/pagead/fixture.js' in hits, hits
+        addon = driver.install_addon(str(xpi), temporary=True)
+        hits.clear()
+        driver.refresh()
+        WebDriverWait(driver,10).until(lambda d: not d.find_element('css selector','.ad-banner').is_displayed())
+        assert driver.find_element('id','news').is_displayed()
+        assert '/normal.js' in hits and '/pagead/fixture.js' not in hits, hits
+        print('Firefox passed network and element hiding checks in a private window')
     server.shutdown()

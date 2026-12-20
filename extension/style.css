@@ -27,6 +27,7 @@ input{accent-color:#14745d;width:16px;height:16px;vertical-align:middle;margin:0
 #trial:not(:empty){padding:13px;background:var(--wash);border-radius:12px;margin-bottom:14px;overflow-wrap:anywhere}
 #trial button{margin-right:6px}
 #status:not([hidden]){padding:12px;background:var(--wash);border-radius:10px;color:var(--ink)}
+.note:not([hidden]){margin:10px 0 0;padding:9px 11px;background:var(--wash);border-radius:10px;color:var(--ink);font-size:12px}
 .settings main,.settings header{max-width:760px;margin:auto}.settings header{background:transparent;padding-top:32px}
 h1{letter-spacing:-1.3px;font-size:30px;margin:10px 0}h2{margin:0 0 12px;font-size:17px}
 .settings section{margin:14px 0;border:1px solid var(--line);background:var(--card);padding:20px;border-radius:15px}

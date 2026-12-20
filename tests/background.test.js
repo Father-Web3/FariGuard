@@ -2,7 +2,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
-const listeners={},db={};
+const listeners={},db={},privateTabs=new Set();
 const event=k=>({addListener:fn=>listeners[k]=fn});
 const browser={
   storage:{local:{get:async()=>db,set:async o=>Object.assign(db,o)}},
@@ -11,7 +11,7 @@ const browser={
   browserAction:{setBadgeText:async()=>{},setBadgeBackgroundColor:async()=>{}},
   webRequest:{onBeforeRedirect:event('redirect'),onBeforeRequest:event('filter')},
   webNavigation:{onCommitted:event('commit'),onCreatedNavigationTarget:event('new')},
-  tabs:{onRemoved:event('closed'),get:async id=>({id,active:true,url:'https://news.test/'})}
+  tabs:{onRemoved:event('closed'),get:async id=>({id,active:true,url:'https://news.test/',incognito:privateTabs.has(id)})}
 };
 const engine=require('../extension/engine.js');
 // Small stand-ins for the built-in lists keep these tests independent of list updates.
@@ -31,7 +31,8 @@ test('startup, per-tab protection, repair, persistence and reset',async()=>{
   await request({url:'https://news.test/',type:'main_frame'});
   listeners.commit({tabId:1,frameId:0,url:'https://news.test/'});
   assert.ok(request().cancel);
-  assert.equal(request({incognito:true}).cancel,undefined);
+  // Private tabs are filtered too. Tab 3 has no page, so nothing is recorded.
+  assert.ok(request({tabId:3,incognito:true,documentUrl:'https://news.test/'}).cancel);
   const p=await msg('read'); assert.ok(!p.error,p.error); assert.equal(p.blocked,1);
   assert.ok((await msg('test',{key:p.rows[0].key,seconds:30})).ok);
   assert.equal(request().cancel,undefined);
@@ -288,4 +289,29 @@ test('built-in lists apply from the first start and turn off and on without down
   assert.ok(!r.error,r.error);assert.ok(r.enabled.includes('EasyList'));
   assert.ok(ad());
   assert.ok((await msg('enable',{name:'Turkish'})).error);
+});
+test('private windows are protected, and nothing from them is saved',async()=>{
+  await msg('forget');
+  privateTabs.add(7);
+  listeners.commit({tabId:7,frameId:0,url:'https://news.test/'});
+  const saved=JSON.stringify(db);
+  const blocked=()=>request({tabId:7,incognito:true}).cancel;
+  assert.ok(blocked());
+  const send=extra=>listeners.message({id:7,site:'news.test',...extra},{url:'moz-extension://test/popup.html'});
+  const r=await send({action:'read'});
+  assert.ok(!r.error,r.error);assert.equal(r.private,true);assert.equal(r.blocked,1);
+  // A temporary test works there and lives only in memory.
+  assert.ok((await send({action:'test',key:r.rows[0].key,seconds:30})).ok);
+  assert.equal(blocked(),undefined);
+  assert.ok((await send({action:'undo'})).ok);
+  assert.ok(blocked());
+  for(const action of ['profile','keep','block','remove','unhide'])
+    assert.match((await send({action,mode:'off',types:[],key:r.rows[0].key})).error,/private window/,action);
+  const hide=await listeners.message({action:'hide',selector:'.x'},{url:'https://news.test/',tab:{id:7},frameId:0});
+  assert.match(hide.error,/private window/);
+  // Element hiding still reaches private pages.
+  const css=await listeners.message({action:'styles'},{url:'https://news.test/',tab:{id:7},frameId:0});
+  assert.equal(css.ads,true);
+  assert.equal(JSON.stringify(db),saved,'nothing written to storage');
+  listeners.closed(7);privateTabs.delete(7);
 });
