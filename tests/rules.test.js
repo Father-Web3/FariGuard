@@ -64,6 +64,7 @@ test('unsafe, conditional or unsupported rules fail closed at parse time',()=>{
   assert.equal(x.stats.Sample.network+x.stats.Sample.cosmetic,0);
 });
 test('Georgian starter pack is opt-in and scoped to .ge',async()=>{
+  Feeds.install({Georgian:require('node:fs').readFileSync('extension/georgian.txt','utf8')});
   const data={custom:'',ge:false,lists:{},dates:{}};
   assert.equal(Feeds.build(data).styles('paper.ge').hide.length,0);
   const {index}=await Feeds.edit(data,{action:'rules',custom:'',ge:true});

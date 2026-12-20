@@ -11,22 +11,9 @@ const Feeds=(()=>{
     // EasyList's cookie-banner list, off until enabled. Hosted by its author.
     Cookies:'https://secure.fanboy.co.nz/fanboy-cookiemonster.txt'
   };
-  const georgian=[
-    'ge##[aria-label="რეკლამა"]',
-    'ge##[data-advertisement-id]',
-    'ge##.reklama-banner',
-    'ge##.sponsor-label:has-text(რეკლამა)',
-    'ge##.ad-label:has-text(ფასიანი რეკლამა)',
-    'ge##.reklamis-bloki',
-    'ge##.reklama-block',
-    'ge##.banner-reklama',
-    'ge##.ad-place-holder',
-    'ge##[id^="reklama_"]',
-    'ge##[class^="reklama-"]',
-    '/reklama/banners/*$image,domain=ge',
-    '/reklama/ads.js$script,domain=ge',
-    '/reklama/popup/*$popup,domain=ge'
-  ].join('\n');
+  // Fari Guard's Georgian filters live in georgian.txt, loaded with the
+  // built-in lists. Off until the user turns them on.
+  let georgian='';
   // EasyList and EasyPrivacy ship inside the package and are on by default.
   // The packaged copy is used until the user downloads a newer one, and
   // nothing is fetched unless the user asks or turns on daily checks.
@@ -37,6 +24,7 @@ const Feeds=(()=>{
   const version=body=>Number(/^! Version: (\d{12})\s*$/m.exec(body.slice(0,4000))?.[1] || 0);
   const stamp=ms=>Number.isFinite(ms) ? Number(new Date(ms).toISOString().slice(0,16).replace(/\D/g,'')) : 0;
   function install(texts) {
+    if(typeof texts.Georgian==='string' && texts.Georgian.slice(0,600).includes('! Title: Fari Guard Georgian filters')) georgian=texts.Georgian;
     for(const [name,body] of Object.entries(texts))
       if(Object.hasOwn(bundled,name) && typeof body==='string' && body.slice(0,4000).includes('! Title: '+name)) packaged[name]=body;
   }

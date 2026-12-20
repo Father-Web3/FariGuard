@@ -185,6 +185,12 @@ const Filters = (() => {
       let selector=payload.trim();
       let kind=operator.replace('@','');
       if(kind!=='##' && !sites?.yes.length) return;
+      // uBO's ##selector:style(declarations) means #$#selector { declarations }
+      // and goes through the same checks. Only for named sites.
+      if(kind==='##' && sites?.yes.length) {
+        const styled=selector.match(/^(.+?):style\(([^()]+)\)$/);
+        if(styled) {kind='#$#';selector=styled[1].trim()+' { '+styled[2]+' }';}
+      }
       if(kind==='#$#') {
 
         const parts=selector.match(/^([^{}]+)\{([^{}]+)\}$/);

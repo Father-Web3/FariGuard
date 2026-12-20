@@ -128,9 +128,10 @@
   }
   const ready=(async()=>{
     const read=path=>fetch(api.runtime.getURL(path)).then(r=>r.text());
-    const [local,raw,suffixes,easyList,easyPrivacy,malware]=await Promise.all([db.get(['config','list','filters','malware']),
+    const [local,raw,suffixes,easyList,easyPrivacy,malware,georgian]=await Promise.all([db.get(['config','list','filters','malware']),
       read('light.txt'),read('public_suffix_list.dat').catch(()=>''),
-      read('easylist.txt').catch(()=>''),read('easyprivacy.txt').catch(()=>''),read('malware.txt').catch(()=>'')]);
+      read('easylist.txt').catch(()=>''),read('easyprivacy.txt').catch(()=>''),read('malware.txt').catch(()=>''),
+      read('georgian.txt').catch(()=>'')]);
     for(const [text,source] of [[malware,'built in'],[local.malware,'downloaded']]) {
       if(!text) continue;
       try {
@@ -139,7 +140,7 @@
         if(list.updated>danger.updated) danger={...list,source};
       } catch(e) {console.warn('Malware list unusable',e.message);}
     }
-    Feeds.install({EasyList:easyList,EasyPrivacy:easyPrivacy});
+    Feeds.install({EasyList:easyList,EasyPrivacy:easyPrivacy,Georgian:georgian});
     // Base protection must still start if the optional suffix index is damaged.
     try {FilterSyntax.installSuffixes(suffixes);}
     catch {console.warn('Entity filters disabled. Missing public suffix data.');}

@@ -1,0 +1,66 @@
+[Adblock Plus 2.0]
+! Title: Fari Guard Georgian filters
+! Description: Ads, popups and trackers on Georgian websites and the Georgian movie sites people use. Off until you turn it on in Settings → Personal rules and Georgian filters.
+! Homepage: https://github.com/Father-Web3/FariGuard
+! License: GPL-3.0, like the rest of Fari Guard
+!
+! ===== .ge websites =====
+ge##[aria-label="რეკლამა"]
+ge##[data-advertisement-id]
+ge##.reklama-banner
+ge##.sponsor-label:has-text(რეკლამა)
+ge##.ad-label:has-text(ფასიანი რეკლამა)
+ge##.reklamis-bloki
+ge##.reklama-block
+ge##.banner-reklama
+ge##.ad-place-holder
+ge##[id^="reklama_"]
+ge##[class^="reklama-"]
+/reklama/banners/*$image,domain=ge
+/reklama/ads.js$script,domain=ge
+/reklama/popup/*$popup,domain=ge
+
+! ===== mykadri =====
+||mykadri.*/preroll/
+||hdd.mykadri.com^
+||img.mykadri.click/asvla
+||img.mykadri.click/ad*.png
+mykadri.*##.mykadri-catfish
+mykadri.*##.mykadri-device-banner
+mykadri.*##.avc-asvla
+mykadri.*##a[href*="slotebi.co"]
+
+! ===== kinolab =====
+||kinolab.cc/preroll/
+||ftp.kinolab.cc/ads/
+||kinolab.cc/templates/kinolab-1/baner/
+kinolab.cc##.top-banner
+kinolab.cc##.c-baner-1
+kinolab.cc##.avc-asvla
+kinolab.cc##a[href*="crocoslots"]
+kinolab.cc##a[href*="asvla-show"]
+
+! ===== mykino =====
+mykino.cc##.promo-banner
+mykino.cc##.detail-age-warning
+mykino.cc##html.detail-age-warning-open:style(overflow: auto !important)
+mykino.cc##body.detail-age-warning-open:style(overflow: auto !important)
+mykino.cc##body.detail-age-warning-open #cinema iframe:style(visibility: visible !important)
+
+! ===== mondostudio =====
+||mondostudio.net/engine/modules/player/pre/
+||mondostudio.net/engine/modules/player/rol/amindi.xml
+||mondostudio.net/uploads/pc/ambs/*.webp
+
+! ===== ad / casino / tracking domains =====
+||asvla.com^
+||asvla.tv^
+||statline.cc^
+||rek.saitebi.org/ambs/vd/General.mp4
+||openy.videowebsitevideo5161.work^
+||cdn.7kprtners.com^
+||vsembed.ru^
+||cloudorchestranova.com^
+||adjaranetto.com/_next/static/chunks/aee6c7720838f8a2.js
+! stravers.live is also a backup movie player on kinolab/mykino. Delete the next line if that player won't load
+||stravers.live^
