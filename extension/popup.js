@@ -51,8 +51,9 @@ function view(repair) {
 }
 function describe() {
   // A new shared choice tightens protection across a domain by default.
-  // Turning protection off starts with the current hostname only.
-  if(scope.eligible && !scope.touched && !scope.exact && !scope.shared) $('family').checked=mode!=='off';
+  // Turning protection off starts with the current hostname only, also when
+  // the site follows a profile shared with its domain.
+  if(scope.eligible && !scope.touched && !scope.exact) $('family').checked=mode!=='off';
   let note=help[mode];
   if(mode==='off' && scope.eligible && $('family').checked) note+=' This turns off protection on every '+scope.family+' subdomain.';
   $('description').textContent=note;$('custom').hidden=mode!=='custom';$('clean').disabled=mode==='off';
@@ -112,9 +113,17 @@ async function load() {
   saved={mode:data.mode,clean:data.clean,family:$('family').checked,types:data.types};pending();
   if(data.test) {
     view(true);const t=$('trial');
-    text(t,'Did this fix the site?','b');
-    text(t,data.test.key.replaceAll('|',' · ')+' · '+(data.test.until?'until '+new Date(data.test.until).toLocaleTimeString():'this tab'));
-    button(t,'Keep on site',()=>change('keep')).disabled=!!data.private;button(t,'Undo',()=>change('undo'));
+    const what=data.test.key.replaceAll('|',' · ');
+    if(data.test.ended) {
+      // An ended trial no longer applies, but it can still be kept.
+      text(t,'The trial has ended. Did it fix the site?','b');
+      text(t,what+' · ended '+new Date(data.test.until).toLocaleTimeString());
+      button(t,'Keep on site',()=>change('keep')).disabled=!!data.private;button(t,'Dismiss',()=>change('undo'));
+    } else {
+      text(t,'Did this fix the site?','b');
+      text(t,what+' · '+(data.test.until?'until '+new Date(data.test.until).toLocaleTimeString():'this tab'));
+      button(t,'Keep on site',()=>change('keep')).disabled=!!data.private;button(t,'Undo',()=>change('undo'));
+    }
   }
   if(!data.rows.length) text($('rows'),'No blocked requests recorded on this page.');
   const priority=['media','sub_frame','xmlhttprequest','script'];
@@ -124,7 +133,7 @@ async function load() {
     const detail=text(item,'','div');text(detail,row.host,'b');
     text(detail,(labels[row.type]||row.type)+' × '+row.count+' · '+row.reason,'small');
     const b=button(item,'Try',()=>change('test',{key:row.key,seconds:Number($('duration').value)}));
-    b.disabled=!!data.test;
+    b.disabled=!!data.test && !data.test.ended;
   }
   if(data.rules.length) text($('saved'),'Saved exceptions','h3');
   for(const k of data.rules) {

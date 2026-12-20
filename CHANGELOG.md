@@ -2,6 +2,15 @@
 
 ## 0.3.9 · unreleased
 
+A stability release, from an outside review of 0.3.8.
+
+- Settings: a switch saves only itself. Before, flipping one while Settings was still loading could save empty block and allow lists and turn other switches off. Switches now wait until Settings has loaded, and unsaved edits in the domain lists stay put.
+- Startup: if Firefox can't read or write the extension's storage, the built-in lists still protect. Before, a failed save during the 0.3.8 upgrade could leave filtering off while Settings showed full list counts.
+- Update all and the daily check: one list that can't be read no longer stops the others from updating. Nothing is rebuilt when no list changed, and the malware list downloads once per check, also when the domain list fails.
+- A downloaded list older than the copy in use is never applied, using EasyList's version or AdGuard's update time.
+- Off on a site that follows a domain-wide profile starts with that site only, like everywhere else.
+- Fix this site: a trial keeps working through a step on another site, such as a login or payment page, and an ended trial can still be kept for 10 minutes.
+- The marker on hidden sponsored items is different in every tab, so pages in a private and a normal window can't compare it.
 - Fix this site: the note under the time picker has room to breathe.
 
 ## 0.3.8 · December 20, 2026

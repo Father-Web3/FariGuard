@@ -76,3 +76,34 @@ test('Update all puts back a download with almost no rules',async()=>{
   assert.deepEqual(updated,[]);assert.equal(errors.German,'Too few usable rules');
   assert.equal(next.lists.German,saved.lists.German);assert.ok(blocks(index,'keep1.test'));
 });
+
+const dated=(title,prefix,when)=>body(title,prefix).replace('! Expires: 5 days','! TimeUpdated: '+when+'\n! Expires: 5 days');
+
+test('Update all still updates healthy lists when one breaks compiling',async()=>{
+  const saved={...fresh(),lists:{German:body('AdGuard German filter','old'),Dutch:body('AdGuard Dutch filter','nl-old')},dates:{German:1,Dutch:1}};
+  // Far past the total line limit, so compiling it throws.
+  const huge='[Adblock Plus 2.0]\n! Title: AdGuard Dutch filter\n'+'||huge.test^\n'+'!x\n'.repeat(1000001);
+  const get=async name=>name==='German'?body('AdGuard German filter','new'):huge;
+  const {index,next,errors,updated}=await Feeds.refresh(saved,Feeds.build(saved),get);
+  assert.deepEqual(updated,['German']);
+  assert.match(errors.Dutch,/Too many filter lines/);
+  assert.ok(blocks(index,'new1.test'));assert.ok(blocks(index,'nl-old1.test'));
+  assert.equal(next.lists.Dutch,saved.lists.Dutch);
+});
+
+test('Update all skips compiling when nothing changed',async()=>{
+  const saved={...fresh(),lists:{German:body('AdGuard German filter','same')},dates:{German:1}};
+  const previous=Feeds.build(saved);
+  const r=await Feeds.refresh(saved,previous,async()=>saved.lists.German);
+  assert.equal(r.index,previous);assert.equal(r.next,saved);assert.deepEqual(r.updated,[]);
+});
+
+test('an older copy never replaces a newer one',async t=>{
+  const saved={...fresh(),lists:{German:dated('AdGuard German filter','newer','2026-12-20T10:00:00+00:00')},dates:{German:1}};
+  const stale=dated('AdGuard German filter','stale','2026-12-18T10:00:00+00:00');
+  const r=await Feeds.refresh(saved,Feeds.build(saved),async()=>stale);
+  assert.deepEqual(r.updated,[]);assert.equal(r.next.lists.German,saved.lists.German);
+  const url='https://raw.githubusercontent.com/AdguardTeam/FiltersRegistry/master/platforms/extension/ublock/filters/6.txt';
+  t.after(serve({[url]:stale}));
+  await assert.rejects(Feeds.edit(saved,{action:'fetchList',name:'German'}),/copy in use is newer/);
+});

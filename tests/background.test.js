@@ -186,6 +186,11 @@ test('pending navigation retains old profile, counters and trial until commit', 
   assert.ok(request({type:'beacon',frameId:0,documentUrl:'https://news.test/'}).cancel);
   await startPage();
   assert.equal((await msg('read')).blocked,0);
+  // A step through another site doesn't end the trial: back on news.test it
+  // still applies and can still be kept.
+  assert.equal(request().cancel,undefined);
+  assert.equal((await msg('read')).test.key,'ads.doubleclick.net|image');
+  await msg('undo');
   assert.ok(request().cancel);
 });
 
@@ -346,4 +351,61 @@ test('a malware site gets the warning page, and Continue anyway is per tab',asyn
   await settings({malware:false});
   assert.equal(visit(1).redirectUrl,undefined);
   await settings({});
+});
+
+test('a switch saves only itself and leaves the domain lists alone',async()=>{
+  await settings({block:'kept-block.test',allow:'kept-allow.test',fonts:true,badge:true});
+  const r=await msg('flag',{key:'cosmetic',value:false});
+  assert.ok(!r.error,r.error);
+  assert.equal(r.config.cosmetic,false);
+  assert.equal(r.config.fonts,true);assert.equal(r.config.badge,true);assert.equal(r.config.malware,true);
+  assert.deepEqual([...db.config.block],['kept-block.test']);assert.deepEqual([...db.config.allow],['kept-allow.test']);
+  assert.match((await msg('flag',{key:'sites',value:true})).error,/Unknown setting/);
+  assert.match((await msg('flag',{key:'fonts',value:'yes'})).error,/Unknown setting/);
+  // A page can't change settings this way.
+  assert.equal(await listeners.message({action:'flag',key:'malware',value:false},{url:'https://news.test/',tab:{id:1}}),undefined);
+  assert.equal(db.config.malware,true);
+  await settings({});
+});
+
+test('each tab gets its own page marker',async()=>{
+  const inserted=[];
+  browser.tabs.insertCSS=async(id,options)=>inserted.push({id,options});
+  try {
+    await msg('forget');await settings({});
+    await msg('rules',{custom:'news.test##.label:has-text(Sponsored)'});
+    const one=await listeners.message({action:'styles'},{frameId:0,url:'https://news.test/',tab:{id:1}});
+    request({tabId:8,url:'https://news.test/',type:'main_frame',method:'GET',requestId:'tab8'});
+    listeners.commit({tabId:8,frameId:0,url:'https://news.test/'});
+    const two=await listeners.message({action:'styles'},{frameId:0,url:'https://news.test/',tab:{id:8}});
+    assert.match(one.marker,/^data-fari-/);assert.match(two.marker,/^data-fari-/);
+    assert.notEqual(one.marker,two.marker);
+    listeners.closed(8);
+  } finally {delete browser.tabs.insertCSS;await msg('rules',{custom:''});}
+});
+
+test('an ended trial no longer applies but can be kept for 10 minutes',async()=>{
+  const realNow=vm.runInContext('Date.now',context);
+  const shift=ms=>{context.__now=realNow;context.__shift=ms;vm.runInContext('Date.now=()=>__now()+__shift',context);};
+  try {
+    await msg('forget');await settings({});await startPage();
+    assert.ok(request().cancel);
+    const key=(await msg('read')).rows[0].key;
+    assert.ok((await msg('test',{key,seconds:30})).ok);
+    assert.equal(request().cancel,undefined);
+    shift(60000);
+    assert.ok(request().cancel,'the trial ended');
+    const r=await msg('read');
+    assert.equal(r.test.key,key);assert.equal(r.test.ended,true);
+    await msg('keep');
+    assert.equal(request().cancel,undefined,'kept after the trial ended');
+    await msg('remove',{key});
+    assert.ok((await msg('test',{key,seconds:30})).ok);
+    shift(20*60000);
+    assert.equal((await msg('read')).test,undefined);
+    assert.match((await msg('keep')).error,/more than 10 minutes/);
+  } finally {
+    context.__restore=realNow;vm.runInContext('Date.now=__restore',context);
+    await msg('forget');
+  }
 });

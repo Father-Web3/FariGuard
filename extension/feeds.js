@@ -50,6 +50,17 @@ const Feeds=(()=>{
   // counts from the moment it was saved.
   const version=body=>Number(/^! Version: (\d{12})\s*$/m.exec(body.slice(0,4000))?.[1] || 0);
   const stamp=ms=>Number.isFinite(ms) ? Number(new Date(ms).toISOString().slice(0,16).replace(/\D/g,'')) : 0;
+  // When a list was published, as YYYYMMDDHHMM in UTC: EasyList's version,
+  // or AdGuard's TimeUpdated line. 0 when the list doesn't say.
+  function issued(body) {
+    const head=String(body).slice(0,4000), v=version(head);
+    if(v) return v;
+    const t=/^! TimeUpdated:\s*(\S+)\s*$/m.exec(head)?.[1], ms=t?Date.parse(t):NaN;
+    return Number.isFinite(ms)?stamp(ms):0;
+  }
+  // A download older than the copy in use is never applied, so a stale
+  // mirror can't roll a list back.
+  const older=(body,before)=>!!before && issued(body)>0 && issued(before)>0 && issued(body)<issued(before);
   // 0.3.7 turns the Georgian filters on by default. Settings saved by an
   // earlier version get them on once; after that the person's choice stays.
   function upgrade(saved) {
@@ -178,7 +189,7 @@ const Feeds=(()=>{
       } else {
         const body=await download(m.name), previous=current(saved,m.name);
         if(previous && body.length<previous.length*0.6) throw Error('List shrank unexpectedly. Previous version retained.');
-        if(packaged[m.name] && version(body) && version(body)<version(packaged[m.name])) throw Error('The built-in copy is newer. Kept it.');
+        if(older(body,previous) || older(body,packaged[m.name])) throw Error('The copy in use is newer. Kept it.');
         next.lists[m.name]=body;next.dates[m.name]=Date.now();delete next.off[m.name];
       }
     }
@@ -201,33 +212,52 @@ const Feeds=(()=>{
     return {index,next};
   }
   // Daily checks and Update all: download every list that is on, then
-  // compile once. A list that fails keeps its previous text.
+  // compile once. A list that fails keeps its previous text, and one bad
+  // list never stops the others from updating.
   async function refresh(saved,previous,get=download) {
-    const next={...saved,lists:{...saved.lists},dates:{...saved.dates}}, errors={}, fresh=[];
+    const errors={}, downloads=new Map();
     for(const name of active(saved)) {
       try {
         const body=await get(name), before=current(saved,name);
         if(before && body.length<before.length*0.6) throw Error('List shrank unexpectedly');
-        if(packaged[name] && version(body) && version(body)<version(packaged[name])) continue;
+        if(older(body,before) || older(body,packaged[name])) continue;
         if(body===before) continue;
-        next.lists[name]=body;next.dates[name]=Date.now();fresh.push(name);
+        downloads.set(name,body);
       } catch(error) {errors[name]=error.message;}
     }
+    // Nothing new: keep the filters in use and skip compiling.
+    if(!downloads.size) return {index:previous,next:saved,errors,updated:[]};
     const failures={...previous?.failures};
-    for(const name of fresh) delete failures[name];
-    let input=sources(next);
-    for(const name of Object.keys(failures)) delete input[name];
-    let index=Filters.compile(input);
+    for(const name of downloads.keys()) delete failures[name];
+    const next={...saved,lists:{...saved.lists},dates:{...saved.dates}};
+    const apply=name=>{next.lists[name]=downloads.get(name);next.dates[name]=Date.now();};
+    const restoreList=name=>{
+      if(Object.hasOwn(saved.lists,name)) {next.lists[name]=saved.lists[name];next.dates[name]=saved.dates[name];}
+      else {delete next.lists[name];delete next.dates[name];}
+    };
+    const build=()=>{const input=sources(next);for(const name of Object.keys(failures)) delete input[name];return Filters.compile(input);};
+    let fresh=[...downloads.keys()], index;
+    for(const name of fresh) apply(name);
+    try {index=build();}
+    catch {
+      // Something new broke compiling. Add the new copies one at a time and
+      // put back only the ones that fail.
+      for(const name of fresh) restoreList(name);
+      const accepted=[];
+      for(const name of fresh) {
+        apply(name);
+        try {build();accepted.push(name);}
+        catch(error) {errors[name]=error.message;restoreList(name);}
+      }
+      fresh=accepted;index=build();
+    }
     // A download that compiles to almost nothing is put back.
     const weak=fresh.filter(name=>{const s=index.stats[name];return !s || s.network+s.cosmetic+s.duplicates<100;});
-    for(const name of weak) {
-      errors[name]='Too few usable rules';
-      if(saved.lists[name]) {next.lists[name]=saved.lists[name];next.dates[name]=saved.dates[name];}
-      else {delete next.lists[name];delete next.dates[name];}
-    }
-    if(weak.length) {input=sources(next);for(const name of Object.keys(failures)) delete input[name];index=Filters.compile(input);}
+    for(const name of weak) {errors[name]='Too few usable rules';restoreList(name);}
+    if(weak.length) index=build();
     index.failures=failures;
-    return {index,next,errors,updated:fresh.filter(n=>!weak.includes(n))};
+    const updated=fresh.filter(n=>!weak.includes(n));
+    return {index,next,errors,updated};
   }
   return {build,restore,report,edit,refresh,readBase,install,active,readMalware,downloadMalware,upgrade};
 })();

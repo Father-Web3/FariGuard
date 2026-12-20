@@ -24,12 +24,10 @@ window.addEventListener('hashchange',show);show();
 $('appVersion').textContent='Version '+browser.runtime.getManifest().version;
 
 // ---------- Switches and domain lists ----------
-// Switches save as soon as they change. The domain lists keep what was last
-// saved until Save settings, so a switch never saves half-edited lists.
-let stored={block:'',allow:''};
+// Switches save as soon as they change. The domain lists save with Save settings.
 const joined=v=>Array.isArray(v)?v.join('\n'):v;
-function values(lists={block:$('block').value,allow:$('allow').value}){
-  return {...Object.fromEntries(flags.map(k=>[k,$(k).checked])),...lists};
+function values(){
+  return {...Object.fromEntries(flags.map(k=>[k,$(k).checked])),block:$('block').value,allow:$('allow').value};
 }
 function fill(data){
   for(const k of flags) $(k).checked=data[k];
@@ -46,11 +44,17 @@ async function run(action,extras={}) {
       (r.malware.source==='downloaded'?'downloaded':'built in')+', updated '+new Date(r.malware.updated).toLocaleDateString();
     if(['info','settings'].includes(action)) {
       fill(r.config);
-      stored={block:joined(r.config.block),allow:joined(r.config.allow)};
+      for(const k of flags) $(k).disabled=false;
     }
+    // A switch never touches the domain list editors, so unsaved edits stay.
+    if(action==='flag') for(const k of flags) $(k).checked=r.config[k];
     sites(r.config);
-    if(action!=='info') note(({update:'Domain list checked.',rollback:'Built-in domain list restored.',forget:'Site reset.'})[action]||'Settings saved.');
-  }catch(e){note(e.message);}
+    if(action!=='info') note(({update:'Domain list checked.',rollback:'Built-in domain list restored.',forget:'Site reset.',flag:'Saved.'})[action]||'Settings saved.');
+  }catch(e){
+    note(e.message);
+    // After a failed switch, show what is really saved.
+    if(action==='flag') run('info');
+  }
 }
 const profiles={balanced:'Balanced profile',streaming:'Streaming profile',strict:'Strict profile',maximum:'Maximum profile',custom:'Custom profile',off:'Protection off'};
 function sites(config) {
@@ -66,7 +70,11 @@ function sites(config) {
     el('button','Reset',row).onclick=()=>{if(confirm('Reset settings for '+name+'?')) run('forget',{site:name,family});};
   }
 }
-for(const k of flags) $(k).onchange=()=>run('settings',values(stored));
+// Each switch saves only itself, and only once Settings has loaded.
+for(const k of flags) {
+  $(k).disabled=true;
+  $(k).onchange=()=>run('flag',{key:k,value:$(k).checked});
+}
 $('save').onclick=()=>run('settings',values());
 for(const k of ['update','rollback']) $(k).onclick=()=>run(k);
 $('export').onclick=()=>{
