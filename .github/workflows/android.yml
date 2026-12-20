@@ -47,6 +47,9 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
+            adb root
+            sleep 3
+            adb wait-for-device
             adb install -r "$RUNNER_TEMP/firefox.apk"
             adb shell am set-debug-app --persistent org.mozilla.firefox
             adb reverse tcp:8765 tcp:8765

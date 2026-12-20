@@ -1,8 +1,9 @@
 """Install Fari Guard in Firefox for Android on an emulator and check it filters.
 
-Needs adb with one running emulator or device that has Firefox for Android
-(org.mozilla.firefox, or FARI_ANDROID_PACKAGE) set as the debug app, and
-`adb reverse tcp:PORT tcp:PORT`. Run by .github/workflows/android.yml.
+Needs adb running as root (`adb root`) with one emulator that has Firefox for
+Android (org.mozilla.firefox, or FARI_ANDROID_PACKAGE) set as the debug app,
+and `adb reverse tcp:PORT tcp:PORT`. geckodriver copies its configuration
+onto the device and changes its owner, which needs root. Run by .github/workflows/android.yml.
 
 Firefox for Android leaves thirdParty and incognito out of request details,
 so this checks Fari Guard's own third-party decision end to end: a rule

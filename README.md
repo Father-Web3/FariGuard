@@ -22,11 +22,15 @@ Fari (ფარი) means shield in Georgian. Fari Guard blocks ads, trackers an
 
 Fari Guard is waiting for review on Mozilla Add-ons. Once it's published there, you'll install it from Mozilla in one click and it will update itself. Until then:
 
+**On a computer**
+
 1. Download [FariGuard.zip](https://github.com/Father-Web3/FariGuard/releases/latest/download/FariGuard.zip) and keep it zipped. You can check it against [SHA256SUMS](https://github.com/Father-Web3/FariGuard/releases/latest/download/SHA256SUMS).
 2. In Firefox 140 or later, open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…** and choose the ZIP.
 3. Open the extensions menu (the puzzle piece) and pin **Fari Guard**. Click the shield on any site to choose its profile or fix a page.
 
 Firefox removes temporary add-ons when it restarts, so repeat step 2 after a restart. To protect private windows, open `about:addons`, choose Fari Guard and set **Run in Private Windows** to **Allow**. Use one ad blocker at a time.
+
+**On Android:** Fari Guard works in Firefox for Android 142 or later, and installs from the same Mozilla listing once it's published. The popup opens from the Firefox menu under Extensions. To hide something by hand, tap it, then tap **Hide**, or **Larger** to pick the box around it. Firefox on iPhone doesn't support extensions.
 
 ## How to use it
 

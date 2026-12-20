@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0 · unreleased
+
+- Firefox for Android. Fari Guard runs on Firefox for Android 142 or later, from the same Mozilla listing.
+  - The popup fills the screen on a phone.
+  - Settings shows its sections as a row you can scroll.
+  - Hide an element works by touch: tap what you want gone, then Hide, Larger or Cancel.
+- On Android, Firefox doesn't say whether a request is third party or from a private tab. Fari Guard works out third party from the site and request domains, and gets privacy from the tab. Until it knows a tab isn't private, it treats the tab as private.
+- A test installs Fari Guard in the current Firefox for Android on an emulator and checks that it blocks.
+
 ## 0.3.9 · December 20, 2026
 
 A stability release, from an outside review of 0.3.8.
