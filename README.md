@@ -1,6 +1,6 @@
 <p align="center"><img src="brand/fari-guard-github.png" width="720" alt="Fari Guard, a content blocker for Firefox"></p>
 
-<p align="center"><b>An ad and tracker blocker for Firefox, with a profile for every site and a Fix this site button for pages that break.</b></p>
+<p align="center"><b>An ad and tracker blocker for Firefox on computers and Android, with a profile for every site and a Fix this site button for pages that break.</b></p>
 
 <p align="center"><a href="https://github.com/Father-Web3/FariGuard/releases/latest/download/FariGuard.zip">Download for Firefox</a> · <a href="#install">How to install</a> · <a href="CHANGELOG.md">What's new</a> · <a href="PRIVACY.md">Privacy</a></p>
 
@@ -17,6 +17,7 @@ Fari (ფარი) means shield in Georgian. Fari Guard blocks ads, trackers an
 - **Georgian filters, on by default.** They cover .ge websites and the Georgian movie sites people use, like mykadri, kinolab, mykino and mondostudio.
 - **23 more lists, one switch away.** Cookie notices, social buttons, annoying pop-ups and 11 regional lists are in Settings, ready to turn on.
 - **Private windows.** Fari Guard protects them once you allow it, and saves nothing from them.
+- **Firefox for Android too.** The same extension runs on Android phones and tablets, with a phone-sized popup and touch-friendly hiding.
 
 ## Install
 
