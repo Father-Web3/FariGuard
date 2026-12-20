@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.8 · unreleased
+## 0.3.8 · December 20, 2026
 
 - A new look for the popup and Settings. Site profiles are buttons, each with a shield that fills with its strength. Settings has a sidebar with one section at a time and a colour for each section, and switches save right away.
 - 25 optional filter lists instead of 3, grouped like other blockers: ads, privacy, cookie notices, social widgets, annoyances, and regions and languages. Search finds a list by name. Each list shows how many of its rules are in use.
