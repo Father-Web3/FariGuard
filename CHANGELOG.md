@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.9 · unreleased
+## 0.3.9 · December 20, 2026
 
 A stability release, from an outside review of 0.3.8.
 
