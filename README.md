@@ -1,52 +1,91 @@
-<p align="center"><img src="brand/fari-guard-github.png" width="720" alt="Fari Guard · Content blocker for Firefox"></p>
+<p align="center"><img src="brand/fari-guard-github.png" width="720" alt="Fari Guard, a content blocker for Firefox"></p>
 
-**Fari Guard brings Georgian ad filters, per-site protection profiles and reversible timed exceptions to Firefox.** If a player or login breaks, try allowing one service for 30 seconds while everything else stays protected.
+<p align="center"><b>An ad and tracker blocker for Firefox, with a profile for every site and a Fix this site button for pages that break.</b></p>
 
-Fari means shield in Georgian (ფარი). The extension uses an original JavaScript engine with local filtering. No account is required. The Georgian filters are on by default. Turn them off in **Settings → Personal rules and Georgian filters**. They live in [`extension/georgian.txt`](extension/georgian.txt) and cover .ge websites and the Georgian movie sites people use: mykadri, kinolab, mykino and mondostudio, plus the ad, casino and tracking domains they load.
+<p align="center"><a href="https://github.com/Father-Web3/FariGuard/releases/latest/download/FariGuard.zip">Download for Firefox</a> · <a href="#install">How to install</a> · <a href="CHANGELOG.md">What's new</a> · <a href="PRIVACY.md">Privacy</a></p>
 
-## Install on Firefox desktop 140+
+Fari (ფარი) means shield in Georgian. Fari Guard blocks ads, trackers and pop-ups in Firefox with its own filtering engine, written from scratch. Everything happens on your computer. There's no account, no analytics and no ads.
 
-Fari Guard has been submitted to Mozilla Add-ons. Until the listing is published, install the GitHub release as a temporary add-on:
+<p align="center"><img src="brand/protection.png" width="320" alt="The Fari Guard popup on a news site: 24 requests blocked, and a button for each site profile"> &nbsp; <img src="brand/repair.png" width="320" alt="Fix this site, listing each blocked service with a Try button"></p>
 
-1. Download [FariGuard.zip](https://github.com/Father-Web3/FariGuard/releases/latest/download/FariGuard.zip) from the [latest release](https://github.com/Father-Web3/FariGuard/releases/latest). Keep it zipped. You can verify it against [SHA256SUMS](https://github.com/Father-Web3/FariGuard/releases/latest/download/SHA256SUMS).
-2. Open `about:debugging#/runtime/this-firefox` and choose **Load Temporary Add-on**. Select the ZIP.
-3. Pin the shield from the extensions menu and reload the sites you want to test.
+## What it does
 
-The GitHub ZIP is unsigned. Firefox unloads temporary extensions on restart and may discard their data. Use a test profile and avoid running multiple blockers together. The development branch contains changes beyond this release.
+- **Protects from the first page.** EasyList, EasyPrivacy, HaGeZi's list of ad and tracker domains, and a malware list are built in. Nothing has to download first.
+- **A profile for every site.** Choose how strict to be on each site with one click, from Balanced to Maximum, or turn protection off for just that site.
+- **Fix this site.** If a video, login or checkout stops working, see what was blocked and let one service through for a few minutes. Keep it only if it helped.
+- **Warns before malware sites.** Sites on the abuse.ch URLhaus list show a warning page first, with Go back and Continue anyway.
+- **Georgian filters, on by default.** They cover .ge websites and the Georgian movie sites people use, like mykadri, kinolab, mykino and mondostudio.
+- **23 more lists, one switch away.** Cookie notices, social buttons, annoying pop-ups and 11 regional lists are in Settings, ready to turn on.
+- **Private windows.** Fari Guard protects them once you allow it, and saves nothing from them.
 
-## Protection and Fix this site
+## Install
 
-<img src="brand/protection.png" width="355" alt="Protection tab showing profile and link cleaning settings"> <img src="brand/repair.png" width="355" alt="Fix this site showing timed service exceptions">
+Fari Guard is waiting for review on Mozilla Add-ons. Once it's published there, you'll install it from Mozilla in one click and it will update itself. Until then:
 
-Screenshots use illustrative site data.
+1. Download [FariGuard.zip](https://github.com/Father-Web3/FariGuard/releases/latest/download/FariGuard.zip) and keep it zipped. You can check it against [SHA256SUMS](https://github.com/Father-Web3/FariGuard/releases/latest/download/SHA256SUMS).
+2. In Firefox 140 or later, open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…** and choose the ZIP.
+3. Open the extensions menu (the puzzle piece) and pin **Fari Guard**. Click the shield on any site to choose its profile or fix a page.
 
-## Choose a profile
+Firefox removes temporary add-ons when it restarts, so repeat step 2 after a restart. To protect private windows, open `about:addons`, choose Fari Guard and set **Run in Private Windows** to **Allow**. Use one ad blocker at a time.
 
-| Profile | Behavior |
+## How to use it
+
+### Choose a profile
+
+Click the shield, then the profile you want. **Apply & reload** turns green when you've changed something.
+
+| Profile | What it blocks |
 | --- | --- |
-| Balanced | Block listed ad and tracker resources, selected ad paths and Firefox tracker matches. |
-| Streaming | Add restrictions on third-party pings, beacons and plug-ins while leaving ordinary video frames available. |
-| Strict | Add third-party script, frame, ping, beacon, object and strict tracker restrictions. |
-| Maximum | Deny third-party resources by default. Expect breakage. |
-| Custom | Choose additional third-party resource types to block. |
-| Off | Suspend protections within the selected scope. |
+| **Balanced** (default) | Known ads, trackers and ad placements. Pages work as usual. |
+| **Streaming** | Balanced, plus third-party beacons, pings and plug-ins. Video players keep working. |
+| **Strict** | Also third-party scripts, frames and tracking content. Some sites may break. |
+| **Maximum** | Every third-party request. Expect broken videos, logins and payments. |
+| **Custom** | Balanced, plus the request types you tick. |
+| **Off** | Nothing on this site. |
 
-A profile can cover a registrable domain and its subdomains, or only the current hostname. Tighter profiles start with the whole domain. **Off** starts with the current hostname only and warns you before turning protection off for a whole domain. Exact profiles take priority. Saved service exceptions and hidden elements stay on their original host. Settings lets you reset a shared profile separately.
+A profile can cover the whole domain, such as every `example.com` site, or just the one you're on. Turning a site **Off** starts with just that site, and asks before covering a whole domain.
 
-**Fix this site** shows blocked hosts, reasons, request types and counts. Pick a service to test for 30 seconds, 5 minutes, 1 hour or the current tab on this site. Each test reloads the page. Keep the exception only if it works and you trust that service. Page visits blocked by document filters are listed on the page you were leaving, so they can be tested the same way. The exception covers one destination hostname and resource type on one site. Only one trial runs at a time per tab. Expiry affects future requests. Reload to remove code that already ran.
+### Fix a page that broke
 
-**Hide an element** lets you click an unwanted element. Escape cancels. Undo hide removes the most recent rule on that site. Saved positions can change when a website redesigns its layout.
+Open **Fix this site** in the popup. It lists everything blocked on the page, and why. Pick how long to allow one service: 30 seconds, 5 minutes, 1 hour, or this tab. Then click **Try**. The page reloads with that service let through, and everything else stays blocked.
 
-**Settings** manages custom domain lists, optional tracker-parameter cleaning, external fonts, popup handling, list updates, rollback and global settings import/export. Use one ASCII domain per line. See [filter precedence](FILTERS.md) before adding exceptions. Allowing a domain can weaken protection.
+If the page works, click **Keep on site**. If it doesn't, click **Undo**. You can still keep a trial for 10 minutes after it ends.
 
-## Filters and updates
+### Hide something by hand
 
-EasyList and EasyPrivacy are built in and on by default, next to HaGeZi's domain list. A built-in malware list from abuse.ch URLhaus shows a warning page before known malware sites open, with Go back and Continue anyway. They are copies inside the extension, so protection works from the first page, and daily checks keep them current. [Filter syntax and examples](FILTERS.md) cover built-in lists, optional subscriptions, personal rules, Georgian filters and supported substitutions. List updates are on by default and run once a day. Turn off **Check daily for list updates** in Settings to keep the built-in copies without contacting list sites. The schedule survives browser restarts. GitHub commits never install extension code in Firefox automatically.
+Click **Hide an element**, then click the thing you want gone. Press Escape to cancel. **Undo hide** brings back the last thing you hid on that site.
 
-## Limits
+### Turn on more filter lists
 
-**Private windows** are protected once you allow Fari Guard there (about:addons → Fari Guard → Run in Private Windows). Nothing from them is saved, and site changes can only be made from a normal window. The bundled HaGeZi Multi Light list contains 91,545 entries. It is domain data, not a complete rule engine. Direct visits stay available by default. A separate setting enables explicit `$document`, `$doc` and `$all` filters for GET page visits, including possible downloads. Their exceptions apply to navigation only. Ordinary resource rules never cancel direct visits. The popup control closes newly opened tabs matching known blocked destinations and can miss redirects. It can also close a deliberate click. First-party ads, in-stream video ads, anti-blocker detection and cookie consent flows are not universally handled. There is no guaranteed fingerprinting prevention or claim of superiority over other blockers. Link cleaning is opt-in and can break unusual signed links.
+<p align="center"><img src="brand/settings-lists.png" width="720" alt="Settings, Filter lists: groups for ads, privacy and cookie notices, each list with an on/off switch"></p>
 
-Fari Guard is free and stays free. If it helps you, you can [support Father Lab](https://fatherlab.dev/donate) on Ko-fi or with crypto. Donations don’t unlock anything.
+Open **Settings → Filter lists**. Lists are grouped into ads, privacy, cookie notices, social widgets, annoyances, and regions and languages. Search finds one by name. Each list downloads from its publisher when you switch it on, and shows how many of its rules Fari Guard uses.
 
-[Changelog](CHANGELOG.md) · [Contributing and builds](CONTRIBUTING.md) · [Test results](GLOBAL.md) · [Performance](QUALITY.md) · [Privacy](PRIVACY.md) · [Report an issue](https://github.com/Father-Web3/FariGuard/issues) · [GPLv3](LICENSE) · [Data attribution](extension/NOTICE.md)
+The cookie lists hide consent banners without answering them, so sites treat you as not having agreed.
+
+### Block or allow a domain yourself
+
+**Settings → Block and allow** takes one domain per line, and subdomains are included. Allowed domains win over blocked ones. **Settings → My filters** accepts EasyList-style rules. See [filter syntax and examples](FILTERS.md).
+
+## Updates and privacy
+
+- **Lists update once a day.** Fari Guard downloads them from the publishers' own sites: easylist.to, GitHub (HaGeZi and AdGuard's lists), malware-filter.gitlab.io and secure.fanboy.co.nz. The requests carry no cookies and no page addresses. To keep the built-in copies and contact no one, turn off **Check daily for list updates** under **Settings → Protection**.
+- **Nothing leaves your computer.** Fari Guard has no account, analytics or ads, and never sends your browsing history anywhere.
+- **Lists can't run code.** Fari Guard reads filter lists with its own engine. Rules that would run code on a page are skipped.
+
+Details are in the [privacy policy](PRIVACY.md).
+
+## Good to know
+
+- Ads inside videos, such as YouTube's, aren't blocked. Ads a site serves from its own domain may get through too.
+- Link cleaning, which removes tracking tags like `utm_source`, is off by default because it can break some links. Turn it on in **Settings → Browsing**.
+- Strict and Maximum break more sites. Use Fix this site, or step down to Balanced, when that happens.
+- Pop-up closing can miss some pop-ups, and rarely closes a tab you opened on purpose.
+
+## Support Fari Guard
+
+Fari Guard is free and stays free. If it helps you, you can [support Father Lab](https://fatherlab.dev/donate) on Ko-fi or with crypto. Donations don't unlock anything. Found an ad it misses or a site it breaks? [Report it](https://github.com/Father-Web3/FariGuard/issues).
+
+## For developers
+
+[Changelog](CHANGELOG.md) · [Contributing and builds](CONTRIBUTING.md) · [Filter syntax](FILTERS.md) · [Test results](GLOBAL.md) · [Performance](QUALITY.md) · [Security](SECURITY.md) · [Data attribution](extension/NOTICE.md) · [GPLv3](LICENSE)
