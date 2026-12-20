@@ -12,8 +12,11 @@ same-host request alone.
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
+import base64
 import json
 import os
+import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -91,6 +94,37 @@ def test_copy(source, target):
 }})().catch(e=>fetch('http://{PAGE_HOST}/rules-error'));''')
 
 
+def geckodriver():
+    """geckodriver from PATH, the runner image, or Selenium Manager."""
+    found = shutil.which('geckodriver')
+    if not found and os.environ.get('GECKOWEBDRIVER'):
+        candidate = Path(os.environ['GECKOWEBDRIVER']) / 'geckodriver'
+        found = str(candidate) if candidate.exists() else None
+    if not found:
+        from selenium.webdriver.common.selenium_manager import SeleniumManager
+        found = SeleniumManager().binary_paths(['--driver', 'geckodriver'])['driver_path']
+    return found
+
+
+def start_driver(options):
+    """Selenium's own launcher adds a desktop Firefox binary, which geckodriver
+    refuses next to androidPackage, so start geckodriver here and connect."""
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        port = s.getsockname()[1]
+    process = subprocess.Popen([geckodriver(), '--port', str(port)], stdout=sys.stdout, stderr=sys.stderr)
+    end = time.time() + 30
+    while time.time() < end:
+        try:
+            socket.create_connection(('127.0.0.1', port), timeout=1).close()
+            break
+        except OSError:
+            time.sleep(0.3)
+    driver = webdriver.Remote(command_executor=f'http://127.0.0.1:{port}', options=options)
+    driver.command_executor.add_command('INSTALL_ADDON', 'POST', '/session/$sessionId/moz/addon/install')
+    return driver, process
+
+
 def adb(*args):
     return subprocess.run(['adb', *args], check=False, capture_output=True, text=True).stdout
 
@@ -106,9 +140,9 @@ def main():
     with tempfile.TemporaryDirectory() as td:
         xpi = Path(td) / 'android-check.xpi'
         test_copy(root / 'dist' / 'FariGuard.zip', xpi)
-        driver = webdriver.Firefox(options=options)
+        driver, process = start_driver(options)
         try:
-            driver.install_addon(str(xpi), temporary=True)
+            driver.execute('INSTALL_ADDON', {'addon': base64.b64encode(xpi.read_bytes()).decode(), 'temporary': True})
             wait(lambda: any(h.startswith('/rules-') for h in hits), 90, 'the extension to start and set rules')
             result = next(h for h in hits if h.startswith('/rules-'))
             assert result == '/rules-set-android', f'Rules not set: {result}'
@@ -133,6 +167,7 @@ def main():
                 driver.quit()
             finally:
                 server.shutdown()
+                process.terminate()
 
 
 if __name__ == '__main__':
