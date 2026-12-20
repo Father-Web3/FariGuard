@@ -1,7 +1,8 @@
-"""Refresh the built-in EasyList and EasyPrivacy copies. Python 3.9+, no dependencies.
+"""Refresh the built-in lists. Python 3.9+, no dependencies.
 
-Downloads both lists from easylist.to, checks them, writes them unmodified to
-extension/, and records each version and SHA-256 in extension/NOTICE.md.
+Downloads EasyList and EasyPrivacy from easylist.to and the malware domain list
+from malware-filter, checks them, writes them unmodified to extension/, and
+records each version and SHA-256 in extension/NOTICE.md.
 Run before a release, or push a commit with [lists] in its message to have
 GitHub Actions run it on that branch (see .github/workflows/lists.yml).
 """
@@ -17,6 +18,8 @@ LISTS = {
     'EasyList': ('easylist.txt', 'https://easylist.to/easylist/easylist.txt'),
     'EasyPrivacy': ('easyprivacy.txt', 'https://easylist.to/easylist/easyprivacy.txt'),
 }
+MALWARE = ('malware.txt', 'https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-domains-online.txt')
+DOMAIN = re.compile(r'^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$')
 LICENCE = re.compile(r'^! Licen[cs]e: https://easylist\.to/pages/licence\.html\s*$', re.M)
 LIMIT = 8_000_000
 START, END = '<!-- built-in lists -->', '<!-- /built-in lists -->'
@@ -52,6 +55,25 @@ def check(name, data):
     return version.group(1)
 
 
+def check_malware(data):
+    text = data.decode('utf-8')
+    header = [line for line in text.splitlines()[:30] if line.startswith('#')]
+    entries = [line.strip() for line in text.splitlines() if line.strip() and not line.startswith('#')]
+    valid = [line for line in entries if DOMAIN.match(line)]
+    updated = next((m.group(1).strip() for m in map(re.compile(r'^#\s*Updated:\s*(.+)$', re.I).match, header) if m), '')
+    problems = [message for ok, message in (
+        (any('urlhaus' in line.lower() for line in header), 'header does not name URLhaus'),
+        (bool(updated), 'updated line missing'),
+        ('<html' not in text[:2000].lower(), 'looks like a web page'),
+        (len(valid) >= 100, 'fewer than 100 domains'),
+        (len(valid) >= 0.95 * len(entries), 'too many lines that are not domains'),
+    ) if not ok]
+    if problems:
+        print('malware header:', *header, sep='\n  ', file=sys.stderr)
+        raise SystemExit('malware list: ' + '; '.join(problems))
+    return updated, len(valid)
+
+
 def notice(entries):
     lines = [START]
     for name, (file, url) in LISTS.items():
@@ -62,6 +84,14 @@ def notice(entries):
                  'the GNU General Public License version 3 or later, or Creative Commons Attribution-ShareAlike 3.0 '
                  'Unported or later, see https://easylist.to/pages/licence.html. Fari Guard uses them under GPL-3.0, '
                  'see LICENSE. Each file keeps its original header. This project is independent of the EasyList authors.')
+    if 'malware' in entries:
+        updated, digest, count = entries['malware']
+        lines.append('')
+        lines.append(f'{MALWARE[0]} is an unmodified copy of the online domain edition of the Malicious URL Blocklist '
+                     f'by malware-filter, updated {updated}, from {MALWARE[1]}, with {count} domains. SHA-256 {digest}. '
+                     'It is built from abuse.ch URLhaus data and published under CC0 1.0 and the MIT License, '
+                     'see https://gitlab.com/malware-filter/urlhaus-filter#license. This project is independent of '
+                     'malware-filter and abuse.ch.')
     lines.append(END)
     return '\n'.join(lines)
 
@@ -74,6 +104,11 @@ def main():
         (src / file).write_bytes(data)
         entries[name] = (version, hashlib.sha256(data).hexdigest())
         print(f'{name} {version} {len(data)} bytes {entries[name][1]}')
+    data = fetch(MALWARE[1])
+    updated, count = check_malware(data)
+    (src / MALWARE[0]).write_bytes(data)
+    entries['malware'] = (updated, hashlib.sha256(data).hexdigest(), count)
+    print(f'Malware list {updated} {count} domains {len(data)} bytes')
     path = src / 'NOTICE.md'
     text = path.read_text()
     block = notice(entries)
