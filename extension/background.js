@@ -149,6 +149,12 @@
       try { const newer=Engine.list(local.list); if(newer.version>=base.version) pack=newer; } catch {}
     }
     config=normalize({...config,...local.config});
+    // 0.3.8 turns daily list updates on by default. Settings saved by an
+    // earlier version get them on once; after that the person's choice stays.
+    if(!config.autoDefault) {
+      config.auto=true;config.autoDefault=true;
+      if(local.config) await db.set({config});
+    }
     // Built-in lists apply on a fresh install too, before anything is saved.
     try {
       if(local.filters) {

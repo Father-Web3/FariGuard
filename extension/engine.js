@@ -1,7 +1,7 @@
 /* Fari Guard • pure policy functions */
 'use strict';
 const Engine = (() => {
-  const defaults = {mode:'balanced', clean:false, cname:false, redirects:false, documents:false, auto:false, cosmetic:true, popups:true, fonts:false, badge:true, malware:true,
+  const defaults = {mode:'balanced', clean:false, cname:false, redirects:false, documents:false, auto:true, cosmetic:true, popups:true, fonts:false, badge:true, malware:true,
     allow:[], block:[], sites:Object.create(null), families:Object.create(null), hidden:Object.create(null)};
   const modes = ['balanced','streaming','strict','maximum','custom','off'];
   const builtin = new Set(('doubleclick.net googleadservices.com googlesyndication.com googletagservices.com '+

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.8 · unreleased
+
+- Daily list updates are on by default, including for people updating from an earlier version, once. Fari Guard then refreshes HaGeZi, the malware list and every list that is on about once a day. Turn **Check daily for list updates** off in Settings to keep the built-in copies, and that choice stays.
+
 ## 0.3.7 · December 20, 2026
 
 - A real Georgian list. The Georgian filters moved into their own file, `extension/georgian.txt`, and now cover the Georgian movie sites mykadri (every domain), kinolab, mykino and mondostudio: pre-roll players, ad images, casino banners, the mykino age-warning overlay, and ad, casino and tracking domains such as asvla, statline and 7kprtners. They are on by default, including for people updating from an earlier version, once. Turn them off in Settings → Personal rules and Georgian filters, and that choice stays.
