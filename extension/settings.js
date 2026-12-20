@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id);
-const flags=['auto','clean','cosmetic','popups','fonts','badge','cname','redirects','documents'];
+const flags=['auto','clean','cosmetic','popups','fonts','badge','cname','redirects','documents','malware'];
 const note=t=>{ $('status').hidden=false;$('status').textContent=t; };
 function values(){
   return {...Object.fromEntries(flags.map(k=>[k,$(k).checked])),block:$('block').value,allow:$('allow').value};
@@ -15,6 +15,7 @@ async function run(action,extras={}) {
     const r=await browser.runtime.sendMessage({action,...extras});
     if(r.error) throw Error(r.error);
     $('count').textContent=r.count.toLocaleString()+' domains · v'+r.version;
+    if(r.malware?.updated) $('malwareInfo').textContent=r.malware.count.toLocaleString()+' hosts, '+r.malware.source+', updated '+new Date(r.malware.updated).toLocaleDateString()+'.';
     if(['info','settings'].includes(action)) fill(r.config);
     $('sites').replaceChildren();
     const names=[...new Set([...Object.keys(r.config.sites),...Object.keys(r.config.hidden)])].sort();
@@ -44,6 +45,8 @@ $('file').onchange=async()=>{
     const data=JSON.parse(await f.text());
     data.cname ??= false;
     data.redirects ??= false;
+    // Files exported before malware protection existed keep the current choice.
+    data.malware ??= $('malware').checked;
     data.documents=$('documents').checked;
     if(!flags.every(k=>typeof data[k]==='boolean') || !['allow','block'].every(k=>typeof data[k]==='string')) throw Error();
     // A settings file cannot turn on DNS or network updates without a local choice.

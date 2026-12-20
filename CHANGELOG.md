@@ -2,6 +2,7 @@
 
 ## 0.3.7 · unreleased
 
+- Malware protection. A built-in list of known malware sites from abuse.ch URLhaus, published by malware-filter, shows a warning page before one opens, with Go back and Continue anyway. Continue anyway applies to that site in that tab only and is not saved. Scripts, frames, popups and downloads from listed sites are blocked on every page. Domains also cover their subdomains, and IP addresses match exactly. Personal allow rules, site exceptions and Off still win, and Settings has a switch. The list changes every few hours, so checking for updates and daily checks refresh it from malware-filter.gitlab.io. The packaged copy is recorded in NOTICE.md.
 - Private windows are protected. Firefox asks each person to allow this: open about:addons, choose Fari Guard and set Run in Private Windows to Allow. Settings shows whether it is allowed. In private windows Fari Guard blocks, hides elements, closes popups and lets you test a blocked service as usual, but writes nothing to disk: the request list, counters and tests stay in memory and go when the tab closes. Site profiles, kept exceptions and hidden elements can only be saved from a normal window, and DNS alias checks don't run there.
 
 ## 0.3.6 · December 19, 2026

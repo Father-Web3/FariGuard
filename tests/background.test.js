@@ -16,7 +16,9 @@ const browser={
 const engine=require('../extension/engine.js');
 // Small stand-ins for the built-in lists keep these tests independent of list updates.
 const builtIn={'easylist.txt':'[Adblock Plus 2.0]\n! Version: 202612190700\n! Title: EasyList\n||bundled-ad.test^\n',
-  'easyprivacy.txt':'[Adblock Plus 2.0]\n! Version: 202612190700\n! Title: EasyPrivacy\n||bundled-tracker.test^\n'};
+  'easyprivacy.txt':'[Adblock Plus 2.0]\n! Version: 202612190700\n! Title: EasyPrivacy\n||bundled-tracker.test^\n',
+  'malware.txt':'# Title: Online Malicious Domains Blocklist\n# Updated: 2026-12-20T00:00:00Z\n# Source: https://urlhaus.abuse.ch/api/\n'+
+    ['malware-site.test',...Array.from({length:120},(_,i)=>'m'+i+'.test')].join('\n')+'\n'};
 const context=vm.createContext({Engine:engine,browser,console,structuredClone,setTimeout,clearTimeout,URL,crypto:globalThis.crypto,
   fetch:async url=>{
     const u=new URL(url);
@@ -57,7 +59,7 @@ test('a content script cannot change global settings',async()=>{
     {url:'https://news.test/',tab:{id:1},frameId:0});
   assert.equal(r,undefined);assert.deepEqual(db.config.block,[]);
 });
-const settings=extra=>msg('settings',{block:'',allow:'',cosmetic:true,popups:true,...extra});
+const settings=extra=>msg('settings',{block:'',allow:'',cosmetic:true,popups:true,malware:true,...extra});
 const startPage=()=>{
   const result=request({url:'https://news.test/',type:'main_frame',method:'GET',requestId:'init'});
   listeners.commit({tabId:1,frameId:0,url:'https://news.test/'});
@@ -314,4 +316,29 @@ test('private windows are protected, and nothing from them is saved',async()=>{
   assert.equal(css.ads,true);
   assert.equal(JSON.stringify(db),saved,'nothing written to storage');
   listeners.closed(7);privateTabs.delete(7);
+});
+test('a malware site gets the warning page, and Continue anyway is per tab',async()=>{
+  await msg('forget');await settings({});
+  const visit=(tabId)=>request({tabId,url:'https://malware-site.test/get.exe',type:'main_frame',method:'GET'});
+  const warned=visit(1);
+  assert.equal(warned.redirectUrl,'moz-extension://test/blocked.html#'+encodeURIComponent('https://malware-site.test/get.exe'));
+  // Scripts and frames from it are blocked on other pages.
+  listeners.commit({tabId:1,frameId:0,url:'https://news.test/'});
+  assert.ok(request({url:'https://malware-site.test/x.js',type:'script'}).cancel);
+  // Only the extension's own warning page can let it through.
+  const page=await listeners.message({action:'pass',url:'https://malware-site.test/get.exe'},{url:'https://news.test/',tab:{id:1},frameId:0});
+  assert.equal(page,undefined);
+  const pass=await listeners.message({action:'pass',url:'https://malware-site.test/get.exe'},{url:'moz-extension://test/blocked.html',tab:{id:1}});
+  assert.ok(pass.ok,pass.error);
+  assert.deepEqual({...visit(1)},{});
+  assert.equal(visit(2).redirectUrl.startsWith('moz-extension://test/blocked.html#'),true,'other tabs still warn');
+  const info=await msg('info');
+  assert.equal(info.malware.count,121);assert.equal(info.malware.source,'built in');
+  // Closing the tab forgets the pass.
+  listeners.closed(1);
+  assert.ok(visit(1).redirectUrl);
+  // The switch turns it off.
+  await settings({malware:false});
+  assert.equal(visit(1).redirectUrl,undefined);
+  await settings({});
 });

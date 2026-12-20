@@ -73,5 +73,8 @@
     }
   ],
   "homepage_url": "https://fatherlab.dev",
-  "incognito": "spanning"
+  "incognito": "spanning",
+  "web_accessible_resources": [
+    "blocked.html"
+  ]
 }
