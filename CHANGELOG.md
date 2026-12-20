@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.7 · unreleased
+## 0.3.7 · December 20, 2026
 
 - A real Georgian list. The Georgian filters moved into their own file, `extension/georgian.txt`, and now cover the Georgian movie sites mykadri (every domain), kinolab, mykino and mondostudio: pre-roll players, ad images, casino banners, the mykino age-warning overlay, and ad, casino and tracking domains such as asvla, statline and 7kprtners. They are on by default, including for people updating from an earlier version, once. Turn them off in Settings → Personal rules and Georgian filters, and that choice stays.
 - uBlock Origin's `site##selector:style(…)` syntax works, with the same limits as `#$#`. `visibility: visible` is allowed in those rules. One EasyPrivacy page fix that Fari Guard used to skip now applies.
