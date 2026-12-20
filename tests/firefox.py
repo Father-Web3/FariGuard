@@ -2,6 +2,7 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
+import base64
 import json
 import zipfile
 import shutil
@@ -217,7 +218,11 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.Temporar
         hits.clear()
         driver.get(url)
         assert '/pagead/fixture.js' in hits, hits
-        addon = driver.install_addon(str(xpi), temporary=True)
+        # Firefox only runs an extension in private windows once that is allowed,
+        # as a person does in about:addons. GeckoDriver can grant it at install.
+        payload = {'addon': base64.b64encode(Path(xpi).read_bytes()).decode(), 'temporary': True,
+                   'allowPrivateBrowsing': True}
+        driver.execute('INSTALL_ADDON', payload)
         hits.clear()
         driver.refresh()
         WebDriverWait(driver,10).until(lambda d: not d.find_element('css selector','.ad-banner').is_displayed())
