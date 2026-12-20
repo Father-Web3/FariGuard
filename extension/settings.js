@@ -19,6 +19,9 @@ function show() {
     if(a.hash==='#'+name) a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current');
   }
   window.scrollTo(0,0);
+  // On a phone the sections are a scrolling row: keep the current one in view.
+  const nav=document.querySelector('.sidebar nav'), current=links.find(a=>a.hash==='#'+name);
+  if(current && nav.scrollWidth>nav.clientWidth) nav.scrollLeft=current.offsetLeft-(nav.clientWidth-current.offsetWidth)/2;
 }
 window.addEventListener('hashchange',show);show();
 $('appVersion').textContent='Version '+browser.runtime.getManifest().version;

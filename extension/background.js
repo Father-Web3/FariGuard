@@ -80,6 +80,27 @@
   }
   // Private tabs are filtered like any other. What they record (blocked rows,
   // counters, tests) lives only in memory and goes when the tab closes.
+  // Firefox for Android leaves thirdParty and incognito out of request
+  // details. Work them out the same way: third party means a different
+  // registrable domain from the page, and private comes from the tab. A tab
+  // whose privacy isn't known yet counts as private, so nothing optional
+  // (like the DNS check) runs for it.
+  const tabPrivacy=new Map();
+  api.tabs.onCreated?.addListener(t=>tabPrivacy.set(t.id,!!t.incognito));
+  api.tabs.query?.({}).then(tabs=>{for(const t of tabs) tabPrivacy.set(t.id,!!t.incognito);}).catch(()=>{});
+  // The registrable domain, from the public suffix list. A suffix the list
+  // doesn't know follows its default rule: the last label is the suffix.
+  const party=h=>{
+    try {if(FilterSyntax.entity(h)) return FilterSyntax.registrable(h);} catch {}
+    return /^\d+(?:\.\d+){3}$|:/.test(h)?h:h.split('.').slice(-2).join('.');
+  };
+  function complete(d,site,h) {
+    if(d.thirdParty!==undefined && d.incognito!==undefined) return d;
+    const filled={...d};
+    if(filled.thirdParty===undefined) filled.thirdParty=d.type!=='main_frame' && party(h)!==party(site);
+    if(filled.incognito===undefined) filled.incognito=tabPrivacy.get(d.tabId)??true;
+    return filled;
+  }
   function filter(d) {
     if(d.tabId<0) return {};
     const id=d.tabId, h=Engine.host(d.url);
@@ -98,6 +119,7 @@
     }
     const site=source(d,p);
     if(!site) return {};
+    d=complete(d,site,h);
     // Never attribute an unloading document's activity to its replacement.
     if(p?.site!==site) p=undefined;
     const result=decide(d,site,mode(site),h,!!passes.get(id)?.has(h));
@@ -195,7 +217,7 @@
   api.tabs.onRemoved.addListener(id=>{
     cleaned.delete(id);targets.delete(id);redirects.delete(id);
     for(const [key,t] of targets) if(t.id===id) targets.delete(key);
-    pages.delete(id);tests.delete(id);passes.delete(id);markers.delete(id);clearTimeout(timers.get(id));timers.delete(id);
+    pages.delete(id);tests.delete(id);passes.delete(id);markers.delete(id);tabPrivacy.delete(id);clearTimeout(timers.get(id));timers.delete(id);
   });
   // One random marker per tab. A cached injection from the previous
   // document and the fresh one inserted at commit must always agree, even
