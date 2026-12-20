@@ -6,7 +6,7 @@
 
 Fari (ფარი) means shield in Georgian. Fari Guard blocks ads, trackers and pop-ups in Firefox with its own filtering engine, written from scratch. Everything happens on your computer. There's no account, no analytics and no ads.
 
-<p align="center"><img src="brand/protection.png" width="320" alt="The Fari Guard popup on a news site: 24 requests blocked, and a button for each site profile"> &nbsp; <img src="brand/repair.png" width="320" alt="Fix this site, listing each blocked service with a Try button"></p>
+<p align="center"><img src="brand/popup-protection.png" width="320" alt="The Fari Guard popup on a news site: 24 requests blocked, and a button for each site profile"> &nbsp; <img src="brand/popup-fix-this-site.png" width="320" alt="Fix this site, listing each blocked service with a Try button"></p>
 
 ## What it does
 
@@ -57,7 +57,7 @@ Click **Hide an element**, then click the thing you want gone. Press Escape to c
 
 ### Turn on more filter lists
 
-<p align="center"><img src="brand/settings-lists.png" width="720" alt="Settings, Filter lists: groups for ads, privacy and cookie notices, each list with an on/off switch"></p>
+<p align="center"><img src="brand/settings-filter-lists.png" width="720" alt="Settings, Filter lists: groups for ads, privacy and cookie notices, each list with an on/off switch"></p>
 
 Open **Settings → Filter lists**. Lists are grouped into ads, privacy, cookie notices, social widgets, annoyances, and regions and languages. Search finds one by name. Each list downloads from its publisher when you switch it on, and shows how many of its rules Fari Guard uses.
 
