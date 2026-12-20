@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0 · unreleased
+## 0.4.0 · December 20, 2026
 
 - Firefox for Android. Fari Guard runs on Firefox for Android 142 or later, from the same Mozilla listing.
   - The popup fills the screen on a phone.
