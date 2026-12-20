@@ -116,31 +116,59 @@
   function pick() {
     if(active) return;
     active=true;
+    // A touch screen has no pointer to hover with: the first tap selects,
+    // then the bar below asks to hide it, pick the larger box or cancel.
+    const touch=matchMedia('(hover: none)').matches;
     const box=document.createElement('div');
     box.style.cssText='position:fixed;pointer-events:none;z-index:2147483647;border:2px solid #1dd5a2;box-sizing:border-box;background:#00c98a30';
     const hint=document.createElement('div');
-    hint.textContent='Fari Guard   ·   Click to hide on this site   ·   Esc to cancel';
-    hint.style.cssText='position:fixed;top:12px;left:50%;transform:translateX(-50%);background:#103e39;color:white;padding:10px 18px;z-index:2147483647;pointer-events:none;border-radius:12px;font:600 14px system-ui';
+    hint.textContent=touch?'Fari Guard   ·   Tap what you want to hide':'Fari Guard   ·   Click to hide on this site   ·   Esc to cancel';
+    hint.style.cssText='position:fixed;top:12px;left:50%;transform:translateX(-50%);background:#103e39;color:white;padding:10px 18px;z-index:2147483647;pointer-events:none;border-radius:12px;font:600 14px system-ui;max-width:90vw;text-align:center';
+    const bar=document.createElement('div');
+    bar.style.cssText='position:fixed;left:12px;right:12px;bottom:16px;display:flex;gap:8px;z-index:2147483647;font:600 15px system-ui';
+    const button=(label,primary)=>{
+      const b=document.createElement('button');b.type='button';b.textContent=label;
+      b.style.cssText='flex:1;min-height:48px;border-radius:12px;border:1px solid #1dd5a2;font:inherit;'+
+        (primary?'background:#14805a;color:white':'background:#103e39;color:white');
+      bar.append(b);return b;
+    };
+    const hideButton=touch&&button('Hide',true), largerButton=touch&&button('Larger'), cancelButton=touch&&button('Cancel');
     document.documentElement.append(box,hint);
-    const move=e=>{
-      const r=e.target.getBoundingClientRect();
+    let chosen=null;
+    const show=el=>{
+      const r=el.getBoundingClientRect();
       Object.assign(box.style,{left:r.x+'px',top:r.y+'px',width:r.width+'px',height:r.height+'px'});
     };
+    const move=e=>{if(!touch) show(e.target);};
     const stop=()=>{
-      box.remove();hint.remove();active=false;
+      box.remove();hint.remove();bar.remove();active=false;
       for(const [type,fn] of handlers) window.removeEventListener(type,fn,true);
     };
-    const click=async e=>{
-      if(!e.isTrusted) return;
-      e.preventDefault();e.stopImmediatePropagation();
-      const s=selector(e.target);
+    const hide=async el=>{
+      const s=selector(el);
       stop();
-      if(!s || document.querySelector(s)!==e.target) return;
+      if(!s || document.querySelector(s)!==el) return;
       const reply=await send({action:'hide',selector:s});
       if(reply?.ok) fallback(reply.fallback);
     };
+    const click=e=>{
+      if(!e.isTrusted) return;
+      if(touch && bar.contains(e.target)) {
+        e.preventDefault();e.stopImmediatePropagation();
+        if(e.target===hideButton && chosen) hide(chosen);
+        else if(e.target===largerButton && chosen?.parentElement && chosen.parentElement!==document.body && chosen.parentElement!==document.documentElement) {chosen=chosen.parentElement;show(chosen);}
+        else if(e.target===cancelButton) stop();
+        return;
+      }
+      e.preventDefault();e.stopImmediatePropagation();
+      if(!touch) {hide(e.target);return;}
+      chosen=e.target;show(chosen);
+      hint.textContent='Fari Guard   ·   Hide this? Tap again to choose another';
+      if(!bar.isConnected) document.documentElement.append(bar);
+    };
+    const scroll=()=>{if(chosen) show(chosen);};
     const key=e=>{if(e.key==='Escape'){e.preventDefault();stop();}};
-    const handlers=[['mousemove',move],['click',click],['keydown',key],['pagehide',stop]];
+    const handlers=[['mousemove',move],['click',click],['keydown',key],['pagehide',stop],['scroll',scroll]];
     for(const [type,fn] of handlers) window.addEventListener(type,fn,true);
   }
   browser.runtime.onMessage.addListener(m=>{if(m.action==='pick') {pick();return Promise.resolve(true);}});

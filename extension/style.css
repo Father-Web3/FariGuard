@@ -82,6 +82,15 @@ input[type=checkbox]{accent-color:var(--brand);width:16px;height:16px;margin:0;f
 #trial p{margin:4px 0 8px;font-size:12.5px}
 #trial button{margin-right:6px}
 
+/* Firefox for Android shows the popup as a full screen sheet. */
+.panel.mobile{width:auto;max-height:none;overflow:visible}
+.panel.mobile main{padding:0 16px 20px}
+.panel.mobile .modes button{padding:12px 10px;font-size:13.5px}
+.panel.mobile .tabs button,.panel.mobile .pair button,.panel.mobile #apply{min-height:44px}
+.panel.mobile .check{padding:9px 0;font-size:14px}
+.panel.mobile .row button{min-height:36px;padding:6px 14px}
+@media(max-width:420px){.panel .modes{grid-template-columns:repeat(2,1fr)}}
+
 /* ---------- Settings ---------- */
 .settings{min-height:100vh}
 .shell{display:grid;grid-template-columns:240px minmax(0,1fr);max-width:1100px;margin:0 auto;min-height:100vh}
@@ -149,7 +158,7 @@ input[type=checkbox].switch:disabled{opacity:.5;cursor:default}
 .list .tools a:hover{color:var(--ink);background:var(--raised)}
 .list .tools button{padding:5px 10px;font-size:12px}
 .button-link{display:inline-block;padding:9px 14px;border-radius:var(--radius);background:var(--rose);color:var(--surface);font-weight:650;text-decoration:none;font-size:13px}
-.tag{font-size:11px;font-weight:650;padding:2px 7px;border-radius:999px;color:var(--green);background:var(--brand-soft);margin-left:6px;vertical-align:1px}
+.tag{white-space:nowrap;font-size:11px;font-weight:650;padding:2px 7px;border-radius:999px;color:var(--green);background:var(--brand-soft);margin-left:6px;vertical-align:1px}
 .list.busy{opacity:.6}
 .empty{padding:18px;color:var(--muted);text-align:center}
 #report details{border-top:1px solid var(--line);padding:9px 18px}
@@ -167,13 +176,29 @@ input[type=checkbox].switch:disabled{opacity:.5;cursor:default}
 .banner p{flex:1 1 300px;font-size:13px}.banner .actions{margin:0}
 .settings #status:not([hidden]){position:fixed;right:24px;bottom:24px;max-width:420px;padding:11px 15px;border-radius:var(--radius);background:var(--ink);color:var(--bg);font-size:13px;box-shadow:0 8px 24px rgb(0 0 0/.18);z-index:5}
 @media(max-width:820px){
-  .shell{grid-template-columns:1fr}
-  .sidebar{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);padding:16px}
-  .sidebar nav{flex-direction:row;flex-wrap:wrap}
+  /* minmax(0,1fr): the scrolling section row must not widen the page. */
+  .shell{grid-template-columns:minmax(0,1fr)}
+  .sidebar,.content{min-width:0}
+  .sidebar{position:sticky;top:0;z-index:4;height:auto;border-right:0;border-bottom:1px solid var(--line);padding:12px 0 10px;background:var(--bg)}
+  .brand{padding:0 16px 10px;font-size:15px}
+  .brand img{width:26px;height:26px}
+  .sidebar nav{flex-direction:row;overflow-x:auto;gap:6px;padding:0 16px;scrollbar-width:none}
+  .sidebar nav a{flex:none;padding:6px 12px 6px 6px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font-size:13px}
+  .sidebar nav a[aria-current=page]{box-shadow:inset 0 0 0 1.5px var(--hue);border-color:var(--hue)}
+  .sidebar nav .tile{width:24px;height:24px;border-radius:999px}
   .sidebar .tail{display:none}
-  .content{padding:22px 16px 80px}
+  .content{padding:20px 16px 80px}
   .pane-head + p{margin-left:0}
+  .big .tile{width:34px;height:34px}
+  .pane-head h1{font-size:21px}
   .two{grid-template-columns:1fr}
+  .setting{padding:13px 14px}
+  .list{padding:11px 14px;gap:6px 12px;flex-wrap:wrap}
+  .list .name{flex:1 1 calc(100% - 60px)}
+  .list .tools{margin-left:48px}
+  .list .tools:empty{display:none}
+  .listbar button{flex:1 1 100%}
+  .settings #status:not([hidden]){left:16px;right:16px;bottom:16px;max-width:none}
 }
 
 /* ---------- Malware warning page ---------- */

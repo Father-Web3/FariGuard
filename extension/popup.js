@@ -85,8 +85,20 @@ $('pick').onclick=async()=>{
   try {await api.tabs.sendMessage(id,{action:'pick'},{frameId:0});window.close();}
   catch {message('Reload the page first. Firefox restricts extensions on some sites.');}
 };
+// On Firefox for Android the popup is a full screen sheet, and the active
+// tab can be the popup itself. Use the web page the person was on.
+const web=t=>/^https?:/.test(t?.url||'');
+async function pageTab() {
+  const [tab]=await api.tabs.query({active:true,currentWindow:true});
+  if(!tab || web(tab)) return tab;
+  const others=(await api.tabs.query({active:true})).filter(web);
+  return others[0]||tab;
+}
+api.runtime.getPlatformInfo?.().then(info=>{
+  if(info?.os==='android') document.body.classList.add('mobile');
+}).catch(()=>{});
 async function load() {
-  const [tab]=await api.tabs.query({active:true,currentWindow:true});id=tab.id;
+  const tab=await pageTab();id=tab.id;
   const data=await send('read');site=data.site;
   message('');$('sitePanel').hidden=false;$('domain').textContent=site;
   for(const k of ['blocked','popups','cleaned']) $(k).textContent=data[k].toLocaleString();

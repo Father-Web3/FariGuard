@@ -28,7 +28,8 @@ const context=vm.createContext({Engine:engine,browser,console,structuredClone,se
   }});
 for (const name of ['syntax','layout','rules','dns','feeds','cosmetics','background']) vm.runInContext(fs.readFileSync('extension/'+name+'.js','utf8'),context);
 const msg=(action,extra={})=>listeners.message({id:1,site:'news.test',action,...extra},{url:'moz-extension://test/popup.html'});
-const request=(extra={})=>listeners.filter({tabId:1,url:'https://ads.doubleclick.net/pixel',type:'image',thirdParty:true,...extra});
+// Desktop Firefox always says whether a request is third party and private.
+const request=(extra={})=>listeners.filter({tabId:1,url:'https://ads.doubleclick.net/pixel',type:'image',thirdParty:true,incognito:false,...extra});
 test('a fresh install starts with the Georgian filters on',async()=>{
   const r=await msg('filters');
   assert.equal(r.ge,true);
@@ -444,4 +445,23 @@ test('Use built-in list restores the domain list only and keeps a newer malware 
   assert.equal(after.malware.source,'downloaded');assert.equal(after.malware.updated,'2026-12-21T00:00:00Z');
   assert.equal(db.malware,newer);
   delete db.malware;
+});
+
+test('Firefox for Android: third party and private are worked out when missing',async()=>{
+  const android=(extra={})=>{const d={tabId:1,url:'https://ads.doubleclick.net/pixel',type:'image',...extra};delete d.thirdParty;delete d.incognito;return listeners.filter(d);};
+  await msg('forget');await settings({});await startPage();
+  // Strict blocks third-party scripts: Android gives no thirdParty flag.
+  await msg('profile',{mode:'strict',types:[]});
+  assert.ok(android({url:'https://cdn.other.test/app.js',type:'script'}).cancel,'third party from another domain');
+  assert.equal(android({url:'https://static.news.test/app.js',type:'script'}).cancel,undefined,'same site is first party');
+  // Lists still apply.
+  assert.ok(android().cancel);
+  // The DNS check never runs for a tab whose privacy isn't known.
+  let dns=0;
+  browser.dns={resolve:async()=>{dns++;return {canonicalName:'a.doubleclick.net.'};}};
+  await settings({cname:true});
+  assert.equal((await android({url:'https://host.news.test/asset'})).cancel,undefined);
+  assert.equal(dns,0);
+  delete browser.dns;
+  await msg('forget');await settings({});
 });

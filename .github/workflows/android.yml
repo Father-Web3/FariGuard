@@ -1,0 +1,64 @@
+name: Firefox for Android
+# Installs the extension in the current Firefox for Android release on an
+# Android emulator and checks that it filters (tests/android.py). Runs by
+# hand, or on a branch push whose commit message contains [android].
+on:
+  push:
+    branches-ignore: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[android]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Let the emulator use hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Download the current Firefox for Android release
+        run: |
+          curl --proto '=https' -fsSL --retry 2 https://product-details.mozilla.org/1.0/mobile_versions.json -o versions.json
+          cat versions.json
+          version=$(python3 -c "import json;print(json.load(open('versions.json'))['version'])")
+          echo "Firefox for Android $version"
+          curl --proto '=https' -fsSL --retry 2 -o "$RUNNER_TEMP/firefox.apk" \
+            "https://archive.mozilla.org/pub/fenix/releases/$version/android/fenix-$version-android-x86_64/fenix-$version.multi.android-x86_64.apk"
+          ls -l "$RUNNER_TEMP/firefox.apk"
+      - name: Install Selenium
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install -q selenium==4.35.0
+      - name: Run the checks on an Android emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            adb root
+            sleep 3
+            adb wait-for-device
+            adb install -r "$RUNNER_TEMP/firefox.apk"
+            adb shell am set-debug-app --persistent org.mozilla.firefox
+            adb reverse tcp:8765 tcp:8765
+            .venv/bin/python tests/android.py || (adb exec-out screencap -p > android-failure.png; adb logcat -d -t 400 > android-logcat.txt; exit 1)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: failure()
+        with:
+          name: android-failure
+          path: |
+            android-failure.png
+            android-logcat.txt
+          if-no-files-found: ignore
