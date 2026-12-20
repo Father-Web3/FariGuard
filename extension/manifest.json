@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Fari Guard",
-  "version": "0.3.6",
+  "version": "0.3.7",
   "description": "Filter ads and trackers, clean shared links and control individual services on each website.",
   "browser_specific_settings": {
     "gecko": {
@@ -73,5 +73,5 @@
     }
   ],
   "homepage_url": "https://fatherlab.dev",
-  "incognito": "not_allowed"
+  "incognito": "spanning"
 }

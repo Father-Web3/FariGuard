@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.7 · unreleased
+
+- Private windows are protected. Firefox asks each person to allow this: open about:addons, choose Fari Guard and set Run in Private Windows to Allow. Settings shows whether it is allowed. In private windows Fari Guard blocks, hides elements, closes popups and lets you test a blocked service as usual, but writes nothing to disk: the request list, counters and tests stay in memory and go when the tab closes. Site profiles, kept exceptions and hidden elements can only be saved from a normal window, and DNS alias checks don't run there.
+
 ## 0.3.6 · December 19, 2026
 
 - Faster page loads with the built-in lists. Element hiding now uses two stylesheets: one generic sheet, built once per filter update with the same text on every site, and a small sheet for the current site. Fari Guard's own work per page load dropped from about 2.4 ms to 0.2 ms, and pages no longer receive the full selector list (about 170 KB) through extension messaging. Firefox can reuse the parsed generic sheet when pages share a process.

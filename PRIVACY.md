@@ -1,6 +1,6 @@
 # Privacy
 
-Fari Guard adds no analytics, remote code or advertising. Filtering runs on-device. The extension needs broad access to normal websites to inspect and cancel requests, see new navigation targets and hide elements. It does not run in private windows. Firefox restricts extensions on some privileged pages.
+Fari Guard adds no analytics, remote code or advertising. Filtering runs on-device. The extension needs broad access to normal websites to inspect and cancel requests, see new navigation targets and hide elements. In private windows, once you allow it there in Firefox, it filters the same way and saves nothing: blocked-request lists, counters and temporary tests stay in memory and are gone when the tab closes, and site changes can only be saved from a normal window. DNS alias checks don't run in private windows. Firefox restricts extensions on some privileged pages.
 
 Current page counters, up to 120 blocked host/type combinations per tab and temporary exceptions stay in memory. A committed top-level navigation resets the page log. Closing the tab clears its in-memory data. The log does not retain query strings or page text. Saved hostname and shared domain profiles, exceptions, element selectors, global rules and downloaded domain data use local Firefox extension storage. Element selectors can include page element IDs. Reset individual sites in Settings or remove the extension to clear its local data.
 

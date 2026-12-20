@@ -71,6 +71,9 @@ async function load() {
   $('mode').value=data.mode;$('clean').checked=data.clean;$('unhide').disabled=!data.hidden;
   $('pick').disabled=data.mode==='off';
   if(data.hidden) $('unhide').textContent='Undo hide ('+data.hidden+')';
+  // Private windows: show the profile, but changes can't be saved there.
+  $('privateNote').hidden=!data.private;
+  if(data.private) for(const control of $('protection').querySelectorAll('select,input,button')) control.disabled=true;
   for(const [key,label] of Object.entries(types)) {
     const line=text($('custom'),'','label'),input=document.createElement('input');
     input.type='checkbox';input.id=key;input.checked=data.types.includes(key);
@@ -81,7 +84,7 @@ async function load() {
     view(true);const t=$('trial');
     text(t,'Did this fix the site?','b');
     text(t,data.test.key.replaceAll('|',' · ')+' · '+(data.test.until?'until '+new Date(data.test.until).toLocaleTimeString():'this tab'));
-    button(t,'Keep on site',()=>change('keep'));button(t,'Undo',()=>change('undo'));
+    button(t,'Keep on site',()=>change('keep')).disabled=!!data.private;button(t,'Undo',()=>change('undo'));
   }
   if(!data.rows.length) text($('rows'),'No blocked requests recorded on this page.');
   const priority=['media','sub_frame','xmlhttprequest','script'];
@@ -98,8 +101,8 @@ async function load() {
     const item=text($('saved'),'','div');item.className='row';
     const blocked=data.blocks.includes(k);
     text(item,(blocked?'Blocked · ':'')+k.replaceAll('|',' · '),'b');
-    if(!blocked) button(item,'Block',()=>change('block',{key:k}));
-    button(item,'Remove',()=>change('remove',{key:k}));
+    if(!blocked) button(item,'Block',()=>change('block',{key:k})).disabled=!!data.private;
+    button(item,'Remove',()=>change('remove',{key:k})).disabled=!!data.private;
   }
 }
 load().catch(e=>message(e.message));

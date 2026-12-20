@@ -114,4 +114,10 @@ $('rulesFile').onchange=async()=>{
 };
 $('saveRules').onclick=()=>listAction('rules');
 run('info');
+// Firefox lets each person decide whether an extension runs in private windows.
+browser.extension.isAllowedIncognitoAccess().then(allowed=>{
+  $('privateAccess').textContent=allowed
+    ? 'Private windows are protected. Nothing from them is saved.'
+    : 'Private windows are not protected yet. Firefox leaves this to you: open about:addons, choose Fari Guard and set Run in Private Windows to Allow.';
+}).catch(()=>{});
 listAction('filters');

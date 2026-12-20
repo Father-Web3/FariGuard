@@ -68,8 +68,10 @@
     record(id,p,h,type,hit.reason);
     return true;
   }
+  // Private tabs are filtered like any other. What they record (blocked rows,
+  // counters, tests) lives only in memory and goes when the tab closes.
   function filter(d) {
-    if(d.tabId<0 || d.incognito) return {};
+    if(d.tabId<0) return {};
     const id=d.tabId, h=Engine.host(d.url);
     if(!h) return {};
     let p=pages.get(id);
@@ -144,7 +146,7 @@
   api.webRequest.onBeforeRequest.addListener(d=>loaded?filter(d):ready.then(()=>filter(d)),
     {urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},['blocking']);
   api.webRequest.onBeforeRedirect.addListener(d=>{
-    if(!config.redirects || d.tabId<0 || d.incognito || d.statusCode<300 || d.statusCode>=400 ||
+    if(!config.redirects || d.tabId<0 || d.statusCode<300 || d.statusCode>=400 ||
        d.method!=='GET' || d.type!=='main_frame') return;
     const to=Engine.host(d.redirectUrl);
     if(to && to!==Engine.host(d.url)) redirects.set(d.tabId,{id:d.requestId,to,until:Date.now()+10000});
@@ -207,7 +209,7 @@
       const tab=await api.tabs.get(d.tabId);
       if(!config.popups || p!==pages.get(d.sourceTabId) || mode(p.site)==='off' ||
          mode(h)==='off' || currentTest(d.sourceTabId,p.site)?.key===h+'|popup') return;
-      if(tab.incognito || tab.pinned || (tab.url!=='about:blank' && Engine.host(tab.url)!==h)) return;
+      if(tab.pinned || (tab.url!=='about:blank' && Engine.host(tab.url)!==h)) return;
       await api.tabs.remove(d.tabId);
       record(d.sourceTabId,p,h,'popup',hit.reason);
     } catch {}
@@ -292,8 +294,12 @@
     const id=internal ? m.id : sender.tab?.id;
     if(!Number.isInteger(id) || id<0) throw Error('No active tab');
     const tab=await api.tabs.get(id), site=Engine.host(tab.url);
-    if(!site || Object.hasOwn(Object.prototype,site) || tab.incognito || (m.site && site!==m.site)) throw Error('Open a regular website and try again.');
+    if(!site || Object.hasOwn(Object.prototype,site) || (m.site && site!==m.site)) throw Error('Open a regular website and try again.');
     if(!internal && (sender.frameId!==0 || Engine.host(sender.url)!==site)) return;
+    // Nothing from a private window is written to disk, and saved changes
+    // would store the site's name. Temporary tests still work there.
+    if(tab.incognito && ['hide','profile','keep','block','remove','unhide'].includes(m.action))
+      throw Error('Changes can’t be saved from a private window. Open this site in a normal window to change its settings.');
     if(!internal && m.action==='styles') {
       const page=pages.get(id);
       if(page?.site===site) return inject(id,page);
@@ -313,7 +319,7 @@
     const family=FilterSyntax.registrable(site), selected=profile(site);
     const pref=(next||config).sites[site] || {rules:{}};
     const test=currentTest(id,site);
-    if(m.action==='read') return {site,mode:mode(site),blocked:p.blocked,popups:p.popups,cleaned:p.cleaned,
+    if(m.action==='read') return {site,private:!!tab.incognito,mode:mode(site),blocked:p.blocked,popups:p.popups,cleaned:p.cleaned,
       rows:[...p.rows.values()],test,family,exact:!!pref.mode,shared:!!config.families[family]?.mode,types:selected?.types||[],rules:Object.keys(pref.rules),blocks:Object.keys(pref.rules).filter(k=>pref.rules[k]==='block'),
       hidden:config.hidden[site]?.length||0,clean:selected?.clean??config.clean,count:pack?.set.size||0};
     if(!tab.active) throw Error('Tab changed');
