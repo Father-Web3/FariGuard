@@ -29,6 +29,11 @@ const context=vm.createContext({Engine:engine,browser,console,structuredClone,se
 for (const name of ['syntax','layout','rules','dns','feeds','cosmetics','background']) vm.runInContext(fs.readFileSync('extension/'+name+'.js','utf8'),context);
 const msg=(action,extra={})=>listeners.message({id:1,site:'news.test',action,...extra},{url:'moz-extension://test/popup.html'});
 const request=(extra={})=>listeners.filter({tabId:1,url:'https://ads.doubleclick.net/pixel',type:'image',thirdParty:true,...extra});
+test('a fresh install starts with the Georgian filters on',async()=>{
+  const r=await msg('filters');
+  assert.equal(r.ge,true);
+  assert.ok(request({tabId:5,url:'https://asvla.com/banner.js',type:'script',documentUrl:'https://news.test/'}).cancel);
+});
 test('startup, per-tab protection, repair, persistence and reset',async()=>{
   await request({url:'https://news.test/',type:'main_frame'});
   listeners.commit({tabId:1,frameId:0,url:'https://news.test/'});

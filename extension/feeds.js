@@ -23,6 +23,12 @@ const Feeds=(()=>{
   // counts from the moment it was saved.
   const version=body=>Number(/^! Version: (\d{12})\s*$/m.exec(body.slice(0,4000))?.[1] || 0);
   const stamp=ms=>Number.isFinite(ms) ? Number(new Date(ms).toISOString().slice(0,16).replace(/\D/g,'')) : 0;
+  // 0.3.7 turns the Georgian filters on by default. Settings saved by an
+  // earlier version get them on once; after that the person's choice stays.
+  function upgrade(saved) {
+    if(saved.geDefault) return saved;
+    return {...saved,ge:true,geDefault:true};
+  }
   function install(texts) {
     if(typeof texts.Georgian==='string' && texts.Georgian.slice(0,600).includes('! Title: Fari Guard Georgian filters')) georgian=texts.Georgian;
     for(const [name,body] of Object.entries(texts))
@@ -162,6 +168,6 @@ const Feeds=(()=>{
     }
     return {index,next};
   }
-  return {build,restore,report,edit,readBase,install,active,readMalware,downloadMalware};
+  return {build,restore,report,edit,readBase,install,active,readMalware,downloadMalware,upgrade};
 })();
 if(typeof module!=='undefined') module.exports=Feeds;

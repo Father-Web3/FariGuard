@@ -1,6 +1,6 @@
 [Adblock Plus 2.0]
 ! Title: Fari Guard Georgian filters
-! Description: Ads, popups and trackers on Georgian websites and the Georgian movie sites people use. Off until you turn it on in Settings → Personal rules and Georgian filters.
+! Description: Ads, popups and trackers on Georgian websites and the Georgian movie sites people use. On by default. Turn it off in Settings → Personal rules and Georgian filters.
 ! Homepage: https://github.com/Father-Web3/FariGuard
 ! License: GPL-3.0, like the rest of Fari Guard
 !

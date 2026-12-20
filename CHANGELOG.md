@@ -2,7 +2,7 @@
 
 ## 0.3.7 · unreleased
 
-- A real Georgian list. The Georgian filters moved into their own file, `extension/georgian.txt`, and now cover the Georgian movie sites mykadri (every domain), kinolab, mykino and mondostudio: pre-roll players, ad images, casino banners, the mykino age-warning overlay, and ad, casino and tracking domains such as asvla, statline and 7kprtners. They stay off until turned on in Settings → Personal rules and Georgian filters.
+- A real Georgian list. The Georgian filters moved into their own file, `extension/georgian.txt`, and now cover the Georgian movie sites mykadri (every domain), kinolab, mykino and mondostudio: pre-roll players, ad images, casino banners, the mykino age-warning overlay, and ad, casino and tracking domains such as asvla, statline and 7kprtners. They are on by default, including for people updating from an earlier version, once. Turn them off in Settings → Personal rules and Georgian filters, and that choice stays.
 - uBlock Origin's `site##selector:style(…)` syntax works, with the same limits as `#$#`. `visibility: visible` is allowed in those rules. One EasyPrivacy page fix that Fari Guard used to skip now applies.
 - Faster start. Building the filters from the built-in lists takes about 20% less time, and loading HaGeZi's domain list about 40% less, so requests at Firefox start wait roughly 15% less. The same rules match the same requests as before: a comparison of 221,712 requests and 8,729 sites gave identical results.
 - The EasyList Cookie List is available in Settings → Additional filters, off by default. It hides cookie consent banners and overlays without answering them. Enabling it downloads the list from secure.fanboy.co.nz, the EasyList author's site.

@@ -4,7 +4,7 @@
   const api=browser, db=api.storage.local;
   const pages=new Map(), tests=new Map(), timers=new Map();
   const types=['script','sub_frame','image','media','font','xmlhttprequest','websocket','beacon','ping','object'];
-  let saved={lists:{},custom:'',ge:false,dates:{},off:{}}, rules=Feeds.build(saved);
+  let saved={lists:{},custom:'',ge:true,geDefault:true,dates:{},off:{}}, rules=Feeds.build(saved);
   const targets=new Map(),redirects=new Map();
   let writing=false;
   let config=structuredClone(Engine.defaults), pack, base, decide=Engine.compile(config), loaded=false, updating=false;
@@ -151,7 +151,11 @@
     config=normalize({...config,...local.config});
     // Built-in lists apply on a fresh install too, before anything is saved.
     try {
-      if(local.filters) {rules=Feeds.restore(local.filters);saved=local.filters;}
+      if(local.filters) {
+        const stored=Feeds.upgrade(local.filters);
+        rules=Feeds.restore(stored);saved=stored;
+        if(stored!==local.filters) await db.set({filters:stored});
+      }
       else rules=Feeds.restore(saved);
     } catch(e) {console.error('Could not restore extra lists',e.message);}
     compile();
