@@ -2,7 +2,7 @@
 
 **Fari Guard brings Georgian ad filters, per-site protection profiles and reversible timed exceptions to Firefox.** If a player or login breaks, try allowing one service for 30 seconds while everything else stays protected.
 
-Fari means shield in Georgian (ფარი). The extension uses an original JavaScript engine with local filtering. No account is required. Enable the optional Georgian rules in **Settings → Personal rules and Georgian filters**.
+Fari means shield in Georgian (ფარი). The extension uses an original JavaScript engine with local filtering. No account is required. Enable the optional Georgian filters in **Settings → Personal rules and Georgian filters**. They live in [`extension/georgian.txt`](extension/georgian.txt) and cover .ge websites and the Georgian movie sites people use: mykadri, kinolab, mykino and mondostudio, plus the ad, casino and tracking domains they load.
 
 ## Install on Firefox desktop 140+
 

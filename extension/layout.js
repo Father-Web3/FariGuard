@@ -2,7 +2,7 @@
 'use strict';
 const FariLayout=(()=>{
   const keywords=new Map(Object.entries({
-    opacity:['0'],'pointer-events':['none'],display:['block','inline','flex','none'],visibility:['hidden'],
+    opacity:['0'],'pointer-events':['none'],display:['block','inline','flex','none'],visibility:['hidden','visible'],
     overflow:['auto','visible','unset'],cursor:['default','auto'],
     position:['static','relative','inherit','unset'], 'background-image':['none','unset'],
     background:['none','transparent','black','white','unset'],

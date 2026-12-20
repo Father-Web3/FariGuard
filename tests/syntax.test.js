@@ -135,11 +135,15 @@ test('only the scoped anchor ping operation is allowed and exceptions cancel it'
 test('Georgian label checks require explicit opt-in and stay on .ge domains',()=>{
   global.Filters=Filters;
   const Feeds=require('../extension/feeds.js');
+  // As at startup: suffix data first, so site families such as mykadri.* work.
+  Syntax.installSuffixes(require('node:fs').readFileSync('extension/public_suffix_list.dat','utf8'));
+  Feeds.install({Georgian:require('node:fs').readFileSync('extension/georgian.txt','utf8')});
   const settings={custom:'',lists:{},dates:{},ge:false};
   assert.equal(Feeds.build(settings).styles('paper.ge').tasks,undefined);
   const enabled=Feeds.build({...settings,ge:true});
   assert.equal(enabled.styles('paper.ge').tasks.length,2);
-  assert.equal(enabled.stats.Georgian.network,3);
+  // 3 starter network rules for .ge sites plus 20 for Georgian movie sites.
+  assert.equal(enabled.stats.Georgian.network,23);
   assert.equal(enabled.stats.Georgian.skipped,0);
   for(const [path,type] of [['banners/tile.jpg','image'],['popup/deal','popup'],['ads.js','script']]) {
     const url='https://other.test/reklama/'+path;
