@@ -96,7 +96,7 @@ def with_lists(xpi, target, port):
       result.counts[name] = counts;
     }
     const regional = await send({action:'rules',custom:'',ge:true});
-    result.failed = status.enabled.length !== 4 || !regional.ge || !regional.stats.Georgian;
+    result.failed = status.enabled.length !== 5 || !regional.ge || !regional.stats.Georgian;
     if (!result.failed && regional.stats.Georgian.skipped) result.failed = true;
     if (!result.failed) result.counts.Georgian = {
       network:regional.stats.Georgian.network, cosmetic:regional.stats.Georgian.cosmetic
