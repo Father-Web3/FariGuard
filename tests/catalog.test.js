@@ -107,3 +107,27 @@ test('an older copy never replaces a newer one',async t=>{
   t.after(serve({[url]:stale}));
   await assert.rejects(Feeds.edit(saved,{action:'fetchList',name:'German'}),/copy in use is newer/);
 });
+
+test('a scheduled check stops before the next request once daily checks are off',async()=>{
+  const saved={...fresh(),lists:{German:body('AdGuard German filter','de'),Dutch:body('AdGuard Dutch filter','nl')},dates:{German:1,Dutch:1}};
+  const asked=[];let auto=true;
+  const get=async name=>{asked.push(name);auto=false;return body(name==='German'?'AdGuard German filter':'AdGuard Dutch filter',name+'-new');};
+  const r=await Feeds.refresh(saved,Feeds.build(saved),get,()=>!auto);
+  assert.equal(asked.length,1,'no request after the opt-out');
+  assert.equal(r.updated.length,1);
+});
+
+test('Update on an unchanged list saves and rebuilds nothing',async t=>{
+  const url='https://raw.githubusercontent.com/AdguardTeam/FiltersRegistry/master/platforms/extension/ublock/filters/6.txt';
+  const text=body('AdGuard German filter','same');
+  const saved={...fresh(),lists:{German:text},dates:{German:1}};
+  const index=Feeds.build(saved);
+  t.after(serve({[url]:text}));
+  const r=await Feeds.edit(saved,{action:'fetchList',name:'German'},index);
+  assert.equal(r.unchanged,true);assert.equal(r.index,index);assert.equal(r.next,saved);
+});
+
+test('EasyList downloads must carry exactly the EasyList title',async t=>{
+  t.after(serve({'https://easylist.to/easylist/easylist.txt':body('EasyList Cookie List','cookie')}));
+  await assert.rejects(Feeds.edit(fresh(),{action:'fetchList',name:'EasyList'}),/Unexpected list format/);
+});

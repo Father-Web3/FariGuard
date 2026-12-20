@@ -1,8 +1,10 @@
 """Refresh the built-in lists. Python 3.9+, no dependencies.
 
 Downloads EasyList and EasyPrivacy from easylist.to and the malware domain list
-from malware-filter, checks them, writes them unmodified to extension/, and
-records each version and SHA-256 in extension/NOTICE.md.
+from malware-filter, checks them with the same rules the extension uses, and
+only when all three pass writes them unmodified to extension/ and records each
+version and SHA-256 in extension/NOTICE.md. Redirects are refused, and a copy
+older than the one already in extension/ is never written.
 Run before a release, or push a commit with [lists] in its message to have
 GitHub Actions run it on that branch (see .github/workflows/lists.yml).
 """
@@ -26,9 +28,19 @@ LIMIT = 8_000_000
 START, END = '<!-- built-in lists -->', '<!-- /built-in lists -->'
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A list must come from its own address, not wherever it redirects."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise SystemExit(f'{req.full_url}: redirected to {newurl}, refusing')
+
+
+OPENER = urllib.request.build_opener(NoRedirect)
+UPDATED = re.compile(r'^#\s*Updated:\s*(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)\s*$', re.M)
+
+
 def fetch(url):
     request = urllib.request.Request(url, headers={'User-Agent': 'FariGuard-list-refresh'})
-    with urllib.request.urlopen(request, timeout=60) as response:
+    with OPENER.open(request, timeout=60) as response:
         if response.status != 200:
             raise SystemExit(f'{url}: HTTP {response.status}')
         data = response.read(LIMIT + 1)
@@ -42,7 +54,7 @@ def check(name, data):
     head = text[:4000]
     version = re.search(r'^! Version: (\d{12})\s*$', head, re.M)
     problems = [message for ok, message in (
-        (f'! Title: {name}' in head, 'title line missing'),
+        (re.search(rf'^! Title: {re.escape(name)}\s*$', head, re.M) is not None, 'title line missing or different'),
         (version is not None, 'version line missing'),
         (LICENCE.search(head) is not None, 'licence line changed, review the new terms before shipping'),
         ('<html' not in head.lower(), 'looks like a web page'),
@@ -61,10 +73,13 @@ def check_malware(data):
     header = [line for line in text.splitlines()[:30] if line.startswith('#')]
     entries = [line.strip() for line in text.splitlines() if line.strip() and not line.startswith('#')]
     valid = [line for line in entries if DOMAIN.match(line) or IPV4.match(line)]
-    updated = next((m.group(1).strip() for m in map(re.compile(r'^#\s*Updated:\s*(.+)$', re.I).match, header) if m), '')
+    # The same checks as Feeds.readMalware in the extension.
+    match = UPDATED.search(text[:2000])
+    updated = match.group(1) if match else ''
     problems = [message for ok, message in (
+        (re.search(r'^# Title: .*Malicious', text[:2000], re.M) is not None, 'title does not name the Malicious URL Blocklist'),
         (any('urlhaus' in line.lower() for line in header), 'header does not name URLhaus'),
-        (bool(updated), 'updated line missing'),
+        (bool(updated), 'updated line missing or not in YYYY-MM-DDTHH:MM:SSZ form'),
         ('<html' not in text[:2000].lower(), 'looks like a web page'),
         (len(valid) >= 100, 'fewer than 100 domains'),
         (len(valid) >= 0.95 * len(entries), 'too many lines that are not domains'),
@@ -97,19 +112,38 @@ def notice(entries):
     return '\n'.join(lines)
 
 
+def current(path, pattern):
+    """The version or update time of the copy already shipped, or ''."""
+    try:
+        match = re.search(pattern, path.read_text()[:4000], re.M)
+    except FileNotFoundError:
+        return ''
+    return match.group(1) if match else ''
+
+
 def main():
-    entries = {}
+    # Download and check everything first. Nothing is written unless every
+    # list passes, so a failure never leaves a mix of old and new files.
+    entries, staged = {}, {}
     for name, (file, url) in LISTS.items():
         data = fetch(url)
         version = check(name, data)
-        (src / file).write_bytes(data)
+        shipped = current(src / file, r'^! Version: (\d{12})\s*$')
+        if shipped and version < shipped:
+            raise SystemExit(f'{name}: download {version} is older than the shipped {shipped}')
+        staged[file] = data
         entries[name] = (version, hashlib.sha256(data).hexdigest())
         print(f'{name} {version} {len(data)} bytes {entries[name][1]}')
     data = fetch(MALWARE[1])
     updated, count = check_malware(data)
-    (src / MALWARE[0]).write_bytes(data)
+    shipped = current(src / MALWARE[0], UPDATED.pattern)
+    if shipped and updated < shipped:
+        raise SystemExit(f'Malware list: download {updated} is older than the shipped {shipped}')
+    staged[MALWARE[0]] = data
     entries['malware'] = (updated, hashlib.sha256(data).hexdigest(), count)
     print(f'Malware list {updated} {count} domains {len(data)} bytes')
+    for file, data in staged.items():
+        (src / file).write_bytes(data)
     path = src / 'NOTICE.md'
     text = path.read_text()
     block = notice(entries)

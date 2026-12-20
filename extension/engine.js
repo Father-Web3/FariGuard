@@ -88,11 +88,13 @@ const Engine = (() => {
       if(!target || target===original || target===site || permits(original,type,site) || suffix(target,allow)) return false;
       return !!(suffix(target,pack)||suffix(target,builtin)||suffix(target,block));
     }
-    function decide(d,site,mode,h=host(d.url)) {
+    // passed: the person chose Continue anyway for this host in this tab.
+    // That skips only the malware decision; every other protection runs.
+    function decide(d,site,mode,h=host(d.url),passed=false) {
       if(!h || !site || mode==='off') return null;
       if(d.type==='main_frame') {
         // A known malware site gets a warning page instead of loading.
-        if(risky(h) && !suffix(h,allow) && config.sites[site]?.rules?.[h+'|main_frame']!=='allow')
+        if(!passed && risky(h) && !suffix(h,allow) && config.sites[site]?.rules?.[h+'|main_frame']!=='allow')
           return {cancel:true,warn:true,danger:true,reason:'Malware site · URLhaus'};
         // Only an explicit document filter can stop a page request. The
         // user must enable this independently of popup and redirect checks.
@@ -116,7 +118,7 @@ const Engine = (() => {
       if(exception==='block') return deny('Site rule');
       if(suffix(h,allow)) return null;
       if(suffix(h,block)) return deny('Your blocklist');
-      if(risky(h)) return {...deny('Malware site · URLhaus'),danger:true};
+      if(!passed && risky(h)) return {...deny('Malware site · URLhaus'),danger:true};
       // A redirect is a navigation, never an ordinary subresource.
       const matched=d.type==='redirect'?null:extra?.match(d,site,h);
       if(matched?.substitute && !matched.allow && d.method==='GET' &&

@@ -100,8 +100,7 @@
     if(!site) return {};
     // Never attribute an unloading document's activity to its replacement.
     if(p?.site!==site) p=undefined;
-    const result=decide(d,site,mode(site),h);
-    if(result?.danger && passes.get(id)?.has(h)) return {};
+    const result=decide(d,site,mode(site),h,!!passes.get(id)?.has(h));
     if(result?.warn) return {redirectUrl:api.runtime.getURL('blocked.html')+'#'+encodeURIComponent(d.url)};
     if(!result) {
       if(config.cname && mode(site)!=='off' && Aliases.eligible(d,site,h) &&
@@ -275,7 +274,9 @@
     if(updating) throw Error('Update in progress');
     updating=true;
     try {
-      if(reset) {await db.remove(['list','malware']);pack=base;danger=packagedDanger;}
+      // Use built-in list restores the domain list only. The malware list
+      // keeps its newer download.
+      if(reset) {await db.remove(['list']);pack=base;}
       else {
         // The domain list and the malware list update independently, so one
         // failing never holds back the other. Each is downloaded once.
@@ -283,6 +284,8 @@
           const raw=await Feeds.readBase();
           const candidate=Engine.list(raw);
           if(candidate.version<pack.version) throw Error('Older list rejected');
+          // The same version again: nothing to store.
+          if(candidate.version===pack.version) return;
           await db.set({list:raw});pack=candidate;
         })();
         const malware=config.malware?refreshMalware().catch(e=>console.warn('Malware list unchanged',e.message)):null;
@@ -296,7 +299,8 @@
     if(writing) throw Error('Another filter update is running');
     writing=true;
     try {
-      const {index,next}=await Feeds.edit(saved,m,rules);
+      const {index,next,unchanged}=await Feeds.edit(saved,m,rules);
+      if(unchanged) return Feeds.report(saved,rules);
       await db.set({filters:next});
       saved=next;rules=index;compile();
       for(const page of pages.values()) delete page.injection;
@@ -304,11 +308,11 @@
     } finally {writing=false;}
   }
   // Downloads every list that is on and compiles once at the end.
-  async function refreshLists() {
+  async function refreshLists(scheduled=false) {
     if(writing) throw Error('Another filter update is running');
     writing=true;
     try {
-      const {index,next,errors,updated}=await Feeds.refresh(saved,rules);
+      const {index,next,errors,updated}=await Feeds.refresh(saved,rules,undefined,scheduled?()=>!config.auto:undefined);
       if(updated.length) {
         await db.set({filters:next});
         saved=next;rules=index;compile();
@@ -321,7 +325,7 @@
     if(a.name!=='list' || !config.auto) return;
     await db.set({nextUpdate:Date.now()+86400000});
     await update().catch(e=>console.warn('List unchanged',e.message));
-    if(config.auto) await refreshLists().catch(e=>console.warn('Lists unchanged',e.message));
+    if(config.auto) await refreshLists(true).catch(e=>console.warn('Lists unchanged',e.message));
   });
   const info=()=>({version:pack?.version || 'Unavailable',count:pack?.set.size || 0,config,
     malware:{count:danger.set.size,updated:danger.updated,source:danger.source}});

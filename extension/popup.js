@@ -103,13 +103,15 @@ async function load() {
   if(data.hidden) $('unhide').textContent='Undo hide ('+data.hidden+')';
   // Private windows: show the profile, but changes can't be saved there.
   $('privateNote').hidden=!data.private;
-  if(data.private) for(const control of $('protection').querySelectorAll('select,input,button')) control.disabled=true;
   for(const [key,label] of Object.entries(types)) {
     const line=text($('custom'),'','label'),input=document.createElement('input');
     input.type='checkbox';input.id=key;input.checked=data.types.includes(key);
     line.append(input,document.createTextNode(' '+label));
   }
   setMode(data.mode);
+  // Private window: everything on the Protection tab is read-only, the
+  // per-type checkboxes created above included.
+  if(data.private) for(const control of $('protection').querySelectorAll('select,input,button')) control.disabled=true;
   saved={mode:data.mode,clean:data.clean,family:$('family').checked,types:data.types};pending();
   if(data.test) {
     view(true);const t=$('trial');

@@ -70,7 +70,7 @@ const Feeds=(()=>{
   function install(texts) {
     if(typeof texts.Georgian==='string' && texts.Georgian.slice(0,600).includes('! Title: Fari Guard Georgian filters')) georgian=texts.Georgian;
     for(const [name,body] of Object.entries(texts))
-      if(Object.hasOwn(bundled,name) && typeof body==='string' && body.slice(0,4000).includes('! Title: '+name)) packaged[name]=body;
+      if(Object.hasOwn(bundled,name) && typeof body==='string' && new RegExp('^! Title: '+name+'\\s*$','m').test(body.slice(0,4000))) packaged[name]=body;
   }
   // The text in use for a list, or undefined when it is off.
   function current(saved,name) {
@@ -126,7 +126,7 @@ const Feeds=(()=>{
     // The first lines must name the expected list exactly.
     const titled=new RegExp('^! Title: '+escape(catalog[name].title)+'\\s*$','m').test(header);
     const expected=name==='Cookies' ? /^! Title: EasyList Cookie List\s*$/im.test(header) && /^! Homepage: https:\/\/easylist\.to\/?\s*$/m.test(header) :
-      name.startsWith('Easy') ? header.includes('! Title: '+name) : titled;
+      titled;
     if(!expected || total<15000 || /<html\b/i.test(header)) throw Error('Unexpected list format for '+name);
     return body;
   }
@@ -170,7 +170,7 @@ const Feeds=(()=>{
       available:Object.keys(catalog),stats:index.stats,dates:saved.dates,failures:index.failures||{},
       catalog:Object.entries(catalog).map(([name,c])=>({name,group:c.group,label:c.label,home:c.home}))};
   }
-  async function edit(saved,m,previous) {
+  async function edit(saved,m,before) {
     const next={...saved,lists:{...saved.lists},dates:{...saved.dates},off:{...saved.off}};
     if(m.action==='rules') {
       if(typeof m.custom!=='string' || m.custom.length>200000) throw Error('Personal filters exceed 200,000 characters');
@@ -188,6 +188,8 @@ const Feeds=(()=>{
         delete next.off[m.name];
       } else {
         const body=await download(m.name), previous=current(saved,m.name);
+        // Identical to the copy in use: nothing to save or rebuild.
+        if(body===previous && !before?.failures?.[m.name]) return {index:before,next:saved,unchanged:true};
         if(previous && body.length<previous.length*0.6) throw Error('List shrank unexpectedly. Previous version retained.');
         if(older(body,previous) || older(body,packaged[m.name])) throw Error('The copy in use is newer. Kept it.');
         next.lists[m.name]=body;next.dates[m.name]=Date.now();delete next.off[m.name];
@@ -195,7 +197,7 @@ const Feeds=(()=>{
     }
     // A repair must pass normal validation. Never drop the stored text of
     // an unrelated disabled list when updating another subscription.
-    const failures={...previous?.failures};
+    const failures={...before?.failures};
     if(m.action==='rules') {
       delete failures.Personal;
       delete failures.Georgian;
@@ -214,9 +216,12 @@ const Feeds=(()=>{
   // Daily checks and Update all: download every list that is on, then
   // compile once. A list that fails keeps its previous text, and one bad
   // list never stops the others from updating.
-  async function refresh(saved,previous,get=download) {
+  async function refresh(saved,previous,get=download,stop=()=>false) {
     const errors={}, downloads=new Map();
     for(const name of active(saved)) {
+      // A scheduled check stops before the next request once daily checks
+      // are turned off. Update all has no such stop.
+      if(stop()) break;
       try {
         const body=await get(name), before=current(saved,name);
         if(before && body.length<before.length*0.6) throw Error('List shrank unexpectedly');

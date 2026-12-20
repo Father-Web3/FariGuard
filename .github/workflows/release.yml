@@ -14,7 +14,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   release:
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, '[release]')
+    # Only main is released, whether by a [release] merge or by hand.
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, '[release]'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -55,6 +56,12 @@ jobs:
           tag="v$version"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "$tag already exists. Bump the version for a new release." >&2
+            exit 1
+          fi
+          # A tag without a release must already point at this commit.
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha 2>/dev/null || true)
+          if [ -n "$existing" ] && [ "$existing" != "$GITHUB_SHA" ]; then
+            echo "$tag already points at $existing, not $GITHUB_SHA. Bump the version." >&2
             exit 1
           fi
           gh release create "$tag" dist/FariGuard.zip dist/SHA256SUMS --repo "$GITHUB_REPOSITORY" \

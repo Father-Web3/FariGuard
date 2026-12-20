@@ -11,6 +11,14 @@ A stability release, from an outside review of 0.3.8.
 - Off on a site that follows a domain-wide profile starts with that site only, like everywhere else.
 - Fix this site: a trial keeps working through a step on another site, such as a login or payment page, and an ended trial can still be kept for 10 minutes.
 - The marker on hidden sponsored items is different in every tab, so pages in a private and a normal window can't compare it.
+- Settings: Save settings and Load settings file wait until Settings has loaded. If it can't load, Settings says so and offers Try again instead of saving defaults. A loaded settings file is a preview until you choose Save settings or Discard. A slow reply never flips back a switch you changed again.
+- Update all says which lists couldn't be updated, also on their rows, and no longer calls that up to date. A running daily check stops before its next download once you turn daily checks off. Updating a list, or the domain list, that hasn't changed saves and rebuilds nothing.
+- EasyList and EasyPrivacy downloads must carry their exact title.
+- Use built-in list restores the domain list only. A newer malware list stays.
+- Continue anyway on the malware warning skips only the warning. Link cleaning and filters still run on that site.
+- Private windows: every control on the Protection tab is read-only, Custom's checkboxes included.
+- Filter lists: a group you close stays closed, and the "No list matches" message follows each search.
+- Releases happen only from main, and stop if the version's tag points at another commit. The list refresher refuses redirects, checks the malware list as the extension does, never writes an older copy, and writes nothing unless every list passes.
 - Fix this site: the note under the time picker has room to breathe.
 
 ## 0.3.8 · December 20, 2026

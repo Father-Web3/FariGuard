@@ -5,7 +5,7 @@ const vm=require('node:vm');
 const listeners={},db={},privateTabs=new Set();
 const event=k=>({addListener:fn=>listeners[k]=fn});
 const browser={
-  storage:{local:{get:async()=>db,set:async o=>Object.assign(db,o)}},
+  storage:{local:{get:async()=>db,set:async o=>Object.assign(db,o),remove:async k=>{for(const x of [].concat(k)) delete db[x];}}},
   runtime:{getURL:p=>'moz-extension://test/'+p,onMessage:event('message')},
   alarms:{clear:async()=>{},create:()=>{},onAlarm:event('alarm')},
   browserAction:{setBadgeText:async()=>{},setBadgeBackgroundColor:async()=>{}},
@@ -408,4 +408,40 @@ test('an ended trial no longer applies but can be kept for 10 minutes',async()=>
     context.__restore=realNow;vm.runInContext('Date.now=__restore',context);
     await msg('forget');
   }
+});
+
+test('Continue anyway skips only the warning; other protections still run',async()=>{
+  try {
+    await msg('forget');await settings({clean:true});
+    await msg('rules',{custom:'||malware-site.test/ads/'});
+    const pass=await listeners.message({action:'pass',url:'https://malware-site.test/'},{url:'moz-extension://test/blocked.html',tab:{id:1}});
+    assert.ok(pass.ok);
+    // The page opens, but its tracking parameters are still cleaned.
+    const visit=request({url:'https://malware-site.test/page?utm_source=mail',type:'main_frame',method:'GET',requestId:'p'});
+    assert.equal(visit.redirectUrl,'https://malware-site.test/page');
+    listeners.commit({tabId:1,frameId:0,url:'https://malware-site.test/page'});
+    // Its own ads are still filtered, while its ordinary files load.
+    assert.ok(request({url:'https://malware-site.test/ads/banner.js',type:'script',documentUrl:'https://malware-site.test/page'}).cancel);
+    assert.equal(request({url:'https://malware-site.test/app.js',type:'script',documentUrl:'https://malware-site.test/page'}).cancel,undefined);
+  } finally {listeners.closed(1);await msg('rules',{custom:''});await settings({});}
+});
+
+test('Use built-in list restores the domain list only and keeps a newer malware list',async()=>{
+  const newer=builtIn['malware.txt'].replace('2026-12-20T00:00:00Z','2026-12-21T00:00:00Z');
+  db.malware=newer;
+  // Start a second copy of the background on the same storage.
+  const ctx=vm.createContext({...context});
+  const own={};const ev=k=>({addListener:fn=>own[k]=fn});
+  ctx.browser={...browser,runtime:{...browser.runtime,onMessage:ev('message')},alarms:{...browser.alarms,onAlarm:ev('alarm')},
+    webRequest:{onBeforeRedirect:ev('redirect'),onBeforeRequest:ev('filter')},
+    webNavigation:{onCommitted:ev('commit'),onCreatedNavigationTarget:ev('new')},tabs:{...browser.tabs,onRemoved:ev('closed')}};
+  for (const name of ['syntax','layout','rules','dns','feeds','cosmetics','background']) vm.runInContext(fs.readFileSync('extension/'+name+'.js','utf8'),ctx);
+  const page={url:'moz-extension://test/settings.html'};
+  const before=await own.message({action:'info'},page);
+  assert.equal(before.malware.source,'downloaded');
+  const after=await own.message({action:'rollback'},page);
+  assert.ok(!after.error,after.error);
+  assert.equal(after.malware.source,'downloaded');assert.equal(after.malware.updated,'2026-12-21T00:00:00Z');
+  assert.equal(db.malware,newer);
+  delete db.malware;
 });
