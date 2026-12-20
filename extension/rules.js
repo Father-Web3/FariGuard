@@ -21,7 +21,33 @@ const Filters = (() => {
     websocket:'websocket', ping:'ping', other:'other', popup:'popup', document:'main_frame', doc:'main_frame'
   }));
   const parties=new Map([['third-party',true],['3p',true],['first-party',false],['1p',false]]);
-  const validDomain=s=>s.length<=253 && s.split('.').every(v=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(v));
+  // Each dot-separated label: letters, digits and inner hyphens, 1-63 long.
+  const domainPattern=/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/;
+  const validDomain=s=>s.length<=253 && domainPattern.test(s);
+  // The leading run of letters, marks, digits, dots, '*' and '-'. Plain ASCII,
+  // nearly every rule, is scanned directly; anything else uses the Unicode
+  // pattern, which gives the same result but is much slower.
+  function leadingHost(text) {
+    let i=0;
+    for(;i<text.length;i++) {
+      const c=text.charCodeAt(i);
+      if(c>127) return text.match(/^[\p{L}\p{M}\p{N}.*-]+/u)?.[0];
+      if(!(c>=97 && c<=122 || c>=65 && c<=90 || c>=48 && c<=57 || c===46 || c===42 || c===45)) break;
+    }
+    return i ? text.slice(0,i) : undefined;
+  }
+  // The first of the longest pieces between '*' and '^'.
+  function longestLiteral(text) {
+    let best='',start=0;
+    for(let i=0;i<=text.length;i++) {
+      const c=i<text.length ? text.charCodeAt(i) : 42;
+      if(c===42 || c===94) {
+        if(i-start>best.length) best=text.slice(start,i);
+        start=i+1;
+      }
+    }
+    return best;
+  }
   const within=(h,base)=>{
     if(base.charCodeAt(base.length-1)===42) {
       if(!h.includes(base.slice(0,-1))) return false;
@@ -252,7 +278,7 @@ const Filters = (() => {
     }
     let mask=pattern,host='',start=false,end=false,wildcard,glob;
     if(mask.startsWith('||')) {
-      const anchor=mask.slice(2).match(/^[\p{L}\p{M}\p{N}.*-]+/u)?.[0].toLowerCase();
+      const anchor=leadingHost(mask.slice(2))?.toLowerCase();
       if(!anchor || !anchor.includes('.') || anchor.includes('**')) return;
       mask=mask.slice(2+anchor.length);
       host=normalize(anchor);
@@ -292,7 +318,7 @@ const Filters = (() => {
     if(mask.endsWith('*')) end=false;
     if(!matchCase) mask=mask.toLowerCase();
     const parts=mask==='^'?separator:mask.split('*').filter(Boolean);
-    const literal=mask.toLowerCase().split(/[*^]/).sort((a,b)=>b.length-a.length)[0];
+    const literal=longestLiteral(matchCase ? mask.toLowerCase() : mask);
     if(!host && literal.length<3 && !(pattern==='*' && (yes.length || sites?.yes.length || targets?.yes.length))) return;
     // Only fixed strings and single separators are matched within each segment.
     // '*' is handled without concatenating user input into regular expressions.
@@ -533,7 +559,13 @@ const Filters = (() => {
           count.disabled++;
           continue;
         }
-        const key=r.selector?s.replace(/^([^#]*)#@/,'$1#'):s.replace(/^@@/,'');
+        // Exceptions share a key with the rule they cancel: '#@' becomes '#'
+        // at the first '#', and a leading '@@' is dropped.
+        let key=s;
+        if(r.selector) {
+          const at=s.indexOf('#');
+          if(at>=0 && s.charCodeAt(at+1)===64) key=s.slice(0,at)+'#'+s.slice(at+2);
+        } else if(s.charCodeAt(0)===64 && s.charCodeAt(1)===64) key=s.slice(2);
         const bit=r.allow?2:1, previous=seen.get(key)||0;
         if(previous&bit) {count.duplicates++;continue;}
         if(previous) count.conflicts++;

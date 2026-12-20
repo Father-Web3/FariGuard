@@ -22,9 +22,11 @@ const Engine = (() => {
       return /^(https?|wss?):$/.test(u.protocol) ? u.hostname.toLowerCase().replace(/\.$/,'') : '';
     } catch { return ''; }
   }
+  // Two or more dot-separated labels: letters, digits and inner hyphens, 1-63 long.
+  const domainPattern=/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
   function domain(s) {
     const h=s.trim().toLowerCase().replace(/\.$/,'');
-    if(h.length>253 || !h.includes('.') || !h.split('.').every(x=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(x))) return '';
+    if(h.length>253 || !domainPattern.test(h)) return '';
     return h;
   }
   function list(text, requireHeader=true) {
