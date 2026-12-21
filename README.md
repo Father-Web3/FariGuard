@@ -1,10 +1,10 @@
-<p align="center"><img src="brand/fari-guard-github.png" width="720" alt="Fari Guard, a content blocker for Firefox"></p>
+<p align="center"><img src="brand/fari-guard-github.png" width="720" alt="Fari Guard, a content blocker for Firefox, Chrome and Edge"></p>
 
-<p align="center"><b>An ad and tracker blocker for Firefox on computers and Android, with a profile for every site and a Fix this site button for pages that break.</b></p>
+<p align="center"><b>An ad and tracker blocker for Firefox, Chrome and Edge, with a profile for every site and a Fix this site button for pages that break.</b></p>
 
-<p align="center"><a href="https://github.com/Father-Web3/FariGuard/releases/latest/download/FariGuard.zip">Download for Firefox</a> · <a href="#install">How to install</a> · <a href="CHANGELOG.md">What's new</a> · <a href="PRIVACY.md">Privacy</a></p>
+<p align="center"><a href="https://github.com/Father-Web3/FariGuard/releases/latest/download/FariGuard.zip">Download for Firefox</a> · <a href="#chrome-and-edge">Get it for Chrome and Edge</a> · <a href="#install">How to install</a> · <a href="CHANGELOG.md">What's new</a> · <a href="PRIVACY.md">Privacy</a></p>
 
-Fari (ფარი) means shield in Georgian. Fari Guard blocks ads, trackers and pop-ups in Firefox with its own filtering engine, written from scratch. Everything happens on your computer. There's no account, no analytics and no ads.
+Fari (ფარი) means shield in Georgian. Fari Guard blocks ads, trackers and pop-ups in Firefox, Chrome and Edge. In Firefox it filters with its own engine, written from scratch. In Chrome and Edge it turns the same filter lists and settings into the browser's own blocking rules. Everything happens on your computer. There's no account, no analytics and no ads.
 
 <p align="center"><img src="brand/popup-protection.png" width="320" alt="The Fari Guard popup on a news site: 24 requests blocked, and a button for each site profile"> &nbsp; <img src="brand/popup-fix-this-site.png" width="320" alt="Fix this site, listing each blocked service with a Try button"></p>
 
@@ -18,8 +18,11 @@ Fari (ფარი) means shield in Georgian. Fari Guard blocks ads, trackers an
 - **23 more lists, one switch away.** Cookie notices, social buttons, annoying pop-ups and 11 regional lists are in Settings, ready to turn on.
 - **Private windows.** Fari Guard protects them once you allow it, and saves nothing from them.
 - **Firefox for Android too.** The same extension runs on Android phones and tablets, with a phone-sized popup and touch-friendly hiding.
+- **Chrome and Edge too.** A separate build runs in Chrome, Edge, Brave, Opera and Vivaldi, with the same profiles, Fix this site and filter lists. It can also add a filter list from its link, which comes to Firefox in the next update.
 
 ## Install
+
+### Firefox
 
 Fari Guard is waiting for review on Mozilla Add-ons. Once it's published there, you'll install it from Mozilla in one click and it will update itself. Until then:
 
@@ -32,6 +35,16 @@ Fari Guard is waiting for review on Mozilla Add-ons. Once it's published there, 
 Firefox removes temporary add-ons when it restarts, so repeat step 2 after a restart. To protect private windows, open `about:addons`, choose Fari Guard and set **Run in Private Windows** to **Allow**. Use one ad blocker at a time.
 
 **On Android:** Fari Guard works in Firefox for Android 142 or later, and installs from the same Mozilla listing once it's published. The popup opens from the Firefox menu under Extensions. To hide something by hand, tap it, then tap **Hide**, or **Larger** to pick the box around it. Firefox on iPhone doesn't support extensions.
+
+### Chrome and Edge
+
+Fari Guard has been submitted to the Chrome Web Store, and it will be on Edge Add-ons too. Once it's published, you'll install it from the store and it will update itself. Until then:
+
+1. Download `FariGuard-chromium.zip` from the newest [Chromium release](https://github.com/Father-Web3/FariGuard/releases?q=chromium&expanded=true) and unzip it. You can check the ZIP against the `SHA256SUMS` file next to it.
+2. Open `chrome://extensions` (in Edge, `edge://extensions`), turn on **Developer mode** and click **Load unpacked**. Choose the unzipped folder.
+3. Pin **Fari Guard** from the puzzle-piece menu. To protect private windows, open its **Details** and turn on **Allow in Incognito** (in Edge, **Allow in InPrivate**).
+
+It works in Chrome and Edge 121 or later, and in Brave, Opera and Vivaldi. Keep the unzipped folder where it is, because the browser loads Fari Guard from it. The Chrome and Edge build has its own version and [changelog](chromium/CHANGELOG.md), and a few Firefox features that Chromium can't support, which the changelog lists.
 
 ## How to use it
 
@@ -68,17 +81,19 @@ Open **Settings → Filter lists**. Lists are grouped into ads, privacy, cookie 
 
 The cookie lists hide consent banners without answering them, so sites treat you as not having agreed.
 
+In Chrome and Edge, **Add a list by link** at the top of Filter lists takes an HTTPS link to an Adblock-style list, a hosts file or a domain list, up to 10 of them. Each one updates with the daily check. Only add lists from publishers you trust.
+
 ### Block or allow a domain yourself
 
 **Settings → Block and allow** takes one domain per line, and subdomains are included. Allowed domains win over blocked ones. **Settings → My filters** accepts EasyList-style rules. See [filter syntax and examples](FILTERS.md).
 
 ## Updates and privacy
 
-- **Lists update once a day.** Fari Guard downloads them from the publishers' own sites: easylist.to, GitHub (HaGeZi and AdGuard's lists), malware-filter.gitlab.io and secure.fanboy.co.nz. The requests carry no cookies and no page addresses. To keep the built-in copies and contact no one, turn off **Check daily for list updates** under **Settings → Protection**.
+- **Lists update once a day.** Fari Guard downloads them from the publishers' own sites: easylist.to, GitHub (HaGeZi and AdGuard's lists), malware-filter.gitlab.io and secure.fanboy.co.nz. A list you add by link downloads from that link. The requests carry no cookies and no page addresses. To keep the built-in copies and contact no one, turn off **Check daily for list updates** under **Settings → Protection**.
 - **Nothing leaves your computer.** Fari Guard has no account, analytics or ads, and never sends your browsing history anywhere.
 - **Lists can't run code.** Fari Guard reads filter lists with its own engine. Rules that would run code on a page are skipped.
 
-Details are in the [privacy policy](PRIVACY.md).
+Details are in the privacy policies for [Firefox](PRIVACY.md) and for [Chrome and Edge](chromium/PRIVACY.md).
 
 ## Good to know
 
@@ -93,4 +108,4 @@ Fari Guard is free and stays free. If it helps you, you can [support Father Lab]
 
 ## For developers
 
-[Changelog](CHANGELOG.md) · [Contributing and builds](CONTRIBUTING.md) · [Filter syntax](FILTERS.md) · [Test results](GLOBAL.md) · [Performance](QUALITY.md) · [Security](SECURITY.md) · [Data attribution](extension/NOTICE.md) · [GPLv3](LICENSE)
+[Changelog](CHANGELOG.md) · [Chrome and Edge build](chromium/README.md) · [Chrome and Edge changelog](chromium/CHANGELOG.md) · [Contributing and builds](CONTRIBUTING.md) · [Filter syntax](FILTERS.md) · [Test results](GLOBAL.md) · [Performance](QUALITY.md) · [Security](SECURITY.md) · [Data attribution](extension/NOTICE.md) · [GPLv3](LICENSE)
