@@ -25,6 +25,7 @@ Use one ad blocker at a time.
 | `build.js` | Builds `dist/unpacked/`, `dist/FariGuard-chromium.zip` and `dist/SHA256SUMS`. |
 | `update_lists.py` | Refreshes the built-in EasyList, EasyPrivacy and malware list in `src/`. |
 | `tests/dnr.test.js` | Unit tests for the rules and for lists added by link. |
+| `REVIEW.md` | A guide for reviewing this build. |
 | `tests/chrome.py` | Loads the package in a real Chromium and checks blocking, hiding, Fix this site, Off, the malware page, stand-ins and lists by link. |
 
 ## Build and test
