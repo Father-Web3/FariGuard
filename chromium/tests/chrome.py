@@ -239,8 +239,17 @@ def main():
         page.bring_to_front()
         r = send({'action': 'profile', 'id': tid, 'site': 'news.test', 'mode': 'off', 'types': [], 'clean': False, 'family': False})
         check(r.get('ok') is True, 'profile Off saved ' + str(r.get('error', '')))
+        sw.evaluate('self.__redirects=[]')
         load('https://news.test/')
-        check(loaded('adLoaded') and loaded('trackerLoaded'), 'Off lets everything through')
+        off_ok = loaded('adLoaded') and loaded('trackerLoaded')
+        check(off_ok, 'Off lets everything through')
+        if not off_ok:
+            print('  ad', loaded('adLoaded'), 'tracker', loaded('trackerLoaded'), 'url', page.url,
+                  '\n  off rules:', [x for x in sw.evaluate('chrome.declarativeNetRequest.getDynamicRules()') if x['priority'] == 8000],
+                  '\n  redirects:', sw.evaluate('self.__redirects'),
+                  '\n  scripts:', page.evaluate('performance.getEntriesByType("resource").map(e=>[e.name,e.responseStatus,e.transferSize])'))
+            load('https://news.test/')
+            print('  after one more load: ad', loaded('adLoaded'), 'tracker', loaded('trackerLoaded'))
         check(page.evaluate('getComputedStyle(document.getElementById("banner")).display') != 'none', 'Off shows ad containers')
         page.bring_to_front()
         send({'action': 'profile', 'id': tid, 'site': 'news.test', 'mode': 'balanced', 'types': [], 'clean': False, 'family': False})
