@@ -2,7 +2,7 @@
 
 The Firefox changelog is in [CHANGELOG.md](../CHANGELOG.md) at the top of the repository. The two builds are released separately.
 
-## 0.4.2 · Unreleased
+## 0.4.2 · December 22, 2026
 
 Corrections from an outside review of 0.4.1. Fari Guard now needs Chrome, Edge or another Chromium browser of version 130 or later.
 
