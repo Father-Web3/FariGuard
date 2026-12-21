@@ -31,15 +31,15 @@ const easyPrivacy=Dnr.compileLists(Filters,{EasyPrivacy:text('easyprivacy.txt')}
 const main={lists:{...easyList.lists,...easyPrivacy.lists},index:{stats:{...easyList.index.stats,...easyPrivacy.index.stats}}};
 const georgian=Dnr.compileLists(Filters,{Georgian:text('georgian.txt')},resources);
 if(georgian.lists.Georgian.documents.length) throw Error('Georgian page rules need their own rule set');
-const domains=name=>text(name).split(/\r?\n/).map(l=>l.trim().toLowerCase()).filter(l=>l && !l.startsWith('#'));
 const light=Engine.list(text('light.txt'));
 // The worker reads the packaged copy with a plain split. It must give the
 // same domains as the full check.
 const trusted=Dnr.trustedDomains(text('light.txt'));
 if(trusted.version!==light.version || trusted.set.size!==light.set.size || [...light.set].some(d=>!trusted.set.has(d)))
   throw Error('light.txt needs the full check: Dnr.trustedDomains differs from Engine.list');
-const malware=domains('malware.txt');
-if(malware.length<100) throw Error('Malware list looks incomplete');
+// The same check as a downloaded copy gets in the extension.
+global.Engine=Engine;global.Filters=Filters;
+const malware=[...need('feeds.js').readMalware(text('malware.txt')).set];
 
 // Local stand-ins replace blocked tag scripts that pages call into.
 const standIns=StandIns.keys().map(key=>{

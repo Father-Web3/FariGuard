@@ -44,7 +44,7 @@ Fari Guard has been submitted to the Chrome Web Store, and it will be on Edge Ad
 2. Open `chrome://extensions` (in Edge, `edge://extensions`), turn on **Developer mode** and click **Load unpacked**. Choose the unzipped folder.
 3. Pin **Fari Guard** from the puzzle-piece menu. To protect private windows, open its **Details** and turn on **Allow in Incognito** (in Edge, **Allow in InPrivate**).
 
-It works in Chrome and Edge 121 or later, and in Brave, Opera and Vivaldi. Keep the unzipped folder where it is, because the browser loads Fari Guard from it. The Chrome and Edge build has its own version and [changelog](chromium/CHANGELOG.md), and a few Firefox features that Chromium can't support, which the changelog lists.
+It works in Chrome and Edge 130 or later, and in Brave, Opera and Vivaldi. Keep the unzipped folder where it is, because the browser loads Fari Guard from it. The Chrome and Edge build has its own version and [changelog](chromium/CHANGELOG.md), and a few Firefox features that Chromium can't support, which the changelog lists.
 
 ## How to use it
 

@@ -34,6 +34,7 @@ const Dnr=(()=>{
     ping:'ping',beacon:'ping',csp_report:'csp_report',other:'other',main_frame:'main_frame'});
   const types=list=>[...new Set(list.map(t=>typeMap[t]).filter(Boolean))];
   const entity=d=>d.endsWith('.*');
+  const ipv4=/^\d+(?:\.\d+){3}$/;
 
   // Local files that replace a blocked request: $redirect=noopjs and friends.
   const extensions={'application/javascript':'js','text/plain':'txt','application/json':'json',
@@ -56,6 +57,8 @@ const Dnr=(()=>{
   // ||name.*/path, the same site under any top-level domain. Chrome has no
   // condition for that, so it becomes a small regular expression.
   const escapeRe=t=>t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  // A filter's path as a regular expression: * is anything, ^ a separator.
+  const pathRegex=r=>r.parts.join('*').split('').map(c=>c==='*'?'.*':c==='^'?'([^A-Za-z0-9_.%-]|$)':escapeRe(c)).join('');
   function entityRegex(r) {
     const g=r.glob;
     let labels;
@@ -63,25 +66,40 @@ const Dnr=(()=>{
     else if(g?.entity && !g.prefix && !r.wildcard && g.labels.every(l=>l.length===1)) labels=g.labels.map(l=>l[0]);
     if(!labels?.length || labels.some(l=>!/^[a-z0-9-]+$/.test(l))) return null;
     const name=labels.map(escapeRe).join('\\.');
-    const path=r.parts.join('*').split('').map(c=>c==='*'?'.*':c==='^'?'([^a-z0-9_.%-]|$)':escapeRe(c)).join('');
+    const path=pathRegex(r);
     if(!path.startsWith('/')) return null;
     return '^[a-z][a-z0-9+.-]*://([^/:?#]*\\.)?'+name+'\\.([a-z]{2,3}\\.[a-z]{2}|[a-z0-9-]+)(:[0-9]+)?'+path+(r.end?'$':'');
   }
+  // ||ad*.example.com, a wildcard inside one host label. In Chrome's own
+  // patterns * also crosses dots and slashes, so the name would match when it
+  // only appears in a path. A regular expression keeps it to that label.
+  function wildcardRegex(r) {
+    if(!r.wildcard) return null;
+    const {prefix,suffix}=r.wildcard;
+    const label=escapeRe(prefix)+'[^./:?#]'+(prefix||suffix?'*':'+')+escapeRe(suffix);
+    const path=pathRegex(r);
+    return '^[a-z][a-z0-9+.-]*://([^/:?#]*\\.)?'+label+'\\.'+escapeRe(r.host)+
+      (!path || path===pathRegex({parts:['^']})?'[:/]':'(:[0-9]+)?'+path+(r.end?'$':''));
+  }
   function fromFilter(line,r,resources,skip) {
     const no=reason=>{skip[reason]=(skip[reason]||0)+1;return [];};
-    const entityPattern=entityRegex(r);
-    if(!entityPattern && (r.glob || r.host?.endsWith('.*'))) return no('wildcard domain');
+    const hostPattern=entityRegex(r) || wildcardRegex(r);
+    if(!hostPattern && (r.glob || r.host?.endsWith('.*'))) return no('wildcard domain');
     const yes=r.yes.filter(t=>t!=='popup');
     if(r.yes.length && !yes.length && !r.all) return no('popup only');
     const cond={};
     if(r.no.length) {
       const not=types(r.no.filter(t=>t!=='popup'));
-      if(not.length) cond.excludedResourceTypes=not;
+      // Chrome leaves page visits out of a rule only when it names no types
+      // at all. A rule that only excludes types has to exclude visits itself.
+      if(not.length) cond.excludedResourceTypes=[...new Set(['main_frame',...not])];
     }
     if(r.party!==undefined) cond.domainType=r.party?'thirdParty':'firstParty';
     if(r.sites) {
       const y=r.sites.yes.filter(d=>!entity(d)), n=r.sites.no.filter(d=>!entity(d));
-      if(r.sites.yes.length && !y.length) return no('wildcard domain');
+      // An exclusion Chrome can't express would make the rule reach sites its
+      // author left out, so the whole rule is skipped.
+      if((r.sites.yes.length && !y.length) || r.sites.no.length>n.length) return no('wildcard domain');
       if(y.length) cond.initiatorDomains=y;
       if(n.length) cond.excludedInitiatorDomains=n;
     }
@@ -91,10 +109,10 @@ const Dnr=(()=>{
       if(r.targets.no.length) cond.excludedRequestDomains=r.targets.no;
     }
     const body=r.allow?line.slice(2):line;
-    if(entityPattern) {
-      if(entityPattern.length>300) return no('long pattern');
-      cond.regexFilter=entityPattern;
-      cond.isUrlFilterCaseSensitive=false;
+    if(hostPattern) {
+      if(hostPattern.length>300) return no('long pattern');
+      cond.regexFilter=hostPattern;
+      cond.isUrlFilterCaseSensitive=!!r.matchCase;
     } else if(r.compiled) {
       cond.regexFilter=body.slice(1,body.lastIndexOf('/'));
       if(cond.regexFilter.length>500) return no('long pattern');
@@ -103,7 +121,6 @@ const Dnr=(()=>{
       cond.requestDomains=[r.host];
     } else {
       let pattern=body.split('$')[0];
-      if(pattern.startsWith('||*')) pattern=pattern.slice(2);
       if(pattern.startsWith('|*')) pattern=pattern.slice(1);
       if(/[^\x21-\x7e]/.test(pattern)) return no('non-ASCII pattern');
       if(pattern && pattern!=='*') cond.urlFilter=pattern;
@@ -171,7 +188,7 @@ const Dnr=(()=>{
   const domainRule=(domains,priority=P.list,extra={})=>({priority,action:{type:'block'},
     condition:{requestDomains:[...domains].map(d=>d.toLowerCase()).sort(),...extra}});
   const adPaths={priority:P.list,action:{type:'block'},condition:{
-    regexFilter:'^https?://[^/]+/(pagead/|gampad/ads([?]|$)|adsbygoogle[.]js|prebid([.]min)?[.]js)',isUrlFilterCaseSensitive:false}};
+    regexFilter:'^https?://[^/]+/(pagead/|gampad/ads([?]|$)|(adsbygoogle|prebid([.]min)?)[.]js([^a-z0-9_]|$))',isUrlFilterCaseSensitive:false}};
 
   // Tracking parameters Chrome can remove. Engine.clean also removes any
   // other utm_ parameter; Chrome needs exact names.
@@ -203,6 +220,36 @@ const Dnr=(()=>{
     return [];
   }
   const isDomain=h=>/^[a-z0-9.-]+$/.test(h) && h.includes('.') && !h.endsWith('.');
+  // Hosts a rule can name: domain names, one-word names such as localhost,
+  // and IP addresses.
+  const isHost=h=>typeof h==='string' && h.length<=253 &&
+    (/^\[[0-9a-f:.]+\]$/.test(h) || /^[a-z0-9_](?:[a-z0-9_.-]*[a-z0-9_])?$/.test(h));
+  // Hosts that can have their own profile. A rule for a name always covers the
+  // names below it, so a bare public suffix (http://dev/) can't have one: it
+  // would reach every site under that suffix.
+  const isSite=h=>isHost(h) && (/[.[]/.test(h) || !(typeof FilterSyntax!=='undefined' && FilterSyntax.known(h)));
+  // The host itself, then each name above it.
+  function names(host) {
+    if(ipv4.test(host) || host.startsWith('[')) return [host];
+    const out=[];
+    for(let h=host;h;h=h.includes('.')?h.slice(h.indexOf('.')+1):'') out.push(h);
+    return out;
+  }
+  // The saved profile that governs a host, and the name it is saved on: the
+  // host's own, or else the nearest name above it. This is how the browser
+  // applies the rules below, so the toolbar, element hiding and the counts ask
+  // here instead of working it out on their own.
+  function governing(config,host) {
+    for(const name of names(host)) {
+      const own=config.sites?.[name], shared=config.families?.[name];
+      const profile=own?.mode?own:shared?.mode?shared:null;
+      if(profile && isSite(name)) return {name,profile};
+    }
+    return null;
+  }
+  // One host and nothing below it, for exceptions that name one service.
+  const exactly=(host,type)=>(type==='websocket'?['wss','ws']:['https','http'])
+    .map(scheme=>({urlFilter:'|'+scheme+'://'+host+'^',requestDomains:[host]}));
   // Subdomains of a name that have their own saved profile.
   const below=(name,names)=>names.filter(n=>n!==name && n.endsWith('.'+name));
 
@@ -218,8 +265,8 @@ const Dnr=(()=>{
       if(exclude.length) out[top?'excludedTopDomains':'excludedInitiatorDomains']=exclude;
       return out;
     };
-    const sites=Object.entries(config.sites||{}).filter(([n])=>isDomain(n));
-    const families=Object.entries(config.families||{}).filter(([n])=>isDomain(n));
+    const sites=Object.entries(config.sites||{}).filter(([n])=>isSite(n));
+    const families=Object.entries(config.families||{}).filter(([n])=>isSite(n));
     // One profile per name. A site's own profile wins over a domain profile
     // of the same name, as profile() does in the worker.
     const profiles=new Map();
@@ -247,17 +294,15 @@ const Dnr=(()=>{
       rules.push({priority:P.mode,action:{type:'block'},condition:cond});
     }
     if(config.fonts) rules.push({priority:P.mode,action:{type:'block'},condition:{domainType:'thirdParty',resourceTypes:['font']}});
-    // Saved exceptions from Fix this site: one service on one site.
+    // Saved exceptions from Fix this site: one service, by its exact host, on
+    // one site. A subdomain that has its own choice for that service keeps it.
     for(const [site,p] of sites) {
       for(const [key,value] of Object.entries(p?.rules||{})) {
         const [host,type]=key.split('|');
-        if(!isDomain(host) || !['allow','block'].includes(value)) continue;
-        const action={type:value};
-        if(type==='main_frame') {
-          rules.push({priority:P.site,action,condition:{requestDomains:[host],resourceTypes:['main_frame'],initiatorDomains:[site]}});
-        } else if(typeMap[type]) {
-          rules.push({priority:P.site,action,condition:{requestDomains:[host],resourceTypes:[typeMap[type]],...scope([site])}});
-        }
+        if(!isHost(host) || !typeMap[type] || !['allow','block'].includes(value)) continue;
+        const own=below(site,sites.filter(([,s])=>s?.rules?.[key]).map(([n])=>n));
+        const where=type==='main_frame'?{initiatorDomains:[site],...(own.length?{excludedInitiatorDomains:own}:{})}:scope([site],own);
+        for(const only of exactly(host,type)) rules.push({priority:P.site,action:{type:value},condition:{...only,resourceTypes:[typeMap[type]],...where}});
       }
     }
     // Block and allow: every page, subdomains included. Allow wins.
@@ -284,14 +329,14 @@ const Dnr=(()=>{
   }
 
   // Temporary rules for one tab: a Fix this site trial, or Continue anyway
-  // on the malware warning.
+  // on the malware warning. A trial lets one exact host through. Pop-ups need
+  // no rule, because the worker closes those.
   function trial(tabId,site,key,top=true) {
     const [host,type]=key.split('|');
-    if(!isDomain(host) && !/^\d+(?:\.\d+){3}$/.test(host)) return null;
-    if(type==='main_frame') return {priority:P.trial,action:{type:'allow'},condition:{tabIds:[tabId],requestDomains:[host],resourceTypes:['main_frame']}};
-    if(!typeMap[type]) return null;
-    return {priority:P.trial,action:{type:'allow'},condition:{tabIds:[tabId],requestDomains:[host],resourceTypes:[typeMap[type]],
-      ...(top && isDomain(site)?{topDomains:[site]}:{})}};
+    if(!isHost(host) || !typeMap[type]) return [];
+    const where=type!=='main_frame' && top && isHost(site)?{topDomains:[site]}:{};
+    return exactly(host,type).map(only=>({priority:P.trial,action:{type:'allow'},
+      condition:{tabIds:[tabId],...only,resourceTypes:[typeMap[type]],...where}}));
   }
   const pass=(tabId,host)=>({priority:P.pass,action:{type:'allow'},condition:{tabIds:[tabId],requestDomains:[host],resourceTypes:ALL}});
 
@@ -335,6 +380,6 @@ const Dnr=(()=>{
   const unsafe=rules=>rules.filter(r=>!['block','allow','allowAllRequests'].includes(r.action.type)).length;
 
   return {P,SLOT,ALL,fromFilter,group,compileLists,resourceFiles,domainRule,adPaths,settings,trial,pass,number,unsafe,
-    cleanRule,signedRules,trackingParams,isDomain,entityRegex,slimLine,slimList,trustedDomains,badfilters};
+    cleanRule,signedRules,trackingParams,isDomain,isHost,isSite,names,governing,entityRegex,wildcardRegex,slimLine,slimList,trustedDomains,badfilters};
 })();
 if(typeof module!=='undefined') module.exports=Dnr;

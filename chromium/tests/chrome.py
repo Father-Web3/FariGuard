@@ -16,7 +16,12 @@ served for made-up hostnames, that:
 - the warning page can't be framed, probed by pages or used to unblock other sites,
 - a trial ends when the tab leaves the web,
 - pop-ups from $all filters close after the worker wakes,
-- every regular expression in the rules compiles in Chrome.
+- every regular expression in the rules compiles in Chrome,
+- two Settings tabs never undo each other, and a failed save leaves no rule,
+- the toolbar shows the profile Chrome applies, inherited ones included,
+- an exception lets one exact host through,
+- page visits open while page blocking is off, and age notices stay visible,
+- the popup only acts on the page in its own window.
 
 Run node chromium/build.js first. Needs Playwright for Python and a
 Chromium that still loads unpacked extensions from the command line: Chrome
@@ -72,6 +77,17 @@ def site(tmp):
 <script src="https://mykadri.unrelated.test/preroll/unrelated.js"></script>
 <script src="https://star-entity.test/custompath/foo.js"></script>
 <a id="pop" href="https://allpopup.test/" target="_blank">open</a>''')
+    (www / 'service.html').write_text('''<!doctype html><title>Service</title>
+<script src="https://svc-fix.test/svc.js"></script><script src="https://sub.svc-fix.test/subsvc.js"></script>
+<script src="https://cdn.legit-site.test/ok.js"></script>''')
+    (www / 'svc.js').write_text('window.svcLoaded=1;')
+    (www / 'subsvc.js').write_text('window.subsvcLoaded=1;')
+    (www / 'movie.html').write_text('''<!doctype html><title>Movie</title><p id="text">Story</p>
+<div class="promo-banner">Casino</div><div class="detail-age-warning" id="age">18+ only. <button>Continue</button></div>''')
+    (www / 'local-ad-manager').mkdir()
+    (www / 'local-ad-manager' / 'index.html').write_text('<!doctype html><title>Ad manager</title><p>Your campaigns</p>')
+    (www / 'prebid.json').write_text('{"ok":true}')
+    (www / 'prebid.js').write_text('window.prebidLoaded=1;')
     (www / 'preroll').mkdir()
     (www / 'preroll' / 'ad.js').write_text('window.prerollLoaded=1;')
     (www / 'preroll' / 'unrelated.js').write_text('window.unrelatedPrerollLoaded=1;')
@@ -115,13 +131,155 @@ def site(tmp):
     return servers
 
 
-def sw_now(ctx):
-    # A woken worker is a new Playwright object.
-    for _ in range(50):
-        if ctx.service_workers:
-            return ctx.service_workers[-1]
-        time.sleep(0.1)
-    return ctx.wait_for_event('serviceworker', timeout=10000)
+def settings_and_scope(ctx, settings, page, send, ext_id):
+    """Settings saved from several places, profiles that subdomains inherit,
+    and what stays reachable. Asks Chrome from the Settings page, because a
+    worker that was stopped is a new object to Playwright each time."""
+    def ask(expression, arg=None):
+        return settings.evaluate(expression, arg)
+
+    def load(url):
+        page.bring_to_front()
+        page.goto(url)
+        page.wait_for_timeout(800)
+
+    def loaded(name):
+        return page.evaluate(f'window.{name}===1')
+
+    def tab(url_prefix):
+        return ask('u=>chrome.tabs.query({}).then(t=>t.filter(x=>(x.url||"").startsWith(u)).map(x=>x.id)[0])', url_prefix)
+
+    def act(action, url, **extra):
+        page.bring_to_front()
+        host = url.split('/')[2]
+        return send({'action': action, 'id': tab(url), 'site': host, **extra})
+
+    def profile(url, mode, family=False):
+        return act('profile', url, mode=mode, types=[], clean=False, family=family)
+
+    def config():
+        return send({'action': 'info'})['config']
+
+    send({'action': 'rules', 'custom': '', 'ge': True})
+    settings.reload()
+    settings.wait_for_function('!document.getElementById("save").disabled')
+
+    # Two Settings tabs. The second one was open, with an unsaved edit, when
+    # the first one changed things.
+    other = ctx.new_page()
+    other.goto(f'chrome-extension://{ext_id}/settings.html')
+    other.wait_for_function('!document.getElementById("save").disabled')
+    other.evaluate('document.getElementById("block").value="tab-two.test"')
+    settings.evaluate('for (const k of ["auto","malware"]) document.getElementById(k).click()')
+    settings.wait_for_timeout(1500)
+    before = config()
+    check(before['auto'] is False and before['malware'] is False, 'switches save on their own')
+    other.evaluate('document.getElementById("save").click()')
+    other.wait_for_timeout(1500)
+    after = config()
+    check(after['auto'] is False and after['malware'] is False and after['block'] == ['tab-two.test'],
+          'saving domains in an older Settings tab leaves newer choices alone')
+    check(not other.evaluate('document.getElementById("auto").checked||document.getElementById("malware").checked'),
+          'the older tab shows the newer choices')
+    settings.wait_for_timeout(300)
+    check(settings.evaluate('document.getElementById("block").value') == 'tab-two.test', 'the first tab shows the saved domains')
+    other.evaluate('document.getElementById("customRules").value="||tab-two-filter.test^"')
+    send({'action': 'georgian', 'ge': False})
+    send({'action': 'rules', 'custom': '||tab-one-filter.test^', 'was': ''})
+    other.wait_for_timeout(500)
+    other.evaluate('document.getElementById("saveRules").click()')
+    other.wait_for_timeout(1500)
+    lists = send({'action': 'filters'})
+    check(lists['custom'] == '||tab-one-filter.test^' and lists['ge'] is False,
+          'My filters from an older tab don’t replace newer ones or switch lists back on')
+    check(other.evaluate('document.getElementById("customRules").value') == '||tab-two-filter.test^' and
+          'another Settings tab' in other.evaluate('document.getElementById("bannerText").textContent'),
+          'the older tab keeps its text and says what happened')
+    other.evaluate('document.querySelector("#bannerActions .primary")?.click()')
+    other.wait_for_timeout(1500)
+    check(send({'action': 'filters'})['custom'] == '||tab-two-filter.test^', 'the person can then replace the filters')
+    budget = settings.evaluate('document.getElementById("budget").textContent')
+    used = send({'action': 'info'})['rules']['used']
+    check(f'{used:,} of' in budget, f'the rule count in Settings is current ({used})')
+    other.close()
+    settings.evaluate('for (const k of ["auto","malware"]) document.getElementById(k).click()')
+    settings.wait_for_timeout(1500)
+    send({'action': 'georgian', 'ge': True})
+    send({'action': 'domains', 'block': '', 'allow': ''})
+
+    # A save that fails after Chrome took the rule.
+    worker = ctx.service_workers[-1] if ctx.service_workers else None
+    broke = False
+    if worker:
+        try:
+            worker.evaluate('''()=>{const set=chrome.storage.local.set.bind(chrome.storage.local);
+              chrome.storage.local.set=o=>{if('filters' in o) {chrome.storage.local.set=set;return Promise.reject(Error('disk full'));} return set(o);};}''')
+            broke = True
+        except Exception as e:
+            print('  skipped the failed-save check, the worker was replaced:', str(e).splitlines()[0])
+    if broke:
+        r = send({'action': 'rules', 'custom': '||svc-fix.test^'})
+        load('https://page.test/service.html')
+        check('disk full' in str(r.get('error')) and loaded('svcLoaded'), 'a filter that couldn’t be saved doesn’t block')
+
+    # One service, by its exact host.
+    r = send({'action': 'rules', 'custom': '||svc-fix.test^'})
+    check('error' not in r, 'the same filter saves afterwards')
+    load('https://page.test/service.html')
+    check(not loaded('svcLoaded') and not loaded('subsvcLoaded'), 'the filter blocks the service and its subdomain')
+    r = act('test', 'https://page.test/service.html', key='svc-fix.test|script', seconds=300)
+    load('https://page.test/service.html')
+    check(r.get('ok') is True and loaded('svcLoaded') and not loaded('subsvcLoaded'), 'a trial lets only that exact host through')
+    act('keep', 'https://page.test/service.html')
+    load('https://page.test/service.html')
+    check(loaded('svcLoaded') and not loaded('subsvcLoaded'), 'a kept exception lets only that exact host through')
+    send({'action': 'forget', 'site': 'page.test'})
+    send({'action': 'rules', 'custom': ''})
+
+    # Profiles reach subdomains, and the toolbar says so.
+    load('https://parent.test/')
+    profile('https://parent.test/', 'off')
+    load('https://child.parent.test/')
+    read = act('read', 'https://child.parent.test/')
+    check(loaded('adLoaded') and loaded('trackerLoaded') and read['mode'] == 'off' and read.get('from') == 'parent.test',
+          f"a subdomain of a site that is Off shows Off, set on that site ({read['mode']})")
+    profile('https://child.parent.test/', 'balanced')
+    load('https://child.parent.test/')
+    read = act('read', 'https://child.parent.test/')
+    check(not loaded('adLoaded') and read['mode'] == 'balanced', 'a subdomain with its own profile is protected again')
+    load('https://parent.test/')
+    check(loaded('adLoaded') and act('read', 'https://parent.test/')['mode'] == 'off', 'its parent stays Off')
+    load('https://sibling.test/')
+    check(not loaded('adLoaded') and act('read', 'https://sibling.test/')['mode'] == 'balanced', 'another site stays protected')
+    load('http://localhost/')
+    profile('http://localhost/', 'off')
+    load('http://localhost/')
+    check(loaded('adLoaded') and act('read', 'http://localhost/')['mode'] == 'off', 'Off works on localhost')
+    for name in ('parent.test', 'child.parent.test', 'localhost'):
+        send({'action': 'forget', 'site': name})
+
+    # What must stay reachable.
+    try:
+        status = page.goto('https://plain.test/local-ad-manager/').status
+    except Exception as e:
+        status = str(e).splitlines()[0]
+        page.wait_for_timeout(500)  # let the browser's error page settle
+    check(status == 200, f'a page whose address looks like an ad opens while page blocking is off ({status})')
+    load('https://plain.test/page.html')
+    check(page.evaluate("fetch('/prebid.json').then(r=>r.status,()=>'blocked')") == 200, 'prebid.json is not mistaken for prebid.js')
+    check(page.evaluate("fetch('/prebid.js').then(r=>r.status,()=>'blocked')") == 'blocked', 'prebid.js is still blocked')
+    load('https://mykino.cc/movie.html')
+    shown = page.evaluate('[...document.querySelectorAll("#age,#text,.promo-banner")].map(e=>getComputedStyle(e).display!=="none")')
+    check(shown == [True, False, True], f'an age notice stays visible while the ad banner is hidden ({shown})')
+
+    # The popup in a window without a website must not pick another window's site.
+    with ctx.expect_page() as opened:
+        ask('u=>chrome.windows.create({url:u,type:"popup"})', f'chrome-extension://{ext_id}/popup.html')
+    popup = opened.value
+    popup.wait_for_timeout(1000)
+    check(popup.evaluate('document.getElementById("sitePanel").hidden && document.getElementById("status").textContent.includes("isn’t available")'),
+          'the popup doesn’t act on another window’s site')
+    popup.close()
 
 
 def main():
@@ -130,11 +288,17 @@ def main():
     tmp = Path(tempfile.mkdtemp())
     servers = site(tmp)
     with sync_playwright() as p:
-        options = dict(headless=os.environ.get('FARI_HEADED') != '1', args=[
+        headed = os.environ.get('FARI_HEADED') == '1'
+        options = dict(headless=not headed, args=[
             f'--disable-extensions-except={EXT}', f'--load-extension={EXT}', '--no-proxy-server',
             '--host-resolver-rules=MAP * 127.0.0.1', '--ignore-certificate-errors', '--no-first-run'])
         if os.environ.get('FARI_CHROME'):
             options['executable_path'] = os.environ['FARI_CHROME']
+            # Older versions load extensions only in the new headless mode,
+            # which Playwright doesn't ask for with a browser of your own.
+            options['headless'] = False
+            if not headed:
+                options['args'].append('--headless=new')
         else:
             options['channel'] = 'chromium'
         ctx = p.chromium.launch_persistent_context(str(tmp / 'profile'), **options)
@@ -234,8 +398,8 @@ def main():
         wait_row('securepubads.g.doubleclick.net|script', tid, 'news.test')
         r = send({'action': 'test', 'id': tid, 'site': 'news.test', 'key': 'securepubads.g.doubleclick.net|script', 'seconds': 0})
         trial_rules = [x for x in sw.evaluate('chrome.declarativeNetRequest.getSessionRules()') if x['priority'] == 9000]
-        check(len(trial_rules) == 1, 'a tab trial adds one tab rule')
-        if len(trial_rules) != 1:
+        check(len(trial_rules) == 2 and all(len(x['condition']['tabIds']) == 1 for x in trial_rules), 'a tab trial adds rules for that tab only')
+        if len(trial_rules) != 2:
             print('  test reply:', r, '\n  session rules:', sw.evaluate('chrome.declarativeNetRequest.getSessionRules()'),
                   '\n  rows:', [x['key'] for x in send({'action': 'read', 'id': tid, 'site': 'news.test'}).get('rows', [])])
         page.goto('about:blank')
@@ -403,16 +567,17 @@ def main():
         # Ask Chrome: a page handle can miss a close that happens while the worker wakes.
         left = None
         for _ in range(30):
-            left = sw_now(ctx).evaluate("chrome.tabs.query({}).then(t=>t.filter(x=>((x.url||'')+(x.pendingUrl||'')).includes('allpopup')).length)")
+            left = settings.evaluate("chrome.tabs.query({}).then(t=>t.filter(x=>((x.url||'')+(x.pendingUrl||'')).includes('allpopup')).length)")
             if left == 0:
                 break
             time.sleep(0.1)
         check(left == 0, 'a pop-up blocked by an $all filter closes, even while the worker wakes')
         r = send({'action': 'drop', 'name': 'EasyList'})
-        enabled = sw_now(ctx).evaluate('chrome.declarativeNetRequest.getEnabledRulesets()')
+        enabled = settings.evaluate('chrome.declarativeNetRequest.getEnabledRulesets()')
         check('easylist' not in enabled, 'turning EasyList off turns its rules off')
         r = send({'action': 'enable', 'name': 'EasyList'})
         check('error' not in r, 'turning EasyList back on works')
+        settings_and_scope(ctx, settings, page, send, ext_id)
         ctx.close()
     for server in servers:
         server.shutdown()

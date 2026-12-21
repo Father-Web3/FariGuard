@@ -43,6 +43,17 @@ jobs:
           .venv/bin/python -m playwright install --with-deps chromium
           sudo sysctl -w net.ipv4.ip_unprivileged_port_start=0
           .venv/bin/python chromium/tests/chrome.py
+      - name: Test the package in the oldest supported Chrome
+        # Chrome for Testing in the version manifest.json names as its minimum.
+        run: |
+          oldest=$(python3 -c "import json;print(json.load(open('chromium/src/manifest.json'))['minimum_chrome_version'])")
+          test "$oldest" = "${CHROME_OLDEST%%.*}"
+          curl --proto '=https' -fsSL --retry 2 -o "$RUNNER_TEMP/chrome.zip" \
+            "https://storage.googleapis.com/chrome-for-testing-public/$CHROME_OLDEST/linux64/chrome-linux64.zip"
+          unzip -q "$RUNNER_TEMP/chrome.zip" -d "$RUNNER_TEMP"
+          FARI_CHROME="$RUNNER_TEMP/chrome-linux64/chrome" .venv/bin/python chromium/tests/chrome.py
+        env:
+          CHROME_OLDEST: 130.0.6723.116
   release:
     needs: test
     runs-on: ubuntu-latest
@@ -82,7 +93,7 @@ jobs:
               raise SystemExit(f'chromium/CHANGELOG.md needs a dated section for {version}')
           digest = Path('chromium/dist/SHA256SUMS').read_text().split()[0]
           notes = [
-              'Build for Chrome, Edge, Brave, Opera and Vivaldi, version 121 or later. Install it from the Chrome Web Store '
+              'Build for Chrome, Edge, Brave, Opera and Vivaldi, version 130 or later. Install it from the Chrome Web Store '
               'or Edge Add-ons once it is published there. To try this ZIP, unzip it, open chrome://extensions, turn on '
               'Developer mode and choose Load unpacked.',
               '', f'SHA-256 of FariGuard-chromium.zip: `{digest}`', '', '### Changes', '', match.group(1).strip(), '']
@@ -94,17 +105,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(cat version.txt)
-          tag="chromium-v$version"
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "$tag already exists. Bump the version for a new release." >&2
-            exit 1
-          fi
-          if existing=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha 2>/dev/null); then
-            if [ "$existing" != "$GITHUB_SHA" ]; then
-              echo "$tag already points at $existing, not $GITHUB_SHA. Bump the version." >&2
-              exit 1
-            fi
-          fi
-          gh release create "$tag" chromium/dist/FariGuard-chromium.zip chromium/dist/SHA256SUMS --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --latest=false --title "Fari Guard $version for Chrome and Edge" --notes-file notes.md
-          echo "Published $tag: https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag" >> "$GITHUB_STEP_SUMMARY"
+          .github/publish-release.sh "chromium-v$version" "Fari Guard $version for Chrome and Edge" notes.md false \
+            chromium/dist/FariGuard-chromium.zip chromium/dist/SHA256SUMS

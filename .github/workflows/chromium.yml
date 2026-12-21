@@ -6,6 +6,7 @@ on:
     paths:
       - 'chromium/**'
       - '.github/workflows/chromium*.yml'
+      - '.github/publish-release.sh'
   push:
     branches: [main]
     paths:
@@ -43,6 +44,17 @@ jobs:
           # The test serves made-up sites on ports 80 and 443 of 127.0.0.1.
           sudo sysctl -w net.ipv4.ip_unprivileged_port_start=0
           .venv/bin/python chromium/tests/chrome.py
+      - name: The same checks in the oldest supported Chrome
+        # Chrome for Testing in the version manifest.json names as its minimum.
+        run: |
+          oldest=$(python3 -c "import json;print(json.load(open('chromium/src/manifest.json'))['minimum_chrome_version'])")
+          test "$oldest" = "${CHROME_OLDEST%%.*}"
+          curl --proto '=https' -fsSL --retry 2 -o "$RUNNER_TEMP/chrome.zip" \
+            "https://storage.googleapis.com/chrome-for-testing-public/$CHROME_OLDEST/linux64/chrome-linux64.zip"
+          unzip -q "$RUNNER_TEMP/chrome.zip" -d "$RUNNER_TEMP"
+          FARI_CHROME="$RUNNER_TEMP/chrome-linux64/chrome" .venv/bin/python chromium/tests/chrome.py
+        env:
+          CHROME_OLDEST: 130.0.6723.116
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: FariGuard-chromium-test-build

@@ -28,7 +28,9 @@ function setMode(value,focus=false) {
   describe();
 }
 // Scope state for the shared-profile checkbox.
-const scope={eligible:false,exact:false,shared:false,touched:false,family:''};
+// whole: this is the domain itself. The browser applies its profile to every
+// subdomain, so there is nothing to choose.
+const scope={eligible:false,whole:false,exact:false,shared:false,touched:false,family:''};
 function message(t) { $('status').textContent=t; $('status').hidden=!t; }
 function button(parent,label,fn) {
   const b=document.createElement('button');b.textContent=label;b.onclick=fn;parent.append(b);return b;
@@ -53,9 +55,10 @@ function describe() {
   // A new shared choice tightens protection across a domain by default.
   // Turning protection off starts with the current hostname only, also when
   // the site follows a profile shared with its domain.
-  if(scope.eligible && !scope.touched && !scope.exact) $('family').checked=mode!=='off';
+  if(scope.eligible && !scope.whole && !scope.touched && !scope.exact) $('family').checked=mode!=='off';
   let note=help[mode];
   if(mode==='off' && scope.eligible && $('family').checked) note+=' This turns off protection on every '+scope.family+' subdomain.';
+  else if(scope.whole) note+=' Applies to '+scope.family+' and its subdomains.';
   $('description').textContent=note;$('custom').hidden=mode!=='custom';$('clean').disabled=mode==='off';
   pending();
 }
@@ -85,36 +88,47 @@ $('pick').onclick=async()=>{
   try {await api.tabs.sendMessage(id,{action:'pick'},{frameId:0});window.close();}
   catch {message('Reload the page first. The browser keeps extensions off some pages, like its web store.');}
 };
-// On Firefox for Android the popup is a full screen sheet, and the active
-// tab can be the popup itself. Use the web page the person was on.
+// The popup acts on the page in its own window. On Firefox for Android it is
+// a full screen sheet, and the active tab can be the popup itself: only there,
+// use the web page the person was on, private or not like the popup.
 const web=t=>/^https?:/.test(t?.url||'');
+const android=Promise.resolve(api.runtime.getPlatformInfo?.()).then(info=>info?.os==='android').catch(()=>false);
 async function pageTab() {
   const [tab]=await api.tabs.query({active:true,currentWindow:true});
-  if(!tab || web(tab)) return tab;
+  if(web(tab) || !await android) return tab;
   const others=(await api.tabs.query({active:true})).filter(web);
-  return others[0]||tab;
+  return others.find(t=>!!t.incognito===!!tab?.incognito)||others[0]||tab;
 }
-api.runtime.getPlatformInfo?.().then(info=>{
-  if(info?.os==='android') document.body.classList.add('mobile');
-}).catch(()=>{});
+android.then(yes=>{if(yes) document.body.classList.add('mobile');});
 async function load() {
-  const tab=await pageTab();id=tab.id;
+  const tab=await pageTab();
+  if(!web(tab)) throw Error('Fari Guard isn’t available on this page. Open a regular website and try again.');
+  id=tab.id;
   const data=await send('read');site=data.site;
   message('');$('sitePanel').hidden=false;$('domain').textContent=site;
   for(const k of ['blocked','popups','cleaned']) $(k).textContent=data[k].toLocaleString();
   $('list').textContent=data.count?data.count.toLocaleString()+' blocked domains, filtered on this device':'Domain list unavailable';
   Object.assign(scope,{family:data.family||'',exact:!!data.exact,shared:!!data.shared,
     eligible:!!data.family && data.family.includes('.') && !/[:]|^\d+(?:\.\d+)*$/.test(data.family)});
-  $('family').checked=scope.eligible && !scope.exact && scope.shared;
+  scope.whole=scope.eligible && scope.family===site;
+  $('family').checked=scope.whole || scope.eligible && !scope.exact && scope.shared;
   $('scopeText').textContent='Apply to '+data.family+' and subdomains';
-  $('scope').hidden=!scope.eligible;
+  $('scope').hidden=!scope.eligible || scope.whole;
   $('clean').checked=data.clean;$('unhide').disabled=!data.hidden;
   const off=data.mode==='off';
-  $('state').textContent=off?'Off on this site':'Protected';$('state').classList.toggle('off',off);
+  const parent=data.from && data.from!==site?data.from:'';
+  $('state').textContent=!off?'Protected':parent?'Off, set on '+parent:'Off on this site';
+  $('inherited').hidden=!parent;$('inherited').textContent=parent?'This profile is set on '+parent+' and covers this site too.':'';
+  $('state').classList.toggle('off',off);
   $('pick').disabled=data.mode==='off';
   if(data.hidden) $('unhide').textContent='Undo hide ('+data.hidden+')';
   // Private windows: show the profile, but changes can't be saved there.
   $('privateNote').hidden=!data.private;
+  // Nothing can be saved for an address the browser can't name in a rule, or
+  // while the saved settings can't be read.
+  const locked=!!(data.private || data.fixed || data.recovery);
+  if(data.recovery) message('Fari Guard can’t read its saved settings right now, so nothing can be changed. Protection stays on.');
+  else if(data.fixed) message('The browser can’t keep separate settings for this address.');
   for(const [key,label] of Object.entries(types)) {
     const line=text($('custom'),'','label'),input=document.createElement('input');
     input.type='checkbox';input.id=key;input.checked=data.types.includes(key);
@@ -123,7 +137,7 @@ async function load() {
   setMode(data.mode);
   // Private window: everything on the Protection tab is read-only, the
   // per-type checkboxes created above included.
-  if(data.private) for(const control of $('protection').querySelectorAll('select,input,button')) control.disabled=true;
+  if(locked) for(const control of $('protection').querySelectorAll('select,input,button')) control.disabled=true;
   saved={mode:data.mode,clean:data.clean,family:$('family').checked,types:data.types};pending();
   if(data.test) {
     view(true);const t=$('trial');
@@ -132,11 +146,11 @@ async function load() {
       // An ended trial no longer applies, but it can still be kept.
       text(t,'The trial has ended. Did it fix the site?','b');
       text(t,what+' · ended '+new Date(data.test.until).toLocaleTimeString());
-      button(t,'Keep on site',()=>change('keep')).disabled=!!data.private;button(t,'Dismiss',()=>change('undo'));
+      button(t,'Keep on site',()=>change('keep')).disabled=locked;button(t,'Dismiss',()=>change('undo'));
     } else {
       text(t,'Did this fix the site?','b');
       text(t,what+' · '+(data.test.until?'until '+new Date(data.test.until).toLocaleTimeString():'this tab'));
-      button(t,'Keep on site',()=>change('keep')).disabled=!!data.private;button(t,'Undo',()=>change('undo'));
+      button(t,'Keep on site',()=>change('keep')).disabled=locked;button(t,'Undo',()=>change('undo'));
     }
   }
   if(!data.rows.length) text($('rows'),'No blocked requests recorded on this page.');
@@ -149,13 +163,18 @@ async function load() {
     const b=button(item,'Try',()=>change('test',{key:row.key,seconds:Number($('duration').value)}));
     b.disabled=!!data.test && !data.test.ended;
   }
-  if(data.rules.length) text($('saved'),'Saved exceptions','h3');
+  if(data.rules.length || data.inherited?.length) text($('saved'),'Saved exceptions','h3');
   for(const k of data.rules) {
     const item=text($('saved'),'','div');item.className='row';
     const blocked=data.blocks.includes(k);
     text(item,(blocked?'Blocked · ':'')+k.replaceAll('|',' · '),'b');
-    if(!blocked) button(item,'Block',()=>change('block',{key:k})).disabled=!!data.private;
-    button(item,'Remove',()=>change('remove',{key:k})).disabled=!!data.private;
+    if(!blocked) button(item,'Block',()=>change('block',{key:k})).disabled=locked;
+    button(item,'Remove',()=>change('remove',{key:k})).disabled=locked;
+  }
+  // Saved on a name above this one. They apply here too, and are changed there.
+  for(const {key,value,name} of data.inherited||[]) {
+    const detail=text(text($('saved'),'','div'),'','div');detail.parentElement.className='row';
+    text(detail,(value==='block'?'Blocked · ':'')+key.replaceAll('|',' · '),'b');text(detail,'Set on '+name,'small');
   }
 }
 load().catch(e=>message(e.message));

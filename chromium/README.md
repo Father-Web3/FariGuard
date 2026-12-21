@@ -1,6 +1,6 @@
 # Fari Guard for Chrome and Edge
 
-The Chromium build of Fari Guard, for Chrome, Edge, Brave, Opera and Vivaldi (version 121 or later). It is a separate build with its own source, version, tests and releases. The Firefox build in [`extension/`](../extension) is not changed by anything here.
+The Chromium build of Fari Guard, for Chrome, Edge, Brave, Opera and Vivaldi (version 130 or later). It is a separate build with its own source, version, tests and releases. The Firefox build in [`extension/`](../extension) is not changed by anything here.
 
 Chromium extensions can't stop requests from their own code. They hand the browser a set of rules, and the browser does the blocking. So this build turns Fari Guard's filter lists and settings into those rules, and keeps the rest of Fari Guard: profiles, Fix this site, element hiding, the malware page and the popup. What it can and can't do is in the [changelog](CHANGELOG.md).
 
@@ -25,6 +25,7 @@ Use one ad blocker at a time.
 | `build.js` | Builds `dist/unpacked/`, `dist/FariGuard-chromium.zip` and `dist/SHA256SUMS`. |
 | `update_lists.py` | Refreshes the built-in EasyList, EasyPrivacy and malware list in `src/`. |
 | `tests/dnr.test.js` | Unit tests for the rules and for lists added by link. |
+| `tests/worker.test.js` | The service worker against a stand-in for Chrome: inherited profiles, a save failing at every step, unreadable settings. |
 | `REVIEW.md` | A guide for reviewing this build. |
 | `tests/chrome.py` | Loads the package in a real Chromium and checks blocking, hiding, Fix this site, Off, the malware page, stand-ins and lists by link. |
 
@@ -37,7 +38,7 @@ python3 -m venv .venv && .venv/bin/pip install playwright==1.66.1 && .venv/bin/p
 .venv/bin/python chromium/tests/chrome.py
 ```
 
-`chrome.py` binds ports 80 and 443 on 127.0.0.1. On Linux, run `sudo sysctl -w net.ipv4.ip_unprivileged_port_start=0` first, or run it as root. Branded Chrome 137 and later ignores `--load-extension`, so the test uses Playwright's Chromium, or Chrome for Testing with `FARI_CHROME=/path/to/chrome`.
+`chrome.py` binds ports 80 and 443 on 127.0.0.1. On Linux, run `sudo sysctl -w net.ipv4.ip_unprivileged_port_start=0` first, or run it as root. Branded Chrome 137 and later ignores `--load-extension`, so the test uses Playwright's Chromium, or Chrome for Testing with `FARI_CHROME=/path/to/chrome`. The workflows run it twice: in Playwright's current Chromium, and in Chrome 130, the oldest version the manifest allows. When you raise `minimum_chrome_version`, raise `CHROME_OLDEST` in both Chromium workflows too.
 
 [Chromium checks](../.github/workflows/chromium.yml) runs all of this on every pull request that touches `chromium/`.
 
