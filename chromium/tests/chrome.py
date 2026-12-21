@@ -180,6 +180,14 @@ def main():
             page.goto(url)
             page.wait_for_timeout(800)
 
+        def wait_row(key, tab, site):
+            # A row appears when Chrome reports the request, which can lag the page on a slow machine.
+            for _ in range(40):
+                if any(x['key'] == key for x in send({'action': 'read', 'id': tab, 'site': site}).get('rows', [])):
+                    return True
+                time.sleep(0.1)
+            return False
+
         def loaded(name):
             return page.evaluate(f'window.{name}===1')
 
@@ -204,6 +212,7 @@ def main():
 
         # Fix this site: try one service, then undo.
         page.bring_to_front()
+        wait_row('securepubads.g.doubleclick.net|script', tid, 'news.test')
         r = send({'action': 'test', 'id': tid, 'site': 'news.test', 'key': 'securepubads.g.doubleclick.net|script', 'seconds': 300})
         check(r.get('ok') is True, 'trial starts')
         load('https://news.test/')
@@ -213,6 +222,7 @@ def main():
         load('https://news.test/')
         check(not loaded('adLoaded'), 'Undo blocks it again')
         page.bring_to_front()
+        wait_row('securepubads.g.doubleclick.net|script', tid, 'news.test')
         r = send({'action': 'test', 'id': tid, 'site': 'news.test', 'key': 'securepubads.g.doubleclick.net|script', 'seconds': 0})
         trial_rules = [x for x in sw.evaluate('chrome.declarativeNetRequest.getSessionRules()') if x['priority'] == 9000]
         check(len(trial_rules) == 1, 'a tab trial adds one tab rule')
