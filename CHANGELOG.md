@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+Hardening from a security review. The Chromium build already works this way.
+
+- Continue anyway on the malware warning is accepted only from the warning page itself, as the page in a tab. Before, any Fari Guard page could ask for it. It still skips only the warning, so nothing else was exposed.
+- The warning page removes its buttons when another site shows it in a frame.
+- Element hiding: a selector Firefox rejects skips only its own rule. Before, it stopped every later text, attribute and removal rule on that page.
+
 ## 0.4.0 · December 20, 2026
 
 - Firefox for Android. Fari Guard runs on Firefox for Android 142 or later, from the same Mozilla listing.

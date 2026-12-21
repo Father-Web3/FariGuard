@@ -339,7 +339,16 @@ test('a malware site gets the warning page, and Continue anyway is per tab',asyn
   // Only the extension's own warning page can let it through.
   const page=await listeners.message({action:'pass',url:'https://malware-site.test/get.exe'},{url:'https://news.test/',tab:{id:1},frameId:0});
   assert.equal(page,undefined);
-  const pass=await listeners.message({action:'pass',url:'https://malware-site.test/get.exe'},{url:'moz-extension://test/blocked.html',tab:{id:1}});
+  // Not from another Fari Guard page, and not from the warning page in a frame.
+  for(const sender of [{url:'moz-extension://test/popup.html',tab:{id:1},frameId:0},
+                       {url:'moz-extension://test/blocked.html#https://malware-site.test/',tab:{id:1},frameId:4},
+                       {url:'moz-extension://test/blocked.htmlx',tab:{id:1},frameId:0}]) {
+    const refused=await listeners.message({action:'pass',url:'https://malware-site.test/get.exe'},sender);
+    assert.match(refused.error,/Nothing to open/,sender.url);
+    assert.equal(visit(1).redirectUrl.startsWith('moz-extension://test/blocked.html#'),true,'still warns');
+  }
+  const pass=await listeners.message({action:'pass',url:'https://malware-site.test/get.exe'},
+    {url:'moz-extension://test/blocked.html#'+encodeURIComponent('https://malware-site.test/get.exe'),tab:{id:1},frameId:0});
   assert.ok(pass.ok,pass.error);
   assert.deepEqual({...visit(1)},{});
   assert.equal(visit(2).redirectUrl.startsWith('moz-extension://test/blocked.html#'),true,'other tabs still warn');
@@ -415,7 +424,7 @@ test('Continue anyway skips only the warning; other protections still run',async
   try {
     await msg('forget');await settings({clean:true});
     await msg('rules',{custom:'||malware-site.test/ads/'});
-    const pass=await listeners.message({action:'pass',url:'https://malware-site.test/'},{url:'moz-extension://test/blocked.html',tab:{id:1}});
+    const pass=await listeners.message({action:'pass',url:'https://malware-site.test/'},{url:'moz-extension://test/blocked.html',tab:{id:1},frameId:0});
     assert.ok(pass.ok);
     // The page opens, but its tracking parameters are still cleaned.
     const visit=request({url:'https://malware-site.test/page?utm_source=mail',type:'main_frame',method:'GET',requestId:'p'});

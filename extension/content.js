@@ -18,6 +18,8 @@
       return c.end?value.endsWith(needle):value.includes(needle);
     });
   }
+  // A selector the browser rejects skips only its own rule.
+  const all=(selector,root=document)=>{try {return root.querySelectorAll(selector);} catch {return [];}};
   function watch(tasks,marker) {
     const mutations=tasks.filter(t=>t.mutation);
     const textRules=tasks.filter(t=>t.base);
@@ -33,7 +35,7 @@
           for(let i=0;i<rule.up && node;i++) node=node.parentElement;
           if(node && node!==document.body && node!==document.documentElement) next.add(node);
         }
-        const matches=document.querySelectorAll(base);
+        const matches=all(base);
         for(let i=0;i<Math.min(matches.length,200);i++) {
           const node=matches[i];
           if(node===document.body || node===document.documentElement) continue;
@@ -41,7 +43,7 @@
             if(contains(node,rule)) mark(node);
             continue;
           }
-          const labels=node.querySelectorAll(relative);
+          const labels=all(relative,node);
           for(let j=0;j<Math.min(labels.length,20);j++) {
             if(contains(labels[j],rule)) {mark(node);break;}
           }
@@ -51,21 +53,21 @@
       for(const node of next) if(!previous.has(node)) node.setAttribute(marker,'');
       previous=next;
       for(const {selector,key,mutation} of mutations) {
-        const nodes=document.querySelectorAll(selector);
+        const nodes=all(selector);
         for(let i=0;i<Math.min(nodes.length,200);i++) {
           if(mutation==='attr') nodes[i].removeAttribute(key);
           else if(nodes[i].classList.contains(key)) nodes[i].classList.remove(key);
         }
       }
       for(const {remove} of removals) {
-        const nodes=document.querySelectorAll(remove);
+        const nodes=all(remove);
         for(let i=0;i<Math.min(nodes.length,100);i++) {
           const node=nodes[i];
           if(node!==document.body && node!==document.head && node!==document.documentElement) node.remove();
         }
       }
       if(removePing) {
-        const links=document.querySelectorAll('a[ping]');
+        const links=all('a[ping]');
         for(let i=0;i<Math.min(links.length,500);i++) links[i].removeAttribute('ping');
       }
     }

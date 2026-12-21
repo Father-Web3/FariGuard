@@ -368,9 +368,11 @@
     const internal=sender.url?.startsWith(api.runtime.getURL(''));
     if(internal && m.action==='filters') return Feeds.report(saved,rules);
     // The warning page's Continue anyway: this host, this tab, until it closes.
+    // Only the warning page itself may ask, as the page in a tab.
     if(internal && m.action==='pass') {
-      const tabId=sender.tab?.id, h=Engine.host(m.url);
-      if(!Number.isInteger(tabId) || !h) throw Error('Nothing to open');
+      const tabId=sender.tab?.id, h=Engine.host(m.url), page=api.runtime.getURL('blocked.html');
+      if(sender.frameId!==0 || (sender.url!==page && !sender.url.startsWith(page+'#')) || !Number.isInteger(tabId) || !h)
+        throw Error('Nothing to open');
       if(!passes.has(tabId)) passes.set(tabId,new Set());
       passes.get(tabId).add(h);return {ok:true};
     }
