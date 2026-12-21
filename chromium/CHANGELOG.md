@@ -8,7 +8,7 @@ The first build for Chromium browsers: Chrome, Edge, Brave, Opera and Vivaldi, v
 
 - **Blocking by the browser.** EasyList, EasyPrivacy, the Georgian filters, HaGeZi's domain list and the malware list come as packaged rule sets, about 13,000 rules, on from the first page.
 - **Daily list updates, like Firefox.** Fari Guard downloads newer copies from the publishers and turns them into the browser's rules on your computer. If downloaded lists would go over the browser's limit, EasyList and EasyPrivacy keep blocking with the built-in copy.
-- **Add a list by link.** New in this build. Settings → Filter lists takes an HTTPS link to an Adblock-style list, a hosts file or a domain list, up to 10 lists. Each one updates with the daily check, and Settings shows how many of the browser's rules are in use. A link to a web page is refused.
+- **Add a list by link.** New in this build. Settings → Filter lists takes an HTTPS link to an Adblock-style list, a hosts file or a domain list, up to 10 lists. Each one updates with the daily check, and Settings shows how many of the browser's rules are in use. A link to a web page is refused, and downloads never use plain http, even when a link redirects.
 - Site profiles (Balanced, Streaming, Strict, Maximum, Custom, Off), for one site or a whole domain.
 - Fix this site: the blocked list and Try, Keep on site and Undo, as rules for one tab.
 - Hide an element, Undo hide, element hiding from the filter lists, and closing pop-ups that open blocked sites.
@@ -22,4 +22,4 @@ Not in this build, because Chromium has no way to do it for extensions:
 - Firefox's own tracker classification.
 - Stopping server redirects to blocked destinations.
 
-Link cleaning removes a fixed set of tracking parameters, every common utm_ name included. Firefox removes any utm_ parameter.
+Link cleaning removes a fixed set of tracking parameters, every common utm_ name included. Firefox removes any utm_ parameter. Under Strict, Maximum, Streaming and Custom, a blocked tag script isn't swapped for its local stand-in; an @@ exception always wins over a stand-in.

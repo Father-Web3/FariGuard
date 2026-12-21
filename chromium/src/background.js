@@ -16,6 +16,9 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
 (() => {
   const api=browser, db=api.storage.local, session=api.storage.session, net=chrome.declarativeNetRequest;
   const origin=api.runtime.getURL('');
+  // Stand-ins and substitutes load from a per-session address
+  // (use_dynamic_url), so pages can't probe for them.
+  const local=url=>url?.startsWith(origin) || url?.startsWith(api.runtime.getURL('stand-ins/').slice(0,-'stand-ins/'.length));
   // Increase when dnr.js changes how rules are made: every dynamic slot is
   // then rebuilt once.
   const COMPILER=1;
@@ -30,7 +33,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   let config=structuredClone(Engine.defaults), pack, base, decide=null, loaded=false, updating=false;
   const cleaned=new Map();
   // Rule counts per list from the last full compile, and from the build.
-  let stats={}, dnrInfo={used:0,limit:LIMIT,lists:{},fallback:[]};
+  let stats={}, dnrInfo={used:0,limit:LIMIT-MARGIN,lists:{},fallback:[]};
   let top=true;
   function normalize(c) {
     for(const key of ['sites','families','hidden']) c[key]=Object.assign(Object.create(null),c[key]);
@@ -52,21 +55,20 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   // ---------- Filter compiling ----------
   // Element hiding and pop-up rules only. Network filters already live in
   // Chrome as rules, so a waking worker skips them: about four times faster.
-  const keepLine=s=>!s || s[0]==='!' || s[0]==='[' || /#@?[$?%]?\??#|#@?\^#/.test(s) ||
-    /[$,](?:~?popup|generichide|specifichide|elemhide)\b/.test(s);
+  // The build writes these lines of the packaged lists to cosmetic/, so a
+  // waking worker reads them instead of filtering the whole list.
+  const packagedSlim={};
   function slim(input) {
     const out={};
     for(const [name,body] of Object.entries(input))
-      out[name]=body.split('\n').filter(line=>keepLine(line.trim())).join('\n');
+      out[name]=packagedSlim[name]!==undefined && body===packagedText[name] ? packagedSlim[name] : Dnr.slimList(body);
     return out;
   }
   let resources;
   const slimCompiler=input=>Filters.compile(slim(input));
-  const fullCompiler=input=>{
-    const {index,lists}=Dnr.compileLists(Filters,input,resources);
-    index.dnr=lists;
-    return index;
-  };
+  // Lists that change compile in full, for counts and checks. Their Chrome
+  // rules are made per list when sync() needs them.
+  const fullCompiler=input=>Object.assign(Filters.compile(input),{full:true});
   Feeds.useCompiler(slimCompiler);
   // Runs one Feeds call with the full compiler, so the result carries the
   // Chrome rules for every list.
@@ -151,10 +153,14 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   const ready=(async()=>{
     const read=path=>fetch(api.runtime.getURL(path)).then(r=>r.text());
     const stored=db.get(['config','list','filters','malware','listStats','dnr']).catch(e=>{console.error('Settings unreadable, using defaults',e);return {};});
-    const [local,raw,suffixes,easyList,easyPrivacy,malware,georgian,built]=await Promise.all([stored,
+    const [local,raw,suffixes,easyList,easyPrivacy,malware,georgian,built,slimEasyList,slimEasyPrivacy,slimGeorgian]=await Promise.all([stored,
       read('light.txt'),read('public_suffix_list.dat').catch(()=>''),
       read('easylist.txt').catch(()=>''),read('easyprivacy.txt').catch(()=>''),read('malware.txt').catch(()=>''),
-      read('georgian.txt').catch(()=>''),read('rules/stats.json').then(JSON.parse).catch(()=>({})),restoreTabs()]);
+      read('georgian.txt').catch(()=>''),read('rules/stats.json').then(JSON.parse).catch(()=>({})),
+      read('cosmetic/easylist.txt').catch(()=>undefined),read('cosmetic/easyprivacy.txt').catch(()=>undefined),
+      read('cosmetic/georgian.txt').catch(()=>undefined),restoreTabs()]);
+    Object.assign(packagedSlim,{EasyList:slimEasyList,EasyPrivacy:slimEasyPrivacy,Georgian:slimGeorgian});
+    packagedText.Georgian=georgian;
     resources=Dnr.resourceFiles(Filters.substitutes);
     for(const [text,source] of [[malware,'built in'],[local.malware,'downloaded']]) {
       if(!text) continue;
@@ -168,7 +174,8 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     packagedText.EasyList=easyList;packagedText.EasyPrivacy=easyPrivacy;
     try {FilterSyntax.installSuffixes(suffixes);}
     catch {console.warn('Entity filters disabled. Missing public suffix data.');}
-    base=pack=Engine.list(raw);
+    // The packaged domain list was checked when the package was built.
+    base=pack=Dnr.trustedDomains(raw);
     if(local.list) {
       try { const newer=Engine.list(local.list); if(newer.version>=base.version) pack=newer; } catch {}
     }
@@ -193,6 +200,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     compile();
     api.action.setBadgeBackgroundColor({color:'#12634f'}).catch(()=>{});
     top=await supportsTop();
+    await httpsOnly().catch(e=>console.warn('Downloads not limited to HTTPS',e.message));
     await schedule().catch(e=>console.warn('Daily check not scheduled',e.message));
   })().catch(e=>{
     console.error('Fari Guard startup',e);
@@ -211,23 +219,45 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       return true;
     } catch {return false;}
   }
+  // Fari Guard's own downloads never go out over plain http, even when a
+  // list link redirects there. Requests from pages are untouched.
+  async function httpsOnly() {
+    const id=1999999990;
+    await net.updateSessionRules({removeRuleIds:[id],addRules:[{id,priority:9500,action:{type:'upgradeScheme'},
+      condition:{urlFilter:'|http://',initiatorDomains:[api.runtime.id],tabIds:[-1]}}]});
+  }
   const hashText=text=>{
     let h=0x811c9dc5;
     for(let i=0;i<text.length;i++) {h^=text.charCodeAt(i);h=Math.imul(h,0x01000193);}
     return (h>>>0).toString(36)+':'+text.length;
   };
+  // $badfilter lines cancel rules in other lists, so each list's Chrome
+  // rules depend on them. Cached per list text.
+  const badCache=new Map();
+  function badfilters(body) {
+    if(!body.includes('badfilter')) return '';
+    if(!badCache.has(body)) {
+      if(badCache.size>40) badCache.clear();
+      badCache.set(body,body.split('\n').filter(l=>l.includes('badfilter') && !l.trimStart().startsWith('!')).join('\n'));
+    }
+    return badCache.get(body);
+  }
   // Which lists Chrome runs from packaged rule sets, and which from dynamic
   // rules. A downloaded copy newer than the packaged one runs dynamically.
+  // Each dynamic list's key changes with its own text, page blocking, and
+  // the $badfilter lines of every list, so a change to any of those remakes it.
   function layout() {
     const input=Feeds.sources(saved);
     for(const name of Object.keys(rules?.failures||{})) delete input[name];
     const packaged=Feeds.bundled;
     const statics=new Set(['core']), dynamic=new Map();
+    const bad=Object.entries(input).map(([n,b])=>[n,badfilters(b)]).filter(([,b])=>b);
+    const shared=hashText(bad.map(([n,b])=>n+'\n'+b).join('\n'));
     for(const [name,body] of Object.entries(input)) {
-      if(name==='Georgian') {statics.add('georgian');continue;}
+      if(name==='Georgian' && body===packagedText.Georgian) {statics.add('georgian');continue;}
       const id=packaged[name]?.replace(/\.txt$/,'');
       if(id && body===packagedText[name]) {statics.add(id);continue;}
-      dynamic.set(name,'list:'+COMPILER+':'+hashText(body)+':'+(config.documents?1:0));
+      dynamic.set(name,'list:'+COMPILER+':'+hashText(body)+':'+(config.documents?1:0)+':'+shared);
     }
     if(config.documents) for(const id of [...statics]) if(['easylist','easyprivacy'].includes(id)) statics.add(id+'-documents');
     if(pack===base) statics.add('hagezi');
@@ -236,40 +266,50 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       if(danger.source==='built in') statics.add('malware');
       else dynamic.set('Malware','domains:'+COMPILER+':'+danger.updated);
     }
-    return {input,statics,dynamic};
+    return {input,statics,dynamic,bad};
   }
   // Packaged list texts, to tell a packaged copy from a download.
   const packagedText={};
-  // Rules made from a compiled index, or from a domain list.
-  function slotRules(name,index) {
+  // One list's Chrome rules. It compiles alone, with the $badfilter lines of
+  // the others, so no list's rules depend on which lists come before it.
+  function slotRules(name,input,bad) {
     if(name==='HaGeZi') return [Dnr.domainRule(pack.set)];
     if(name==='Malware') return [Dnr.domainRule(danger.set,Dnr.P.malware)];
-    const list=index?.dnr?.[name];
-    if(!list) return null;
+    const body=input[name];
+    if(body===undefined) return [];
+    const personal=name==='Personal'?'':bad.filter(([n])=>n==='Personal').map(([,b])=>b).join('\n');
+    const external=bad.filter(([n])=>n!==name && n!=='Personal').map(([,b])=>b).join('\n');
+    const list=Dnr.compileLists(Filters,{...(personal?{Personal:personal}:{}),...(external?{' others':external}:{}),[name]:body},resources).lists[name];
     return config.documents?[...list.rules,...list.documents]:list.rules;
   }
   const settingsRules=()=>Dnr.settings(config,{warningUrl:api.runtime.getURL('blocked.html'),malware:[...danger.set],top});
   const count=list=>({total:list.length,unsafe:Dnr.unsafe(list),regex:list.filter(r=>r.condition.regexFilter).length});
-  const add3=(a,b)=>({total:a.total+b.total,unsafe:a.unsafe+b.unsafe,regex:a.regex+b.regex});
-  const fits=use=>use.total<=LIMIT-MARGIN && use.unsafe<=UNSAFE && use.regex<=REGEX;
-  let syncing=Promise.resolve();
-  // Brings Chrome's rules in line with settings and lists. index: a full
-  // compile that just happened, if any. strict: throw instead of falling
-  // back when the lists don't fit Chrome's limits.
-  function sync(index,strict=false) {
+  const add3=(a,b,sign=1)=>({total:a.total+sign*b.total,unsafe:a.unsafe+sign*b.unsafe,regex:a.regex+sign*b.regex});
+  const room={total:LIMIT-MARGIN,unsafe:UNSAFE,regex:REGEX};
+  const over=use=>Object.keys(room).filter(k=>use[k]>room[k]);
+  // What went over Chrome's limits, in words.
+  function overMessage(use) {
+    const parts=over(use).map(k=>k==='total'?(use.total.toLocaleString()+' rules, and the browser has room for '+room.total.toLocaleString()):
+      k==='unsafe'?(use.unsafe.toLocaleString()+' redirect rules, over the browser’s '+UNSAFE.toLocaleString()):
+      (use.regex.toLocaleString()+' regular-expression rules, over the browser’s '+REGEX.toLocaleString()));
+    return 'Downloaded lists, My filters and saved sites need '+parts.join(' and ')+'. Turn off a list first.';
+  }
+  let syncing=Promise.resolve(), dropped=0;
+  // Brings Chrome's rules in line with settings and lists. strict: throw
+  // instead of keeping the current rules when the change doesn't fit.
+  // Removals come from the rules Chrome actually holds, so a sync that was
+  // cut short never leaves stray or duplicate rules behind.
+  function sync(strict=false) {
     const run=async()=>{
       const state=(await db.get('dnr').catch(()=>({}))).dnr||{};
       state.slots ||= {};
-      const {input,statics,dynamic}=layout();
-      // Each dynamic list: its rules when they must be (re)made, and its size.
+      const {input,statics,dynamic,bad}=layout();
       const fresh=(name,key)=>state.slots[name]?.key===key && state.slots[name]?.compiler===COMPILER;
-      if(!index?.dnr && [...dynamic].some(([name,key])=>!fresh(name,key) && !['HaGeZi','Malware'].includes(name)))
-        index=fullCompiler(input);
       const planned=new Map();
       for(const [name,key] of dynamic) {
         if(fresh(name,key)) {planned.set(name,{key,size:state.slots[name].size});continue;}
-        const list=slotRules(name,index);
-        if(list) planned.set(name,{key,list,size:count(list)});
+        const list=slotRules(name,input,bad);
+        planned.set(name,{key,list,size:count(list)});
       }
       const zero=settingsRules();
       let use=[...planned.values()].reduce((a,p)=>add3(a,p.size),count(zero));
@@ -277,51 +317,61 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       // back to their packaged rule sets first.
       const fallback=[];
       for(const name of ['EasyPrivacy','EasyList']) {
-        if(fits(use) || !planned.has(name)) continue;
-        use=add3(use,{total:-planned.get(name).size.total,unsafe:-planned.get(name).size.unsafe,regex:-planned.get(name).size.regex});
+        if(!over(use).length || !planned.has(name)) continue;
+        use=add3(use,planned.get(name).size,-1);
         planned.delete(name);fallback.push(name);
         const id=Feeds.bundled[name].replace(/\.txt$/,'');
         statics.add(id);if(config.documents) statics.add(id+'-documents');
       }
-      if(!fits(use)) {
-        const message='Chrome has room for '+(LIMIT-MARGIN).toLocaleString()+' rules from downloaded lists and settings, and these need '+
-          use.total.toLocaleString()+'. Turn off a list first.';
+      if(over(use).length) {
+        const message=overMessage(use);
         if(strict) throw Error(message);
         console.warn(message);
-        // Keep what already runs rather than leave Chrome without rules.
         return;
       }
-      const remove=[], add=[];
-      const ids=(slot,n)=>Array.from({length:n},(_,i)=>slot*Dnr.SLOT+i+1);
-      for(const [name,info] of Object.entries(state.slots)) {
-        const next=planned.get(name);
-        if(next && !next.list) continue;
-        remove.push(...ids(info.slot,info.size?.total||0));
-        if(!next) delete state.slots[name];
-      }
-      const used=new Set(Object.values(state.slots).map(x=>x.slot));
+      const zeroKey=JSON.stringify(zero), zeroChanged=state.zero!==zeroKey;
+      // Slots kept as they are, and slots (re)written.
+      const kept=new Set(), add=[];
+      for(const [name,next] of planned) if(!next.list) kept.add(state.slots[name].slot);
+      const used=new Set(kept);
+      const slots={};
       for(const [name,next] of planned) {
-        if(!next.list) continue;
+        if(!next.list) {slots[name]=state.slots[name];continue;}
         let slot=state.slots[name]?.slot;
-        if(!slot) {slot=1;while(used.has(slot)) slot++;used.add(slot);}
+        if(!slot || used.has(slot)) {slot=1;while(used.has(slot)) slot++;}
+        used.add(slot);
         add.push(...Dnr.number(next.list,slot*Dnr.SLOT));
-        state.slots[name]={slot,key:next.key,compiler:COMPILER,size:next.size};
+        slots[name]={slot,key:next.key,compiler:COMPILER,size:next.size};
       }
-      const zeroKey=JSON.stringify(zero);
-      if(state.zero!==zeroKey) {
-        remove.push(...ids(0,state.zeroCount||0));
-        add.push(...Dnr.number(zero,0));
-        state.zero=zeroKey;state.zeroCount=zero.length;
+      if(zeroChanged) add.push(...Dnr.number(zero,0));
+      const live=await net.getDynamicRules();
+      const remove=live.map(r=>r.id).filter(id=>{
+        const slot=Math.floor(id/Dnr.SLOT);
+        return slot===0?zeroChanged:!kept.has(slot);
+      });
+      // A regular expression Chrome can't compile would make it refuse the
+      // whole update. Leave such rules out.
+      const checked=[];dropped=0;
+      for(const rule of add) {
+        const c=rule.condition;
+        if(c.regexFilter) {
+          const ok=await net.isRegexSupported({regex:c.regexFilter,isCaseSensitive:!!c.isUrlFilterCaseSensitive}).catch(()=>({isSupported:false}));
+          if(!ok.isSupported) {dropped++;continue;}
+        }
+        checked.push(rule);
       }
+      if(dropped) console.warn(dropped+' rules left out: the browser can’t use their regular expressions');
       // New dynamic rules first, then the packaged sets they replace, so
       // protection never drops in between.
-      if(remove.length || add.length) await net.updateDynamicRules({removeRuleIds:remove,addRules:add});
+      if(remove.length || checked.length) await net.updateDynamicRules({removeRuleIds:remove,addRules:checked});
+      state.slots=slots;
+      if(zeroChanged) {state.zero=zeroKey;state.zeroCount=zero.length;}
+      await db.set({dnr:state});
       const enabled=new Set(await net.getEnabledRulesets());
       const enable=[...statics].filter(id=>!enabled.has(id)), disable=[...enabled].filter(id=>!statics.has(id));
       if(enable.length || disable.length) await net.updateEnabledRulesets({enableRulesetIds:enable,disableRulesetIds:disable});
-      dnrInfo={used:use.total,limit:LIMIT-MARGIN,fallback,
-        lists:Object.fromEntries(Object.entries(state.slots).map(([n,x])=>[n,x.size.total]))};
-      await db.set({dnr:state});
+      dnrInfo={used:use.total,limit:LIMIT-MARGIN,fallback,dropped,
+        lists:Object.fromEntries(Object.entries(slots).map(([n,x])=>[n,x.size.total]))};
     };
     const job=syncing.then(run,run);
     syncing=job.catch(()=>{});
@@ -355,7 +405,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     whenReady(()=>{
       const h=Engine.host(d.url);
       if(!h) return;
-      if(d.redirectUrl?.startsWith(origin)) {
+      if(local(d.redirectUrl)) {
         if(d.type==='main_frame') return;
         const p=pages.get(d.tabId);
         if(p && mode(p.site)!=='off') record(d.tabId,p,h,d.type,d.redirectUrl.includes('/stand-ins/')?'Local compatibility script':'Filter list · local substitute');
@@ -400,14 +450,21 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   api.webNavigation.onCommitted.addListener(d=>{
     if(d.frameId!==0 || d.tabId<0) return;
     whenReady(()=>{
-      const s=Engine.host(d.url);
-      if(!s) {pages.delete(d.tabId);tests.delete(d.tabId);badge(d.tabId);persist();}
+      const s=Engine.host(d.url), id=d.tabId;
+      // A trial ends when the tab leaves the web. On a site of its own it
+      // only pauses, as on Firefox, unless Chrome can't scope it to its site.
+      const t=tests.get(id);
+      if(t && (!s || (!top && t.site!==s))) dropTrial(id);
+      if(!s) {pages.delete(id);badge(id);persist();}
       else {
-        const page=begin(d.tabId,s);
-        if(cleaned.get(d.tabId)?.site===s) page.cleaned=1;
-        inject(d.tabId,page);
+        // The page script may have asked for styles first; keep that page.
+        const early=pages.get(id);
+        const page=early?.early && early.site===s && Date.now()-early.early<10000 ? early : begin(id,s);
+        delete page.early;
+        if(cleaned.get(id)?.site===s) page.cleaned=1;
+        inject(id,page);
       }
-      cleaned.delete(d.tabId);
+      cleaned.delete(id);
     });
   });
   // Close new tabs Chrome reports with a known source and a blocked destination.
@@ -434,10 +491,13 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     } catch {}
   }
   // A pop-up that opened blank and then navigates.
+  // Checked after startup: a waking worker adds the target in its own
+  // queued handler, which runs first.
   api.webNavigation.onBeforeNavigate.addListener(d=>{
-    if(d.frameId!==0 || !targets.has(d.tabId)) return;
-    const opener=targets.get(d.tabId);targets.delete(d.tabId);
+    if(d.frameId!==0) return;
     whenReady(async()=>{
+      if(!targets.has(d.tabId)) return;
+      const opener=targets.get(d.tabId);targets.delete(d.tabId);
       const h=Engine.host(d.url);
       if(!config.popups || !h || opener.until<Date.now() || opener.page!==pages.get(opener.id) ||
          mode(opener.page.site)==='off' || h===opener.page.site || mode(h)==='off') return;
@@ -515,7 +575,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     } finally {updating=false;}
   }
   const keepStats=index=>{
-    if(!index?.dnr) return;
+    if(!index?.full) return;
     stats={...stats,...index.stats};
     db.set({listStats:stats}).catch(()=>{});
   };
@@ -527,7 +587,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       if(unchanged) return report();
       const before=saved;
       saved=next;
-      try {await sync(index,true);}
+      try {await sync(true);}
       catch(e) {saved=before;await sync().catch(()=>{});throw e;}
       await db.set({filters:next});
       rules=index;keepStats(index);compile();
@@ -543,7 +603,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       if(updated.length) {
         const before=saved;
         saved=next;
-        try {await sync(index,true);}
+        try {await sync(true);}
         catch(e) {
           // Too many rules for Chrome: keep the copies in use.
           saved=before;await sync().catch(()=>{});
@@ -571,15 +631,23 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   const info=()=>({version:pack?.version || 'Unavailable',count:pack?.set.size || 0,config,platform:'chromium',
     malware:{count:danger.set.size,updated:danger.updated,source:danger.source},rules:dnrInfo});
   function report() {
-    const r=Feeds.report(saved,{...rules,stats:{...stats,...(rules?.dnr?rules.stats:{})},failures:rules?.failures||{}});
+    const r=Feeds.report(saved,{...rules,stats:{...stats,...(rules?.full?rules.stats:{})},failures:rules?.failures||{}});
     for(const [name,s] of Object.entries(r.stats)) if(dnrInfo.lists[name]!==undefined) r.stats[name]={...s,chrome:dnrInfo.lists[name]};
     return {...r,platform:'chromium',canAddLinks:true,maxLinks:Feeds.MAX_LINKS,rules:dnrInfo};
   }
+  // Settings change only once Chrome has taken their rules. If it refuses,
+  // the previous settings and rules stay, and nothing is saved.
   async function save(next) {
-    const previous=config.auto;
-    await db.set({config:next});config=next;compile();
-    if(config.auto!==previous) await schedule();
-    await sync();
+    const before=config;
+    config=next;compile();
+    try {await sync(true);}
+    catch(e) {
+      config=before;compile();
+      await sync().catch(()=>{});
+      throw e;
+    }
+    await db.set({config:next});
+    if(next.auto!==before.auto) await schedule();
     for(const id of pages.keys()) badge(id);
   }
   function domains(s) {
@@ -592,8 +660,12 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     const internal=sender.url?.startsWith(origin);
     if(internal && m.action==='filters') return report();
     if(internal && m.action==='pass') {
+      // Only the warning page itself, as the page in a tab, and only for a
+      // site on the malware list. Anything else could open a hole for any site.
       const tabId=sender.tab?.id, h=Engine.host(m.url);
-      if(!Number.isInteger(tabId) || !h) throw Error('Nothing to open');
+      if(sender.frameId!==0 || !sender.url?.startsWith(api.runtime.getURL('blocked.html')) || !Number.isInteger(tabId) || !h)
+        throw Error('Nothing to open');
+      if(!(/^\d+(?:\.\d+){3}$/.test(h)?danger.set.has(h):Engine.suffix(h,danger.set))) throw Error('This site isn’t on the malware list');
       if(!passes.has(tabId)) passes.set(tabId,new Map());
       if(!passes.get(tabId).has(h)) {
         const rule=await sessionId();
@@ -635,9 +707,9 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     if(tab.incognito && ['hide','profile','keep','block','remove','unhide'].includes(m.action))
       throw Error('Changes can’t be saved from a private window. Open this site in a normal window to change its settings.');
     if(!internal && m.action==='styles') {
-      const page=pages.get(id);
-      if(page?.site===site) return inject(id,page);
-      return inject(id,{site});
+      let page=pages.get(id);
+      if(page?.site!==site) {page=begin(id,site);page.early=Date.now();}
+      return inject(id,page);
     }
     if(!internal && m.action==='hide') {
       if(typeof m.selector!=='string' || !m.selector || m.selector.length>800 || /[{}@;\\]|\/\*|\*\//.test(m.selector)) throw Error('Invalid selector');

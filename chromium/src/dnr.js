@@ -12,14 +12,15 @@
  *   Block and allow lists               6000  allow / 5900 block
  *   malware pass (Continue anyway)      5001  allow
  *   malware                             5000  block, or warning page
- *   local stand-in scripts              4500  redirect
  *   Strict, Maximum, Streaming, Custom  4000  block third party
  *   filter lists                        1000+ block, substitute, allow, important
+ *   local stand-in scripts              1001  redirect: replaces a plain block,
+ *                                             loses to an @@ exception, as on Firefox
  *   link cleaning                        100  redirect, 101 allow for signed links
  */
 'use strict';
 const Dnr=(()=>{
-  const P=Object.freeze({clean:100,cleanSkip:101,list:1000,mode:4000,standIn:4500,malware:5000,pass:5001,
+  const P=Object.freeze({clean:100,cleanSkip:101,list:1000,standIn:1001,mode:4000,malware:5000,pass:5001,
     block:5900,allow:6000,site:7000,off:8000,trial:9000});
   // Dynamic rule IDs: slot 0 holds rules made from settings, every list
   // that runs as dynamic rules has its own slot of 100,000 IDs.
@@ -51,9 +52,23 @@ const Dnr=(()=>{
   // when $all also blocks the page itself. Each result is tagged with
   // "document" when it can stop a page visit, which only applies when page
   // blocking is on.
+  // ||name.*/path, the same site under any top-level domain. Chrome has no
+  // condition for that, so it becomes a small regular expression.
+  const escapeRe=t=>t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  function entityRegex(r) {
+    const g=r.glob;
+    let labels;
+    if(r.host?.endsWith('.*') && !g && !r.wildcard) labels=r.host.slice(0,-2).split('.');
+    else if(g?.entity && !g.prefix && !r.wildcard && g.labels.every(l=>l.length===1)) labels=g.labels.map(l=>l[0]);
+    if(!labels?.length || labels.some(l=>!/^[a-z0-9-]+$/.test(l))) return null;
+    const name=labels.map(escapeRe).join('\\.');
+    const path=r.parts.join('').split('').map(c=>c==='*'?'.*':c==='^'?'([^a-z0-9_.%-]|$)':escapeRe(c)).join('');
+    return '^[a-z][a-z0-9+.-]*://([^/:?#]*\\.)?'+name+'\\.[^/:?#]+(:[0-9]+)?'+path+(r.end?'$':'');
+  }
   function fromFilter(line,r,resources,skip) {
     const no=reason=>{skip[reason]=(skip[reason]||0)+1;return [];};
-    if(r.glob || r.host?.endsWith('.*')) return no('wildcard domain');
+    const entityPattern=entityRegex(r);
+    if(!entityPattern && (r.glob || r.host?.endsWith('.*'))) return no('wildcard domain');
     const yes=r.yes.filter(t=>t!=='popup');
     if(r.yes.length && !yes.length && !r.all) return no('popup only');
     const cond={};
@@ -74,7 +89,11 @@ const Dnr=(()=>{
       if(r.targets.no.length) cond.excludedRequestDomains=r.targets.no;
     }
     const body=r.allow?line.slice(2):line;
-    if(r.compiled) {
+    if(entityPattern) {
+      if(entityPattern.length>300) return no('long pattern');
+      cond.regexFilter=entityPattern;
+      cond.isUrlFilterCaseSensitive=false;
+    } else if(r.compiled) {
       cond.regexFilter=body.slice(1,body.lastIndexOf('/'));
       if(cond.regexFilter.length>500) return no('long pattern');
       cond.isUrlFilterCaseSensitive=!!r.matchCase;
@@ -159,14 +178,18 @@ const Dnr=(()=>{
     'utm_swu','utm_social','utm_social-type','utm_brand','utm_place','utm_cid','utm_referrer','utm_keyword',
     'fbclid','gclid','dclid','gbraid','wbraid','msclkid','igshid','igsh','ttclid','twclid','yclid','li_fat_id',
     'mc_cid','mc_eid','_hsenc','_hsmi','mkt_tok','srsltid','vero_id','ref_src','epik','gad_source','gad_campaignid','_gl','_ga'];
-  const paramRegex=names=>'[?&]('+names.map(n=>n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')([=&#]|$)';
-  const signedRegex='[?&](x-amz-[^=&]+|x-goog-[^=&]+|sig|signature|token|auth|access_token|id_token|key-pair-id|policy|expires|hmac|state|code|redirect_uri|oauth_[^=&]+|jwt|samlrequest|samlresponse|client_secret)([=&#]|$)';
-  function cleanRule(scope) {
-    return [{priority:P.clean,action:{type:'redirect',redirect:{transform:{queryTransform:{removeParams:trackingParams}}}},
-      condition:{regexFilter:paramRegex(trackingParams),resourceTypes:['main_frame'],requestMethods:['get'],...scope}},
-    {priority:P.cleanSkip,action:{type:'allow'},
-      condition:{regexFilter:signedRegex,resourceTypes:['main_frame'],requestMethods:['get'],...scope}}];
-  }
+  // Parameters of signed and sign-in links, which must reach the site as
+  // they are. Plain address filters, not regular expressions: Chrome refuses
+  // a case-insensitive list of these as a regular expression over its 2 KB limit.
+  const signedNames=['sig','signature','token','auth','access_token','id_token','key-pair-id','policy','expires',
+    'hmac','state','code','redirect_uri','jwt','samlrequest','samlresponse','client_secret'];
+  const signedPrefixes=['x-amz-','x-goog-','oauth_'];
+  // One cleaning rule per scope. It matches any address with a query, and
+  // Chrome leaves the address alone when none of the listed parameters is in it.
+  const cleanRule=scope=>({priority:P.clean,action:{type:'redirect',redirect:{transform:{queryTransform:{removeParams:trackingParams}}}},
+    condition:{urlFilter:'?',resourceTypes:['main_frame'],requestMethods:['get'],...scope}});
+  const signedRules=()=>[...signedNames.map(n=>n+'='),...signedPrefixes].flatMap(name=>['?','&'].map(sep=>
+    ({priority:P.cleanSkip,action:{type:'allow'},condition:{urlFilter:sep+name,resourceTypes:['main_frame'],requestMethods:['get']}})));
 
   // Profiles: which third-party types each mode blocks. Balanced adds nothing
   // to the lists. Maximum blocks every third-party type but the page itself.
@@ -195,18 +218,22 @@ const Dnr=(()=>{
     };
     const sites=Object.entries(config.sites||{}).filter(([n])=>isDomain(n));
     const families=Object.entries(config.families||{}).filter(([n])=>isDomain(n));
-    const profiled=[...sites,...families].filter(([,p])=>p?.mode).map(([n])=>n);
+    // One profile per name. A site's own profile wins over a domain profile
+    // of the same name, as profile() does in the worker.
+    const profiles=new Map();
+    for(const [name,p] of [...families,...sites]) if(p?.mode) profiles.set(name,p);
+    const profiled=[...profiles.keys()];
     // Off: nothing on the page is filtered. A subdomain with its own
     // profile keeps it.
-    for(const [name,p] of [...families,...sites]) {
-      if(p?.mode!=='off') continue;
-      const keep=below(name,profiled).filter(n=>(config.sites[n]?.mode||config.families[n]?.mode)!=='off');
+    for(const [name,p] of profiles) {
+      if(p.mode!=='off') continue;
+      const keep=below(name,profiled).filter(n=>profiles.get(n).mode!=='off');
       rules.push({priority:P.off,action:{type:'allowAllRequests'},condition:{requestDomains:[name],resourceTypes:['main_frame'],
         ...(keep.length?{excludedRequestDomains:keep}:{})}});
     }
     // Profiles that block more third-party types.
     const globalMode=config.mode && config.mode!=='balanced' && config.mode!=='off' ? config.mode : null;
-    for(const [name,p] of [...families,...sites,...(globalMode?[[null,{mode:globalMode}]]:[])]) {
+    for(const [name,p] of [...profiles,...(globalMode?[[null,{mode:globalMode}]]:[])]) {
       const list=modeTypes(p?.mode,p);
       if(Array.isArray(list) && !list.length) continue;
       const exclude=name?below(name,profiled):profiled;
@@ -238,14 +265,16 @@ const Dnr=(()=>{
       rules.push({priority:P.malware,action:{type:'redirect',redirect:{regexSubstitution:warningUrl+'#\\0'}},
         condition:{regexFilter:'^https?://.+$',requestDomains:[...malware].sort(),resourceTypes:['main_frame']}});
     }
-    // Link cleaning: globally with exceptions, or only where a profile asks.
-    const cleanOff=[...sites,...families].filter(([,p])=>p?.clean===false).map(([n])=>n);
-    const cleanOn=[...sites,...families].filter(([,p])=>p?.clean===true).map(([n])=>n);
-    if(config.clean) rules.push(...cleanRule(cleanOff.length?{excludedRequestDomains:cleanOff}:{}));
-    else if(cleanOn.length) {
-      const keepOff=cleanOff.filter(n=>cleanOn.some(o=>n.endsWith('.'+o)));
-      rules.push(...cleanRule({requestDomains:cleanOn,...(keepOff.length?{excludedRequestDomains:keepOff}:{})}));
+    // Link cleaning. Each profile that cleans, and the global switch, gets a
+    // rule that leaves out the names below it that don't clean. A name below
+    // one of those that cleans again has its own rule.
+    const cleanOff=[...profiles].filter(([,p])=>p.clean===false).map(([n])=>n);
+    const roots=[...(config.clean?[null]:[]),...[...profiles].filter(([,p])=>p.clean===true).map(([n])=>n)];
+    for(const root of roots) {
+      const off=root?below(root,cleanOff):cleanOff;
+      rules.push(cleanRule({...(root?{requestDomains:[root]}:{}),...(off.length?{excludedRequestDomains:off}:{})}));
     }
+    if(roots.length) rules.push(...signedRules());
     return rules;
   }
 
@@ -261,11 +290,31 @@ const Dnr=(()=>{
   }
   const pass=(tabId,host)=>({priority:P.pass,action:{type:'allow'},condition:{tabIds:[tabId],requestDomains:[host],resourceTypes:ALL}});
 
+  // The lines a waking worker compiles: element hiding, $popup and $all
+  // (pop-ups), and the exceptions that turn element hiding off. Network
+  // rules already live in Chrome.
+  const slimLine=line=>{
+    const t=line.trim();
+    return !t || t[0]==='!' || t[0]==='[' || /#@?[$?%]?\??#|#@?\^#/.test(t) ||
+      /[$,](?:~?popup|all|generichide|specifichide|elemhide)\b/.test(t);
+  };
+  const slimList=body=>body.split('\n').filter(slimLine).join('\n');
+  // The packaged HaGeZi list, checked when the package is built: a plain
+  // split instead of validating 90,000 lines each time the worker wakes.
+  function trustedDomains(text) {
+    const version=text.match(/^# Version:\s*([\d.]+)/m)?.[1];
+    const set=new Set();
+    for(const line of text.split('\n')) {
+      const t=line.trim();
+      if(t && t[0]!=='#') set.add(t);
+    }
+    return {set,version};
+  }
   const number=(rules,base=0)=>rules.map((r,i)=>({id:base+i+1,...r}));
   // How many dynamic rules a slot uses and which are unsafe (redirects).
   const unsafe=rules=>rules.filter(r=>!['block','allow','allowAllRequests'].includes(r.action.type)).length;
 
   return {P,SLOT,ALL,fromFilter,group,compileLists,resourceFiles,domainRule,adPaths,settings,trial,pass,number,unsafe,
-    cleanRule,trackingParams,isDomain};
+    cleanRule,signedRules,trackingParams,isDomain,entityRegex,slimLine,slimList,trustedDomains};
 })();
 if(typeof module!=='undefined') module.exports=Dnr;

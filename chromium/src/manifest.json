@@ -54,16 +54,27 @@
   ],
   "homepage_url": "https://fatherlab.dev",
   "incognito": "spanning",
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'; frame-ancestors 'none'"
+  },
   "web_accessible_resources": [
     {
       "resources": [
-        "blocked.html",
+        "blocked.html"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    },
+    {
+      "resources": [
         "resources/*",
         "stand-ins/*"
       ],
       "matches": [
         "<all_urls>"
-      ]
+      ],
+      "use_dynamic_url": true
     }
   ],
   "declarative_net_request": {

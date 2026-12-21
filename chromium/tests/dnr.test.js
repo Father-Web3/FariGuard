@@ -57,7 +57,7 @@ test('page-visit rules stay separate, and $all blocks both',()=>{
 });
 
 test('pop-up rules, wildcard domains and cancellations are left to the worker or skipped',()=>{
-  const out=rules('||pop.test^$popup\n||google.*/ads\n||gone.test^\n||gone.test^$badfilter');
+  const out=rules('||pop.test^$popup\n||ads.test^$domain=google.*\n||gone.test^\n||gone.test^$badfilter');
   assert.equal(out.rules.length,0);
   assert.ok(out.skipped['popup only']>=1);
   assert.ok(out.skipped['wildcard domain']>=1);
@@ -86,6 +86,8 @@ test('settings: Off, profiles, exceptions, Block and allow, cleaning, malware pa
   const clean=out.find(r=>r.priority===Dnr.P.clean);
   assert.ok(clean.action.redirect.transform.queryTransform.removeParams.includes('utm_source'));
   assert.ok(out.some(r=>r.priority===Dnr.P.cleanSkip && r.action.type==='allow'));
+  // Chrome refuses large regular expressions; cleaning uses none.
+  assert.ok(out.filter(r=>r.priority<=Dnr.P.cleanSkip).every(r=>!r.condition.regexFilter));
   assert.ok(out.some(r=>r.condition.resourceTypes?.[0]==='font' && r.condition.domainType==='thirdParty'));
 });
 
@@ -170,4 +172,57 @@ test('adding, refreshing and removing a list by link',async t=>{
   assert.deepEqual(removed.next.links,{});
   assert.equal(removed.next.lists.Link1,undefined);
   assert.equal(Feeds.report(removed.next,removed.index).links.length,0);
+});
+
+test('cleaning follows the most specific profile',()=>{
+  const config={...structuredClone(Engine.defaults),clean:true,
+    families:{'shop.test':{mode:'balanced',clean:false}},sites:{'www.shop.test':{mode:'balanced',clean:true,rules:{}}}};
+  const rules=Dnr.settings(config).filter(r=>r.priority===Dnr.P.clean);
+  const global=rules.find(r=>!r.condition.requestDomains);
+  assert.deepEqual(global.condition.excludedRequestDomains,['shop.test']);
+  assert.ok(rules.some(r=>r.condition.requestDomains?.[0]==='www.shop.test'));
+  const off={...structuredClone(Engine.defaults),clean:false,sites:{'news.test':{mode:'balanced',clean:true,rules:{}}}};
+  assert.deepEqual(Dnr.settings(off).filter(r=>r.priority===Dnr.P.clean).map(r=>r.condition.requestDomains),[['news.test']]);
+  assert.equal(Dnr.settings({...structuredClone(Engine.defaults),clean:false}).filter(r=>r.priority<=Dnr.P.cleanSkip).length,0);
+});
+
+test('a site profile wins over a domain profile of the same name',()=>{
+  const config={...structuredClone(Engine.defaults),families:{'shop.test':{mode:'strict'}},sites:{'shop.test':{mode:'balanced',rules:{}}}};
+  assert.equal(Dnr.settings(config).filter(r=>r.priority===Dnr.P.mode).length,0);
+});
+
+test('stand-ins replace a plain block but lose to an exception',()=>{
+  assert.ok(Dnr.P.standIn>Dnr.P.list && Dnr.P.standIn<Dnr.P.list+2);
+});
+
+test('||name.*/path becomes a regular expression for any top-level domain',()=>{
+  const re=new RegExp(Dnr.entityRegex(Filters.parse('||mykadri.*/preroll/')),'i');
+  assert.ok(re.test('https://mykadri.com/preroll/a.mp4'));
+  assert.ok(re.test('https://www.mykadri.tv/preroll/'));
+  assert.ok(!re.test('https://notmykadri.com/preroll/'));
+  assert.ok(!re.test('https://x.test/?u=https://mykadri.com/preroll/'));
+  const {rules:out}=rules('||mykadri.*/preroll/');
+  assert.equal(out.length,1);
+  assert.ok(out[0].condition.regexFilter);
+});
+
+test('the waking worker keeps pop-up and $all lines',()=>{
+  assert.ok(Dnr.slimLine('||pop.test^$popup'));
+  assert.ok(Dnr.slimLine('||pop.test^$all'));
+  assert.ok(Dnr.slimLine('##.ad'));
+  assert.ok(!Dnr.slimLine('||ads.test^$script'));
+});
+
+test('the packaged domain list reads the same both ways',()=>{
+  const text=fs.readFileSync(path.join(src,'light.txt'),'utf8');
+  const full=Engine.list(text), fast=Dnr.trustedDomains(text);
+  assert.equal(fast.version,full.version);
+  assert.equal(fast.set.size,full.set.size);
+});
+
+test('the worker checks selector shape without CSS',()=>{
+  assert.equal(Filters.parse('##div[bad=unquoted space]'),undefined);
+  assert.equal(Filters.parse('##div[(]'),undefined);
+  assert.ok(Filters.parse('##div[data-x="a b"]'));
+  assert.ok(Filters.parse('##div[x=y i]'));
 });

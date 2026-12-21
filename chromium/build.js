@@ -24,14 +24,20 @@ if(manifest.manifest_version!==3) throw Error('Chromium needs Manifest V3');
 
 // ---------- Rule sets ----------
 const resources=Dnr.resourceFiles(Filters.substitutes);
-// EasyList and EasyPrivacy compile together, so a $badfilter or duplicate in
-// one applies across both, as in the extension. Georgian runs on its own
-// switch, so it compiles alone.
-const main=Dnr.compileLists(Filters,{EasyList:text('easylist.txt'),EasyPrivacy:text('easyprivacy.txt')},resources);
+// Each packaged list compiles on its own, because each has its own switch:
+// a rule both lists share must stay in both, or turning one off would drop it.
+const easyList=Dnr.compileLists(Filters,{EasyList:text('easylist.txt')},resources);
+const easyPrivacy=Dnr.compileLists(Filters,{EasyPrivacy:text('easyprivacy.txt')},resources);
+const main={lists:{...easyList.lists,...easyPrivacy.lists},index:{stats:{...easyList.index.stats,...easyPrivacy.index.stats}}};
 const georgian=Dnr.compileLists(Filters,{Georgian:text('georgian.txt')},resources);
 if(georgian.lists.Georgian.documents.length) throw Error('Georgian page rules need their own rule set');
 const domains=name=>text(name).split(/\r?\n/).map(l=>l.trim().toLowerCase()).filter(l=>l && !l.startsWith('#'));
 const light=Engine.list(text('light.txt'));
+// The worker reads the packaged copy with a plain split. It must give the
+// same domains as the full check.
+const trusted=Dnr.trustedDomains(text('light.txt'));
+if(trusted.version!==light.version || trusted.set.size!==light.set.size || [...light.set].some(d=>!trusted.set.has(d)))
+  throw Error('light.txt needs the full check: Dnr.trustedDomains differs from Engine.list');
 const malware=domains('malware.txt');
 if(malware.length<100) throw Error('Malware list looks incomplete');
 
@@ -81,6 +87,8 @@ for(const [name,s] of Object.entries({...main.index.stats,...georgian.index.stat
   stats[name]={...s,chromeBuiltIn:sets[id].length};
 }
 put('rules/stats.json',JSON.stringify(stats));
+// Element hiding and pop-up lines of the packaged lists, for a waking worker.
+for(const name of ['easylist','easyprivacy','georgian']) put('cosmetic/'+name+'.txt',Dnr.slimList(text(name+'.txt')));
 // Every file the manifest names must be in the package.
 const named=[...Object.values(manifest.icons),...Object.values(manifest.action.default_icon),manifest.action.default_popup,
   manifest.options_ui.page,manifest.background.service_worker,...manifest.content_scripts.flatMap(c=>c.js),...declared.map(r=>r.path)];

@@ -78,6 +78,19 @@ const Filters = (() => {
   }
   // Only native selectors enter the stylesheet. Text checks and ping removal
   // are separate, fixed local operations.
+  function selectorShape(s) {
+    const open=[];let quote='';
+    for(let i=0;i<s.length;i++) {
+      const c=s[i];
+      if(c==='\\') {i++;continue;}
+      if(quote) {if(c===quote) quote='';continue;}
+      if(c==='"' || c==="'") {if(!open.length) return false;quote=c;continue;}
+      if(c==='[' || c==='(') open.push(c);
+      else if(c===']' || c===')') {if(open.pop()!==(c===']'?'[':'(')) return false;}
+    }
+    if(quote || open.length) return false;
+    return !/\[\s*[\w-]+\s*[*^$|~]?=\s*[^\s"'\]]+\s+(?![is]\s*\])[^\]]/i.test(s);
+  }
   function validSelector(s) {
     if(!s || s.length>640 || /[{}\x00-\x1f]|\/\*|\*\/|\+js\(|:style\(|:has-text\(|:matches-|:-abp-|:xpath\(|:contains\(|:remove\(/i.test(s)) return false;
     // Style attribute values frequently contain semicolons. Outside quoted
@@ -94,7 +107,10 @@ const Filters = (() => {
       if(!s.includes(',') || typeof document==='undefined') return false;
       try {document.createDocumentFragment().querySelector(s);return true;} catch {return false;}
     }
-    return true;
+    // The Chromium service worker has no CSS object. Check the shape instead:
+    // brackets and quotes must pair up, and an unquoted attribute value
+    // can't hold a space.
+    return selectorShape(s);
   }
   // Restrict procedural matching to simple CSS paths. A nested text
   // test always runs relative to the outer node, never its siblings.
