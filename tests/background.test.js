@@ -61,11 +61,16 @@ test('startup, per-tab protection, repair, persistence and reset',async()=>{
   assert.equal((await msg('read')).blocked,0);
 });
 test('a content script cannot change global settings',async()=>{
-  const r=await listeners.message({action:'settings',block:'bad.test',allow:''},
-    {url:'https://news.test/',tab:{id:1},frameId:0});
-  assert.equal(r,undefined);assert.deepEqual(db.config.block,[]);
+  for(const action of ['domains','import']) {
+    const r=await listeners.message({action,block:'bad.test',allow:'',flags:{malware:false}},
+      {url:'https://news.test/',tab:{id:1},frameId:0});
+    assert.equal(r,undefined);assert.deepEqual([...db.config.block],[]);assert.notEqual(db.config.malware,false);
+  }
 });
-const settings=extra=>msg('settings',{block:'',allow:'',cosmetic:true,popups:true,malware:true,...extra});
+// Sets every switch and both domain lists, as a reviewed settings file does.
+const settings=({block='',allow='',...extra}={})=>msg('import',{block,allow,flags:{
+  ...Object.fromEntries(['auto','clean','fonts','badge','cname','redirects','documents'].map(k=>[k,false])),
+  cosmetic:true,popups:true,malware:true,...extra}});
 const startPage=()=>{
   const result=request({url:'https://news.test/',type:'main_frame',method:'GET',requestId:'init'});
   listeners.commit({tabId:1,frameId:0,url:'https://news.test/'});

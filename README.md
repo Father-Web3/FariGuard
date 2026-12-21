@@ -89,7 +89,7 @@ In Chrome and Edge, **Add a list by link** at the top of Filter lists takes an H
 
 ## Updates and privacy
 
-- **Lists update once a day.** Fari Guard downloads them from the publishers' own sites: easylist.to, GitHub (HaGeZi and AdGuard's lists), malware-filter.gitlab.io and secure.fanboy.co.nz. A list you add by link downloads from that link. The requests carry no cookies and no page addresses. To keep the built-in copies and contact no one, turn off **Check daily for list updates** under **Settings → Protection**.
+- **Lists update once a day.** Fari Guard downloads them from the publishers' own sites: easylist.to, GitHub (HaGeZi and AdGuard's lists), malware-filter.gitlab.io and secure.fanboy.co.nz. A list you add by link downloads from that link. The requests carry no cookies and no page addresses. To contact no one, turn off **Check daily for list updates** under **Settings → Protection**. Every list then stays at the copy it has.
 - **Nothing leaves your computer.** Fari Guard has no account, analytics or ads, and never sends your browsing history anywhere.
 - **Lists can't run code.** Fari Guard reads filter lists with its own engine. Rules that would run code on a page are skipped.
 

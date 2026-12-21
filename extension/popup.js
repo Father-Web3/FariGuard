@@ -85,20 +85,22 @@ $('pick').onclick=async()=>{
   try {await api.tabs.sendMessage(id,{action:'pick'},{frameId:0});window.close();}
   catch {message('Reload the page first. Firefox restricts extensions on some sites.');}
 };
-// On Firefox for Android the popup is a full screen sheet, and the active
-// tab can be the popup itself. Use the web page the person was on.
+// The popup acts on the page in its own window. On Firefox for Android it is
+// a full screen sheet, and the active tab can be the popup itself: only there,
+// use the web page the person was on, private or not like the popup.
 const web=t=>/^https?:/.test(t?.url||'');
+const android=Promise.resolve(api.runtime.getPlatformInfo?.()).then(info=>info?.os==='android').catch(()=>false);
 async function pageTab() {
   const [tab]=await api.tabs.query({active:true,currentWindow:true});
-  if(!tab || web(tab)) return tab;
+  if(web(tab) || !await android) return tab;
   const others=(await api.tabs.query({active:true})).filter(web);
-  return others[0]||tab;
+  return others.find(t=>!!t.incognito===!!tab?.incognito)||others[0]||tab;
 }
-api.runtime.getPlatformInfo?.().then(info=>{
-  if(info?.os==='android') document.body.classList.add('mobile');
-}).catch(()=>{});
+android.then(yes=>{if(yes) document.body.classList.add('mobile');});
 async function load() {
-  const tab=await pageTab();id=tab.id;
+  const tab=await pageTab();
+  if(!web(tab)) throw Error('Fari Guard isn’t available on this page. Open a regular website and try again.');
+  id=tab.id;
   const data=await send('read');site=data.site;
   message('');$('sitePanel').hidden=false;$('domain').textContent=site;
   for(const k of ['blocked','popups','cleaned']) $(k).textContent=data[k].toLocaleString();
@@ -115,6 +117,8 @@ async function load() {
   if(data.hidden) $('unhide').textContent='Undo hide ('+data.hidden+')';
   // Private windows: show the profile, but changes can't be saved there.
   $('privateNote').hidden=!data.private;
+  const locked=!!(data.private || data.recovery);
+  if(data.recovery) message('Fari Guard can’t read its saved settings right now, so nothing can be changed. Protection stays on.');
   for(const [key,label] of Object.entries(types)) {
     const line=text($('custom'),'','label'),input=document.createElement('input');
     input.type='checkbox';input.id=key;input.checked=data.types.includes(key);
@@ -123,7 +127,7 @@ async function load() {
   setMode(data.mode);
   // Private window: everything on the Protection tab is read-only, the
   // per-type checkboxes created above included.
-  if(data.private) for(const control of $('protection').querySelectorAll('select,input,button')) control.disabled=true;
+  if(locked) for(const control of $('protection').querySelectorAll('select,input,button')) control.disabled=true;
   saved={mode:data.mode,clean:data.clean,family:$('family').checked,types:data.types};pending();
   if(data.test) {
     view(true);const t=$('trial');
@@ -132,11 +136,11 @@ async function load() {
       // An ended trial no longer applies, but it can still be kept.
       text(t,'The trial has ended. Did it fix the site?','b');
       text(t,what+' · ended '+new Date(data.test.until).toLocaleTimeString());
-      button(t,'Keep on site',()=>change('keep')).disabled=!!data.private;button(t,'Dismiss',()=>change('undo'));
+      button(t,'Keep on site',()=>change('keep')).disabled=locked;button(t,'Dismiss',()=>change('undo'));
     } else {
       text(t,'Did this fix the site?','b');
       text(t,what+' · '+(data.test.until?'until '+new Date(data.test.until).toLocaleTimeString():'this tab'));
-      button(t,'Keep on site',()=>change('keep')).disabled=!!data.private;button(t,'Undo',()=>change('undo'));
+      button(t,'Keep on site',()=>change('keep')).disabled=locked;button(t,'Undo',()=>change('undo'));
     }
   }
   if(!data.rows.length) text($('rows'),'No blocked requests recorded on this page.');
@@ -154,8 +158,8 @@ async function load() {
     const item=text($('saved'),'','div');item.className='row';
     const blocked=data.blocks.includes(k);
     text(item,(blocked?'Blocked · ':'')+k.replaceAll('|',' · '),'b');
-    if(!blocked) button(item,'Block',()=>change('block',{key:k})).disabled=!!data.private;
-    button(item,'Remove',()=>change('remove',{key:k})).disabled=!!data.private;
+    if(!blocked) button(item,'Block',()=>change('block',{key:k})).disabled=locked;
+    button(item,'Remove',()=>change('remove',{key:k})).disabled=locked;
   }
 }
 load().catch(e=>message(e.message));

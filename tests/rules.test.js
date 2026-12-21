@@ -67,7 +67,7 @@ test('Georgian starter pack is opt-in and scoped to .ge',async()=>{
   Feeds.install({Georgian:require('node:fs').readFileSync('extension/georgian.txt','utf8')});
   const data={custom:'',ge:false,lists:{},dates:{}};
   assert.equal(Feeds.build(data).styles('paper.ge').hide.length,0);
-  const {index}=await Feeds.edit(data,{action:'rules',custom:'',ge:true});
+  const {index}=await Feeds.edit(data,{action:'georgian',ge:true});
   assert.ok(index.styles('paper.ge').hide.includes('[aria-label="რეკლამა"]'));
   assert.equal(index.styles('paper.ge.com').hide.length,0);
   assert.ok(index.match(request('https://cdn.test/reklama/ads.js'),'paper.ge','cdn.test'));

@@ -112,9 +112,20 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.Temporar
   await Promise.all([logo.decode(),toolbar.decode()]);
   if(logo.naturalWidth!==128 || toolbar.naturalWidth!==16) throw Error('Unexpected logo dimensions');
   if(id('documents').checked) throw Error('Document blocking must be opt-in');
-  id('documents').checked=true;
+  const saved=async()=>(await browser.runtime.sendMessage({action:'info'})).config;
+  await until(()=>!id('documents').disabled);
+  // A switch saves itself.
+  id('documents').click();
+  await until(()=>id('status').textContent.includes('Saved'));
+  if(!(await saved()).documents) throw Error('The switch was not saved');
+  // Another tab turns updates off while this one has an unsaved domain edit.
+  // Saving the domains must not turn them back on.
+  id('block').value='unsaved-edit.test';
+  await browser.runtime.sendMessage({action:'flag',key:'auto',value:false});
   id('save').click();
   await until(()=>id('status').textContent.includes('Settings saved'));
+  const now=await saved();
+  if(now.auto || !now.documents || now.block.join()!=='unsaved-edit.test') throw Error('Saving domains changed something else');
   id('customRules').value=[
     '!#if env_firefox && !env_mobile', '/campaign-[0-9]+\\.js$/$script',
     '!#else', '/campaign-news.js$script', '!#endif',
