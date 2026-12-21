@@ -97,19 +97,25 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     const t=recentTest(id,site);
     return t && (!t.until || t.until>Date.now())?t:undefined;
   };
+  const seenDocs=new Set();
+  function rememberDoc(docId) {
+    if(!docId) return;
+    if(seenDocs.size>=500) seenDocs.delete(seenDocs.values().next().value);
+    seenDocs.add(docId);
+  }
   let saving;
   function persist() {
     if(saving) return;
     saving=setTimeout(()=>{
       saving=undefined;
-      const tabs=[...pages].map(([id,p])=>[id,{site:p.site,blocked:p.blocked,cleaned:p.cleaned,popups:p.popups,rows:[...p.rows.values()]}]);
+      const tabs=[...pages].map(([id,p])=>[id,{site:p.site,docId:p.docId||'',blocked:p.blocked,cleaned:p.cleaned,popups:p.popups,rows:[...p.rows.values()]}]);
       session.set({tabs,tests:[...tests],passes:[...passes].map(([id,m])=>[id,[...m]]),markers:[...markers],
         privacy:[...tabPrivacy]}).catch(()=>{});
     },300);
   }
   async function restoreTabs() {
     const s=await session.get(['tabs','tests','passes','markers','privacy']).catch(()=>({}));
-    for(const [id,p] of s.tabs||[]) pages.set(id,{...p,rows:new Map(p.rows.map(r=>[r.key,r]))});
+    for(const [id,p] of s.tabs||[]) {pages.set(id,{...p,docId:p.docId||'',rows:new Map(p.rows.map(r=>[r.key,r]))});rememberDoc(p.docId);}
     for(const [id,t] of s.tests||[]) tests.set(id,t);
     for(const [id,list] of s.passes||[]) passes.set(id,new Map(list));
     for(const [id,m] of s.markers||[]) markers.set(id,m);
@@ -125,8 +131,9 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       api.action.setBadgeText({tabId:id,text}).catch(()=>{});
     },120));
   }
-  function begin(id,site) {
-    const p={site,blocked:0,cleaned:0,popups:0,rows:new Map()};
+  function begin(id,site,docId='') {
+    rememberDoc(docId);
+    const p={site,docId,blocked:0,cleaned:0,popups:0,rows:new Map()};
     pages.set(id,p);
     badge(id);persist();return p;
   }
@@ -246,7 +253,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     if(!body.includes('badfilter')) return '';
     if(!badCache.has(body)) {
       if(badCache.size>40) badCache.clear();
-      badCache.set(body,body.split('\n').filter(l=>l.includes('badfilter') && !l.trimStart().startsWith('!')).join('\n'));
+      badCache.set(body,Dnr.badfilters(body,FilterSyntax));
     }
     return badCache.get(body);
   }
@@ -363,7 +370,8 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       for(const rule of add) {
         const c=rule.condition;
         if(c.regexFilter) {
-          const ok=await net.isRegexSupported({regex:c.regexFilter,isCaseSensitive:!!c.isUrlFilterCaseSensitive}).catch(()=>({isSupported:false}));
+          const ok=await net.isRegexSupported({regex:c.regexFilter,isCaseSensitive:!!c.isUrlFilterCaseSensitive,
+            requireCapturing:!!rule.action?.redirect?.regexSubstitution}).catch(()=>({isSupported:false}));
           if(!ok.isSupported) {dropped++;continue;}
         }
         checked.push(rule);
@@ -393,6 +401,21 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     if(d.error!=='net::ERR_BLOCKED_BY_CLIENT' || d.tabId<0) return;
     whenReady(()=>blocked(d));
   },{urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']});
+  // Subresource requests from Chrome's preload scanner can arrive before
+  // webNavigation.onCommitted. Key the page by Chrome's documentId so the
+  // first event starts the page once and onCommitted keeps its recorded rows.
+  function pageForRequest(d) {
+    let p=pages.get(d.tabId);
+    // Before commit, Chrome's pending main frame can have a non-zero frameId
+    // with parentFrameId === -1 while already carrying the new documentId.
+    const topFrame=d.frameId===0 || (d.parentFrameId===-1 && d.frameType!=='fenced_frame');
+    if(topFrame && d.documentId && p?.docId!==d.documentId && d.documentLifecycle!=='prerender') {
+      if(seenDocs.has(d.documentId)) return null;
+      const s=Engine.host(d.initiator);
+      if(s) p=begin(d.tabId,s,d.documentId);
+    }
+    return p;
+  }
   function blocked(d) {
     const id=d.tabId, h=Engine.host(d.url);
     if(!h || (d.documentLifecycle && !['active','prerender'].includes(d.documentLifecycle))) return;
@@ -402,7 +425,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       if(from && mode(from.site)!=='off') record(id,from,h,'main_frame',reasonFor(d,from.site,h));
       return;
     }
-    const p=pages.get(id);
+    const p=pageForRequest(d);
     if(!p || mode(p.site)==='off') return;
     record(id,p,h,d.type,reasonFor(d,p.site,h));
   }
@@ -414,8 +437,8 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       const h=Engine.host(d.url);
       if(!h) return;
       if(local(d.redirectUrl)) {
-        if(d.type==='main_frame') return;
-        const p=pages.get(d.tabId);
+        if(d.type==='main_frame' || (d.documentLifecycle && !['active','prerender'].includes(d.documentLifecycle))) return;
+        const p=pageForRequest(d);
         if(p && mode(p.site)!=='off') record(d.tabId,p,h,d.type,d.redirectUrl.includes('/stand-ins/')?'Local compatibility script':'Filter list · local substitute');
         return;
       }
@@ -458,18 +481,18 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   api.webNavigation.onCommitted.addListener(d=>{
     if(d.frameId!==0 || d.tabId<0) return;
     whenReady(()=>{
-      const s=Engine.host(d.url), id=d.tabId;
+      const s=Engine.host(d.url), id=d.tabId, docId=d.documentId||'';
       // A trial ends when the tab leaves the web. On a site of its own it
       // only pauses, as on Firefox, unless Chrome can't scope it to its site.
       const t=tests.get(id);
       if(t && (!s || (!top && t.site!==s))) dropTrial(id);
       if(!s) {pages.delete(id);badge(id);persist();}
       else {
-        // The page script may have asked for styles first; keep that page.
-        const early=pages.get(id);
-        const page=early?.early && early.site===s && Date.now()-early.early<10000 ? early : begin(id,s);
-        delete page.early;
-        if(cleaned.get(id)?.site===s) page.cleaned=1;
+        // Pre-commit subresource events or content.js may have started this
+        // document first; keep its recorded rows and stylesheet injection.
+        const current=pages.get(id);
+        const page=docId && current?.docId===docId && current.site===s ? current : begin(id,s,docId);
+        if(cleaned.get(id)?.site===s) {page.cleaned=1;persist();}
         inject(id,page);
       }
       cleaned.delete(id);
@@ -715,8 +738,12 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     if(tab.incognito && ['hide','profile','keep','block','remove','unhide'].includes(m.action))
       throw Error('Changes can’t be saved from a private window. Open this site in a normal window to change its settings.');
     if(!internal && m.action==='styles') {
+      const docId=sender.documentId||'';
       let page=pages.get(id);
-      if(page?.site!==site) {page=begin(id,site);page.early=Date.now();}
+      if((docId && page?.docId!==docId) || (!docId && page?.site!==site)) {
+        if(!docId || !seenDocs.has(docId)) page=begin(id,site,docId);
+        else return inject(id,{site});
+      }
       return inject(id,page);
     }
     if(!internal && m.action==='hide') {

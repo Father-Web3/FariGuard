@@ -12,7 +12,7 @@ cd FariGuard
 node chromium/build.js     # Node 18+, no dependencies
 ```
 
-The build writes `chromium/dist/unpacked/`. To install it, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and pick that folder. The build is deterministic. After the review fixes, the store package `chromium/dist/FariGuard-chromium.zip` has SHA-256 `ebac13eebb6dae8c8aaa4a1fb31ab0111887b5aedba32a8a5ed41254ee439f73`.
+The build writes `chromium/dist/unpacked/`. To install it, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and pick that folder. The build is deterministic. After the review fixes, the store package `chromium/dist/FariGuard-chromium.zip` has SHA-256 `fee8181cb5235cf4bfaead14f5367b013fabdbf5143308e2ecf8fa9513ca54a7`.
 
 ## Scope
 
@@ -85,12 +85,12 @@ The service worker handles what rules can't: element hiding (`scripting.insertCS
 ## Build and test
 
 ```sh
-node --test chromium/tests/*.test.js          # 20 unit tests
+node --test chromium/tests/*.test.js          # 21 unit tests
 node chromium/build.js                         # chromium/dist/unpacked/, ZIP, SHA256SUMS
 python3 -m venv .venv && .venv/bin/pip install playwright==1.66.1
 .venv/bin/python -m playwright install chromium
 sudo sysctl -w net.ipv4.ip_unprivileged_port_start=0   # the test serves on 80 and 443
-.venv/bin/python chromium/tests/chrome.py      # 61 checks in a real Chromium
+.venv/bin/python chromium/tests/chrome.py      # 64 checks in a real Chromium
 ```
 
 `chrome.py` checks:
@@ -106,7 +106,7 @@ sudo sysctl -w net.ipv4.ip_unprivileged_port_start=0   # the test serves on 80 a
 - a newer EasyList replacing the packaged set;
 - the worker being stopped and woken.
 
-All 61 pass in Chrome 158 and in Chrome 161, which is Playwright's Chromium on GitHub Actions. The Firefox suite still passes (147 tests), and `build.py` gives the same Firefox ZIP.
+All 64 pass in Chromium 159 (and earlier 61 passed in Chrome 158 and Chrome 161 on GitHub Actions). The Firefox suite still passes (147 tests), and `build.py` gives the same Firefox ZIP.
 
 To try it by hand, load `chromium/dist/unpacked/` as above. The worker's console is under **Inspect views: service worker** on the extension's card.
 

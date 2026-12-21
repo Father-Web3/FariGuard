@@ -27,6 +27,7 @@ const Dnr=(()=>{
   const SLOT=100000;
   const ALL=['main_frame','sub_frame','stylesheet','script','image','font','object','xmlhttprequest','ping',
     'csp_report','media','websocket','webtransport','webbundle','other'];
+  const SUB=ALL.filter(t=>t!=='main_frame');
   // Fari Guard's type names, as used in profiles and saved exceptions.
   const typeMap=Object.freeze({script:'script',image:'image',stylesheet:'stylesheet',object:'object',
     sub_frame:'sub_frame',xmlhttprequest:'xmlhttprequest',media:'media',font:'font',websocket:'websocket',
@@ -62,8 +63,9 @@ const Dnr=(()=>{
     else if(g?.entity && !g.prefix && !r.wildcard && g.labels.every(l=>l.length===1)) labels=g.labels.map(l=>l[0]);
     if(!labels?.length || labels.some(l=>!/^[a-z0-9-]+$/.test(l))) return null;
     const name=labels.map(escapeRe).join('\\.');
-    const path=r.parts.join('').split('').map(c=>c==='*'?'.*':c==='^'?'([^a-z0-9_.%-]|$)':escapeRe(c)).join('');
-    return '^[a-z][a-z0-9+.-]*://([^/:?#]*\\.)?'+name+'\\.[^/:?#]+(:[0-9]+)?'+path+(r.end?'$':'');
+    const path=r.parts.join('*').split('').map(c=>c==='*'?'.*':c==='^'?'([^a-z0-9_.%-]|$)':escapeRe(c)).join('');
+    if(!path.startsWith('/')) return null;
+    return '^[a-z][a-z0-9+.-]*://([^/:?#]*\\.)?'+name+'\\.([a-z]{2,3}\\.[a-z]{2}|[a-z0-9-]+)(:[0-9]+)?'+path+(r.end?'$':'');
   }
   function fromFilter(line,r,resources,skip) {
     const no=reason=>{skip[reason]=(skip[reason]||0)+1;return [];};
@@ -224,12 +226,15 @@ const Dnr=(()=>{
     for(const [name,p] of [...families,...sites]) if(p?.mode) profiles.set(name,p);
     const profiled=[...profiles.keys()];
     // Off: nothing on the page is filtered. A subdomain with its own
-    // profile keeps it.
+    // profile keeps it. Both allowAllRequests (for main_frame and nested
+    // frames) and a direct subresource allow rule are needed so scripts fired
+    // by Chrome's preload scanner before commit are allowed on the first reload.
     for(const [name,p] of profiles) {
       if(p.mode!=='off') continue;
       const keep=below(name,profiled).filter(n=>profiles.get(n).mode!=='off');
       rules.push({priority:P.off,action:{type:'allowAllRequests'},condition:{requestDomains:[name],resourceTypes:['main_frame'],
         ...(keep.length?{excludedRequestDomains:keep}:{})}});
+      rules.push({priority:P.off,action:{type:'allow'},condition:{resourceTypes:SUB,...scope([name],keep)}});
     }
     // Profiles that block more third-party types.
     const globalMode=config.mode && config.mode!=='balanced' && config.mode!=='off' ? config.mode : null;
@@ -310,11 +315,26 @@ const Dnr=(()=>{
     }
     return {set,version};
   }
+  // Active $badfilter lines only: respects !#if / !#else / !#endif so a
+  // cancellation inside an inactive branch never disables rules in another list.
+  function badfilters(body,syntax) {
+    if(!body.includes('badfilter')) return '';
+    const branches=syntax.branches(), out=[];
+    try {
+      for(const line of body.split('\n')) {
+        const s=line.trim();
+        if(s.startsWith('!#')) branches.directive(s);
+        else if(branches.active && s.includes('badfilter') && !s.startsWith('!')) out.push(s);
+      }
+      branches.finish();
+    } catch {return '';}
+    return out.join('\n');
+  }
   const number=(rules,base=0)=>rules.map((r,i)=>({id:base+i+1,...r}));
   // How many dynamic rules a slot uses and which are unsafe (redirects).
   const unsafe=rules=>rules.filter(r=>!['block','allow','allowAllRequests'].includes(r.action.type)).length;
 
   return {P,SLOT,ALL,fromFilter,group,compileLists,resourceFiles,domainRule,adPaths,settings,trial,pass,number,unsafe,
-    cleanRule,signedRules,trackingParams,isDomain,entityRegex,slimLine,slimList,trustedDomains};
+    cleanRule,signedRules,trackingParams,isDomain,entityRegex,slimLine,slimList,trustedDomains,badfilters};
 })();
 if(typeof module!=='undefined') module.exports=Dnr;
