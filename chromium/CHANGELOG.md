@@ -2,7 +2,7 @@
 
 The Firefox changelog is in [CHANGELOG.md](../CHANGELOG.md) at the top of the repository. The two builds are released separately.
 
-## 0.4.0 · Unreleased
+## 0.4.0 · December 21, 2026
 
 The first build for Chromium browsers: Chrome, Edge, Brave, Opera and Vivaldi, version 121 or later. It has the features of Fari Guard 0.4.0 for Firefox, built on the blocking rules Chromium extensions use (Manifest V3).
 
