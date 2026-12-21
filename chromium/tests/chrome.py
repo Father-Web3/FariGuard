@@ -213,8 +213,12 @@ def main():
         load('https://news.test/')
         check(not loaded('adLoaded'), 'Undo blocks it again')
         page.bring_to_front()
-        send({'action': 'test', 'id': tid, 'site': 'news.test', 'key': 'securepubads.g.doubleclick.net|script', 'seconds': 0})
-        check(len([r for r in sw.evaluate('chrome.declarativeNetRequest.getSessionRules()') if r['priority'] == 9000]) == 1, 'a tab trial adds one tab rule')
+        r = send({'action': 'test', 'id': tid, 'site': 'news.test', 'key': 'securepubads.g.doubleclick.net|script', 'seconds': 0})
+        trial_rules = [x for x in sw.evaluate('chrome.declarativeNetRequest.getSessionRules()') if x['priority'] == 9000]
+        check(len(trial_rules) == 1, 'a tab trial adds one tab rule')
+        if len(trial_rules) != 1:
+            print('  test reply:', r, '\n  session rules:', sw.evaluate('chrome.declarativeNetRequest.getSessionRules()'),
+                  '\n  rows:', [x['key'] for x in send({'action': 'read', 'id': tid, 'site': 'news.test'}).get('rows', [])])
         page.goto('about:blank')
         page.wait_for_timeout(500)
         check(not [r for r in sw.evaluate('chrome.declarativeNetRequest.getSessionRules()') if r['priority'] == 9000],
