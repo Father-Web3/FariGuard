@@ -246,7 +246,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     if(!body.includes('badfilter')) return '';
     if(!badCache.has(body)) {
       if(badCache.size>40) badCache.clear();
-      badCache.set(body,body.split('\n').filter(l=>l.includes('badfilter') && !l.trimStart().startsWith('!')).join('\n'));
+      badCache.set(body,Dnr.badfilters(body,FilterSyntax));
     }
     return badCache.get(body);
   }
@@ -363,7 +363,8 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       for(const rule of add) {
         const c=rule.condition;
         if(c.regexFilter) {
-          const ok=await net.isRegexSupported({regex:c.regexFilter,isCaseSensitive:!!c.isUrlFilterCaseSensitive}).catch(()=>({isSupported:false}));
+          const ok=await net.isRegexSupported({regex:c.regexFilter,isCaseSensitive:!!c.isUrlFilterCaseSensitive,
+            requireCapturing:!!rule.action?.redirect?.regexSubstitution}).catch(()=>({isSupported:false}));
           if(!ok.isSupported) {dropped++;continue;}
         }
         checked.push(rule);

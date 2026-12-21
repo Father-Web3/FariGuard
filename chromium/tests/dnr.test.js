@@ -199,11 +199,46 @@ test('||name.*/path becomes a regular expression for any top-level domain',()=>{
   const re=new RegExp(Dnr.entityRegex(Filters.parse('||mykadri.*/preroll/')),'i');
   assert.ok(re.test('https://mykadri.com/preroll/a.mp4'));
   assert.ok(re.test('https://www.mykadri.tv/preroll/'));
+  assert.ok(re.test('https://mykadri.co.uk/preroll/a.mp4'));
+  assert.ok(re.test('https://mykadri.com.ge/preroll/a.mp4'));
   assert.ok(!re.test('https://notmykadri.com/preroll/'));
+  assert.ok(!re.test('https://mykadri.unrelated.com/preroll/a.mp4'));
+  assert.ok(!re.test('https://mykadri.co.uk.evil.com/preroll/a.mp4'));
   assert.ok(!re.test('https://x.test/?u=https://mykadri.com/preroll/'));
+  const star=new RegExp(Dnr.entityRegex(Filters.parse('||star-entity.*/custompath/*.js')),'i');
+  assert.ok(star.test('https://star-entity.com/custompath/foo.js'));
+  assert.ok(star.test('https://cdn.star-entity.co.uk/custompath/a/b.js'));
+  assert.ok(!star.test('https://star-entity.com/custompath/foo.css'));
+  assert.ok(!star.test('https://star-entity.unrelated.com/custompath/foo.js'));
   const {rules:out}=rules('||mykadri.*/preroll/');
   assert.equal(out.length,1);
   assert.ok(out[0].condition.regexFilter);
+});
+
+test('badfilters respects conditional branches',()=>{
+  const body=[
+    '! Title: Conditional',
+    '!#if env_firefox',
+    '||firefox-only.test^$badfilter',
+    '!#else',
+    '||else-branch.test^$badfilter',
+    '!#endif',
+    '!#if env_chromium',
+    '||chromium-only.test^$badfilter',
+    '!#endif',
+    '!#if unknown_flag',
+    '||unknown-if.test^$badfilter',
+    '!#else',
+    '||unknown-else.test^$badfilter',
+    '!#endif',
+    '! ||commented.test^$badfilter',
+    '||always.test^$badfilter'
+  ].join('\n');
+  assert.deepEqual(Dnr.badfilters(body,FilterSyntax).split('\n'),[
+    '||else-branch.test^$badfilter',
+    '||chromium-only.test^$badfilter',
+    '||always.test^$badfilter'
+  ]);
 });
 
 test('the waking worker keeps pop-up and $all lines',()=>{

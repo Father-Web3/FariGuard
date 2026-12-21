@@ -69,9 +69,14 @@ def site(tmp):
 <script src="https://cdn.linked-list.test/linked.js"></script>
 <script src="https://cdn.fresh-easylist.test/fresh.js"></script>
 <script src="https://www.mykadri.tv/preroll/ad.js"></script>
+<script src="https://mykadri.unrelated.test/preroll/unrelated.js"></script>
+<script src="https://star-entity.test/custompath/foo.js"></script>
 <a id="pop" href="https://allpopup.test/" target="_blank">open</a>''')
     (www / 'preroll').mkdir()
     (www / 'preroll' / 'ad.js').write_text('window.prerollLoaded=1;')
+    (www / 'preroll' / 'unrelated.js').write_text('window.unrelatedPrerollLoaded=1;')
+    (www / 'custompath').mkdir()
+    (www / 'custompath' / 'foo.js').write_text('window.starEntityLoaded=1;')
     (www / 'tag.html').write_text('''<!doctype html><title>Tags</title>
 <script src="https://www.googletagmanager.com/gtm.js?id=GTM-TEST&l=myLayer"></script>''')
     (www / 'list.txt').write_text('[Adblock Plus 2.0]\n! Title: Test linked list\n||linked-list.test^\n')
@@ -161,12 +166,15 @@ def main():
         fetched = sw.evaluate("fetch('http://lists.test/list.txt',{cache:'no-store'}).then(r=>r.url,()=>'refused')")
         check(not fetched.startswith('http:'), 'Fari Guard’s own downloads never use plain http (' + fetched + ')')
         # Chrome refuses a whole update over one regular expression it can't compile.
-        regexes = [(r['condition']['regexFilter'], bool(r['condition'].get('isUrlFilterCaseSensitive')))
+        regexes = [(r['condition']['regexFilter'], bool(r['condition'].get('isUrlFilterCaseSensitive')),
+                    bool(r.get('action', {}).get('redirect', {}).get('regexSubstitution')))
                    for f in sorted((EXT / 'rules').glob('*.json')) if f.name != 'stats.json'
                    for r in json.loads(f.read_text()) if 'regexFilter' in r['condition']]
-        regexes += [(r['condition']['regexFilter'], bool(r['condition'].get('isUrlFilterCaseSensitive'))) for r in dynamic if 'regexFilter' in r['condition']]
-        bad = sw.evaluate('''async list => {const out=[];for (const [regex,c] of list) {
-          const r=await chrome.declarativeNetRequest.isRegexSupported({regex,isCaseSensitive:c});if(!r.isSupported) out.push(regex);} return out;}''', regexes)
+        regexes += [(r['condition']['regexFilter'], bool(r['condition'].get('isUrlFilterCaseSensitive')),
+                     bool(r.get('action', {}).get('redirect', {}).get('regexSubstitution')))
+                    for r in dynamic if 'regexFilter' in r['condition']]
+        bad = sw.evaluate('''async list => {const out=[];for (const [regex,c,cap] of list) {
+          const r=await chrome.declarativeNetRequest.isRegexSupported({regex,isCaseSensitive:c,requireCapturing:cap});if(!r.isSupported) out.push(regex);} return out;}''', regexes)
         check(not bad, f'all {len(regexes)} regular expressions compile in Chrome' + (f': {bad[:3]}' if bad else ''))
 
         page = ctx.new_page()
@@ -197,6 +205,7 @@ def main():
         check(not loaded('adLoaded'), 'ad script blocked (doubleclick)')
         check(not loaded('trackerLoaded'), 'tracker blocked (google-analytics)')
         check(not loaded('prerollLoaded'), 'a ||name.*/path filter blocks (Georgian preroll rule)')
+        check(loaded('unrelatedPrerollLoaded'), 'a ||name.*/path filter does not match an unrelated parent domain')
         check(page.evaluate('getComputedStyle(document.getElementById("banner")).display') == 'none', 'ad container hidden')
         check(page.evaluate('getComputedStyle(document.getElementById("text")).display') != 'none', 'page text stays visible')
         tid = tab_id('https://news.test/')
@@ -321,10 +330,11 @@ def main():
         check(loaded('linkedLoaded'), 'removing the linked list unblocks its domain')
 
         # My filters.
-        r = send({'action': 'rules', 'custom': '||mine-filter.test^', 'ge': True})
+        r = send({'action': 'rules', 'custom': '||mine-filter.test^\n||star-entity.*/custompath/*.js', 'ge': True})
         check('error' not in r, 'My filters saved')
         load('https://news.test/')
         check(not loaded('mineLoaded'), 'My filters block')
+        check(not loaded('starEntityLoaded'), 'a ||name.*/path* filter preserves wildcards')
 
         # Link cleaning, then any other setting still saves.
         r = send({'action': 'flag', 'key': 'clean', 'value': True})
@@ -360,6 +370,9 @@ def main():
         check('easylist' not in enabled and 'easyprivacy' in enabled, 'packaged EasyList turns off for the newer copy')
         load('https://news.test/')
         check(not loaded('freshLoaded') and not loaded('adLoaded') and loaded('okLoaded'), 'the newer EasyList blocks')
+        r = send({'action': 'rules', 'custom': '!#if env_firefox\n||fresh-easylist.test^$badfilter\n!#endif\n||allpopup.test^$all', 'ge': True})
+        load('https://news.test/')
+        check(not loaded('freshLoaded'), '$badfilter in an inactive !#if branch does not cancel a downloaded list rule')
         r = send({'action': 'rules', 'custom': '||fresh-easylist.test^$badfilter\n||allpopup.test^$all', 'ge': True})
         load('https://news.test/')
         check(loaded('freshLoaded'), '$badfilter in My filters cancels a rule in a downloaded list')

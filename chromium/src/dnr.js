@@ -62,8 +62,9 @@ const Dnr=(()=>{
     else if(g?.entity && !g.prefix && !r.wildcard && g.labels.every(l=>l.length===1)) labels=g.labels.map(l=>l[0]);
     if(!labels?.length || labels.some(l=>!/^[a-z0-9-]+$/.test(l))) return null;
     const name=labels.map(escapeRe).join('\\.');
-    const path=r.parts.join('').split('').map(c=>c==='*'?'.*':c==='^'?'([^a-z0-9_.%-]|$)':escapeRe(c)).join('');
-    return '^[a-z][a-z0-9+.-]*://([^/:?#]*\\.)?'+name+'\\.[^/:?#]+(:[0-9]+)?'+path+(r.end?'$':'');
+    const path=r.parts.join('*').split('').map(c=>c==='*'?'.*':c==='^'?'([^a-z0-9_.%-]|$)':escapeRe(c)).join('');
+    if(!path.startsWith('/')) return null;
+    return '^[a-z][a-z0-9+.-]*://([^/:?#]*\\.)?'+name+'\\.([a-z]{2,3}\\.[a-z]{2}|[a-z0-9-]+)(:[0-9]+)?'+path+(r.end?'$':'');
   }
   function fromFilter(line,r,resources,skip) {
     const no=reason=>{skip[reason]=(skip[reason]||0)+1;return [];};
@@ -310,11 +311,26 @@ const Dnr=(()=>{
     }
     return {set,version};
   }
+  // Active $badfilter lines only: respects !#if / !#else / !#endif so a
+  // cancellation inside an inactive branch never disables rules in another list.
+  function badfilters(body,syntax) {
+    if(!body.includes('badfilter')) return '';
+    const branches=syntax.branches(), out=[];
+    try {
+      for(const line of body.split('\n')) {
+        const s=line.trim();
+        if(s.startsWith('!#')) branches.directive(s);
+        else if(branches.active && s.includes('badfilter') && !s.startsWith('!')) out.push(s);
+      }
+      branches.finish();
+    } catch {return '';}
+    return out.join('\n');
+  }
   const number=(rules,base=0)=>rules.map((r,i)=>({id:base+i+1,...r}));
   // How many dynamic rules a slot uses and which are unsafe (redirects).
   const unsafe=rules=>rules.filter(r=>!['block','allow','allowAllRequests'].includes(r.action.type)).length;
 
   return {P,SLOT,ALL,fromFilter,group,compileLists,resourceFiles,domainRule,adPaths,settings,trial,pass,number,unsafe,
-    cleanRule,signedRules,trackingParams,isDomain,entityRegex,slimLine,slimList,trustedDomains};
+    cleanRule,signedRules,trackingParams,isDomain,entityRegex,slimLine,slimList,trustedDomains,badfilters};
 })();
 if(typeof module!=='undefined') module.exports=Dnr;
