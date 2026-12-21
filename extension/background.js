@@ -153,28 +153,53 @@
     if(p) record(id,p,h,d.type,result.reason);
     return result.redirectUrl?{redirectUrl:result.redirectUrl}:{cancel:true};
   }
+  // Storage can fail (a damaged profile, a full disk). Settings that can't be
+  // read are not the same as a fresh install: the packaged lists protect, but
+  // until a read works nothing is saved, scheduled or downloaded, so the
+  // stored settings can't be overwritten.
+  let unreadable=true;
+  const UNREADABLE='Fari Guard can’t read its saved settings right now, so nothing was changed. Protection stays on.';
+  const writable=()=>{if(unreadable) throw Error(UNREADABLE);};
+  async function readStored(waits) {
+    for(const wait of waits) {
+      if(wait) await new Promise(done=>setTimeout(done,wait));
+      try {return await db.get(['config','list','filters','malware']);}
+      catch(e) {console.error('Settings unreadable',e);}
+    }
+    return null;
+  }
   const ready=(async()=>{
     const read=path=>fetch(api.runtime.getURL(path)).then(r=>r.text());
-    // Storage can fail (a damaged profile, a full disk). The packaged lists
-    // must still protect, so a failed read starts from defaults.
-    const stored=db.get(['config','list','filters','malware']).catch(e=>{console.error('Settings unreadable, using defaults',e);return {};});
+    const stored=readStored([0,150,600]);
     const [local,raw,suffixes,easyList,easyPrivacy,malware,georgian]=await Promise.all([stored,
       read('light.txt'),read('public_suffix_list.dat').catch(()=>''),
       read('easylist.txt').catch(()=>''),read('easyprivacy.txt').catch(()=>''),read('malware.txt').catch(()=>''),
       read('georgian.txt').catch(()=>'')]);
-    for(const [text,source] of [[malware,'built in'],[local.malware,'downloaded']]) {
-      if(!text) continue;
-      try {
-        const list=Feeds.readMalware(text);
-        if(source==='built in') packagedDanger={...list,source};
-        if(list.updated>danger.updated) danger={...list,source};
-      } catch(e) {console.warn('Malware list unusable',e.message);}
-    }
+    try {danger=packagedDanger={...Feeds.readMalware(malware),source:'built in'};}
+    catch(e) {console.warn('Malware list unusable',e.message);}
     Feeds.install({EasyList:easyList,EasyPrivacy:easyPrivacy,Georgian:georgian});
     // Base protection must still start if the optional suffix index is damaged.
     try {FilterSyntax.installSuffixes(suffixes);}
     catch {console.warn('Entity filters disabled. Missing public suffix data.');}
     base=pack=Engine.list(raw);
+    api.browserAction.setBadgeBackgroundColor({color:'#12634f'}).catch(()=>{});
+    await applyStored(local);
+  })().catch(e=>{
+    // Whatever failed, filter with what is loaded instead of nothing.
+    console.error('Fari Guard startup',e);
+    try {compile();} catch {}
+  }).finally(()=>{loaded=true;});
+  // Puts stored settings and lists to use, at startup and again when storage
+  // that failed can be read after all. null means they couldn't be read: the
+  // built-in lists and defaults then run in memory only.
+  async function applyStored(local) {
+    unreadable=!local;
+    local ||= {};
+    pack=base;danger=packagedDanger;
+    if(local.malware) try {
+      const list=Feeds.readMalware(local.malware);
+      if(list.updated>danger.updated) danger={...list,source:'downloaded'};
+    } catch(e) {console.warn('Malware list unusable',e.message);}
     if(local.list) {
       try { const newer=Engine.list(local.list); if(newer.version>=base.version) pack=newer; } catch {}
     }
@@ -196,13 +221,23 @@
       else rules=Feeds.restore(saved);
     } catch(e) {console.error('Could not restore extra lists',e.message);}
     compile();
-    api.browserAction.setBadgeBackgroundColor({color:'#12634f'}).catch(()=>{});
+    if(unreadable) {api.alarms.create('recover',{delayInMinutes:1});return;}
     await schedule().catch(e=>console.warn('Daily check not scheduled',e.message));
-  })().catch(e=>{
-    // Whatever failed, filter with what is loaded instead of nothing.
-    console.error('Fari Guard startup',e);
-    try {compile();} catch {}
-  }).finally(()=>{loaded=true;});
+  }
+  let recovering;
+  function recover() {
+    if(!unreadable) return Promise.resolve();
+    return recovering ??= (async()=>{
+      const local=await readStored([0]);
+      if(!local) {api.alarms.create('recover',{delayInMinutes:1});return;}
+      await applyStored(local);
+      for(const page of pages.values()) delete page.injection;
+      for(const id of pages.keys()) badge(id);
+      announce('config');announce('filters');
+    })().finally(()=>{recovering=undefined;});
+  }
+  // Tells open Settings pages to read again after something changed.
+  const announce=changed=>{try {api.runtime.sendMessage?.({changed})?.catch?.(()=>{});} catch {}};
   api.webRequest.onBeforeRequest.addListener(d=>loaded?filter(d):ready.then(()=>filter(d)),
     {urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},['blocking']);
   api.webRequest.onBeforeRedirect.addListener(d=>{
@@ -293,6 +328,7 @@
     await db.set({malware:text});danger={...next,source:'downloaded'};compile();
   }
   async function update(reset=false) {
+    writable();
     if(updating) throw Error('Update in progress');
     updating=true;
     try {
@@ -314,11 +350,16 @@
         const [result]=await Promise.allSettled([domains,malware]);
         if(result.status==='rejected') {compile();throw result.reason;}
       }
-      compile();return info();
+      compile();announce('config');return info();
     } finally {updating=false;}
   }
   async function changeLists(m) {
+    writable();
     if(writing) throw Error('Another filter update is running');
+    // My filters is one text. If another Settings page saved it since this
+    // one loaded, neither text may silently replace the other.
+    if(m.action==='rules' && typeof m.was==='string' && m.was!==saved.custom && m.custom!==saved.custom)
+      return {conflict:true,custom:saved.custom};
     writing=true;
     try {
       const {index,next,unchanged}=await Feeds.edit(saved,m,rules);
@@ -326,11 +367,13 @@
       await db.set({filters:next});
       saved=next;rules=index;compile();
       for(const page of pages.values()) delete page.injection;
+      announce('filters');
       return Feeds.report(saved,rules);
     } finally {writing=false;}
   }
   // Downloads every list that is on and compiles once at the end.
   async function refreshLists(scheduled=false) {
+    writable();
     if(writing) throw Error('Another filter update is running');
     writing=true;
     try {
@@ -339,33 +382,51 @@
         await db.set({filters:next});
         saved=next;rules=index;compile();
         for(const page of pages.values()) delete page.injection;
+        announce('filters');
       }
       return {...Feeds.report(saved,rules),errors,updated};
     } finally {writing=false;}
   }
   api.alarms.onAlarm.addListener(async a=>{
-    if(a.name!=='list' || !config.auto) return;
+    if(a.name==='recover') return recover();
+    if(a.name!=='list' || unreadable || !config.auto) return;
     await db.set({nextUpdate:Date.now()+86400000});
     await update().catch(e=>console.warn('List unchanged',e.message));
     if(config.auto) await refreshLists(true).catch(e=>console.warn('Lists unchanged',e.message));
   });
   const info=()=>({version:pack?.version || 'Unavailable',count:pack?.set.size || 0,config,
-    malware:{count:danger.set.size,updated:danger.updated,source:danger.source}});
+    malware:{count:danger.set.size,updated:danger.updated,source:danger.source},recovery:unreadable});
   async function save(next) {
+    writable();
     const previous=config.auto;
     await db.set({config:next});config=next;compile();
     if(!config.cname) Aliases.clear();
     if(config.auto!==previous) await schedule();
     for(const id of pages.keys()) badge(id);
+    announce('config');
   }
   function domains(s) {
     if(typeof s!=='string' || s.length>200000) throw Error('Rule list too long');
     return [...Engine.list(s,false).set];
   }
+  // Applies one editor's changes to a saved domain list: what was added and
+  // removed there since it loaded (was). Changes saved elsewhere stay.
+  function merged(current,text,was) {
+    const mine=domains(text);
+    if(!Array.isArray(was)) return mine;
+    const before=new Set(was), kept=new Set(mine);
+    return [...new Set([...current.filter(d=>kept.has(d) || !before.has(d)),...mine.filter(d=>!before.has(d))])];
+  }
+  function setDomains(next,block,allow) {
+    next.block=block;next.allow=allow;
+    const allowed=new Set(allow);
+    if(block.some(x=>allowed.has(x))) throw Error('Remove domains present in both lists');
+  }
   const flagKeys=['auto','clean','cosmetic','popups','fonts','badge','cname','redirects','documents','malware'];
   async function handle(m,sender) {
     await ready;
     const internal=sender.url?.startsWith(api.runtime.getURL(''));
+    if(internal && unreadable) await recover();
     if(internal && m.action==='filters') return Feeds.report(saved,rules);
     // The warning page's Continue anyway: this host, this tab, until it closes.
     // Only the warning page itself may ask, as the page in a tab.
@@ -389,11 +450,16 @@
         next[m.key]=m.value;
         await save(next);return info();
       }
-      if(m.action==='settings') {
-        for(const key of flagKeys) next[key]=m[key]===true;
-        next.block=domains(m.block);next.allow=domains(m.allow);
-        const allowed=new Set(next.allow);
-        if(next.block.some(x=>allowed.has(x))) throw Error('Remove domains present in both lists');
+      // The domain editors save only the two lists, and only their own edits.
+      if(m.action==='domains') {
+        setDomains(next,merged(config.block,m.block,m.was?.block),merged(config.allow,m.allow,m.was?.allow));
+        await save(next);return info();
+      }
+      // A settings file, reviewed by the person. Switches it doesn't name keep
+      // their saved value.
+      if(m.action==='import') {
+        for(const key of flagKeys) if(typeof m.flags?.[key]==='boolean') next[key]=m.flags[key];
+        setDomains(next,domains(m.block),domains(m.allow));
         await save(next);return info();
       }
       if(m.action==='forget') {
@@ -433,7 +499,7 @@
     const test=recentTest(id,site);
     if(m.action==='read') return {site,private:!!tab.incognito,mode:mode(site),blocked:p.blocked,popups:p.popups,cleaned:p.cleaned,
       rows:[...p.rows.values()],test:test&&{...test,ended:!!test.until&&test.until<=Date.now()},family,exact:!!pref.mode,shared:!!config.families[family]?.mode,types:selected?.types||[],rules:Object.keys(pref.rules),blocks:Object.keys(pref.rules).filter(k=>pref.rules[k]==='block'),
-      hidden:config.hidden[site]?.length||0,clean:selected?.clean??config.clean,count:pack?.set.size||0};
+      hidden:config.hidden[site]?.length||0,clean:selected?.clean??config.clean,count:pack?.set.size||0,recovery:unreadable};
     if(!tab.active) throw Error('Tab changed');
     switch(m.action) {
       case 'profile':

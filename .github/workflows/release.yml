@@ -13,9 +13,44 @@ concurrency:
   group: release
   cancel-in-progress: false
 jobs:
-  release:
+  # Testing installs Selenium and system packages from outside this
+  # repository, so it runs in its own job without write access. Only the
+  # release job below can publish, and it runs nothing but Node, Python and gh.
+  test:
     # Only main is released, whether by a [release] merge or by hand.
     if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, '[release]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check the source and build the package
+        id: build
+        run: |
+          for file in extension/*.js; do node --check "$file"; done
+          node --test tests/*.test.js
+          python3 build.py
+          (cd dist && sha256sum -c SHA256SUMS)
+          echo "digest=$(cut -d' ' -f1 dist/SHA256SUMS)" >> "$GITHUB_OUTPUT"
+      - name: Test the package in Firefox
+        # Normal and private windows, blocking and legitimate controls,
+        # sign-in, cart and checkout, and local video playback.
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install -q selenium==4.35.0
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends ffmpeg
+          fi
+          .venv/bin/python tests/firefox.py
+          .venv/bin/python tests/effectiveness.py
+          .venv/bin/python tests/interaction.py
+          .venv/bin/python tests/video.py
+  release:
+    needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -24,12 +59,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Check the source and build the package
+      - name: Build the package again
         run: |
-          for file in extension/*.js; do node --check "$file"; done
           node --test tests/*.test.js
           python3 build.py
           (cd dist && sha256sum -c SHA256SUMS)
+      - name: Check it is the package that was tested
+        # The same commit gives the same bytes on the same runner image. The
+        # tested digest arrives in an environment variable, never as script
+        # text, and must be 64 hex digits.
+        env:
+          TESTED: ${{ needs.test.outputs.digest }}
+        run: |
+          built=$(cut -d' ' -f1 dist/SHA256SUMS)
+          if ! [[ "$TESTED" =~ ^[0-9a-f]{64}$ ]] || [ "$TESTED" != "$built" ]; then
+            echo "The package built here ($built) is not the one that was tested." >&2
+            exit 1
+          fi
       - name: Write the release notes
         run: |
           python3 - <<'EOF'
@@ -53,19 +99,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(cat version.txt)
-          tag="v$version"
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "$tag already exists. Bump the version for a new release." >&2
-            exit 1
-          fi
-          # A tag without a release must already point at this commit. gh api
-          # fails on a missing tag (404), and then there is nothing to compare.
-          if existing=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha 2>/dev/null); then
-            if [ "$existing" != "$GITHUB_SHA" ]; then
-              echo "$tag already points at $existing, not $GITHUB_SHA. Bump the version." >&2
-              exit 1
-            fi
-          fi
-          gh release create "$tag" dist/FariGuard.zip dist/SHA256SUMS --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --title "Fari Guard $version for Firefox" --notes-file notes.md
-          echo "Published $tag: https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag" >> "$GITHUB_STEP_SUMMARY"
+          .github/publish-release.sh "v$version" "Fari Guard $version for Firefox" notes.md true \
+            dist/FariGuard.zip dist/SHA256SUMS

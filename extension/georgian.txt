@@ -42,10 +42,6 @@ kinolab.cc##a[href*="asvla-show"]
 
 ! ===== mykino =====
 mykino.cc##.promo-banner
-mykino.cc##.detail-age-warning
-mykino.cc##html.detail-age-warning-open:style(overflow: auto !important)
-mykino.cc##body.detail-age-warning-open:style(overflow: auto !important)
-mykino.cc##body.detail-age-warning-open #cinema iframe:style(visibility: visible !important)
 
 ! ===== mondostudio =====
 ||mondostudio.net/engine/modules/player/pre/

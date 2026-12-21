@@ -20,8 +20,8 @@ test('every Georgian rule is supported',()=>{
   const skipped=[];
   const s=Filters.compile({Georgian:text},(name,line)=>skipped.push(line)).stats.Georgian;
   assert.deepEqual(skipped,[]);
-  // 3 + 20 network rules; 11 + 11 hiding rules and 3 :style fixes.
-  assert.equal(s.network,23);assert.equal(s.cosmetic,25);
+  // 3 + 20 network rules; 11 + 10 hiding rules.
+  assert.equal(s.network,23);assert.equal(s.cosmetic,21);
   assert.ok(text.startsWith('[Adblock Plus 2.0]\n! Title: Fari Guard Georgian filters'));
   assert.ok(fs.readFileSync('build.py','utf8').includes("'georgian.txt'"));
 });
@@ -56,13 +56,18 @@ test('each site gets its own hiding rules and page fixes',()=>{
   const kinolab=index.styles('kinolab.cc');
   for(const sel of ['.top-banner','.c-baner-1','.avc-asvla','a[href*="crocoslots"]','a[href*="asvla-show"]']) assert.ok(kinolab.hide.includes(sel),sel);
   const mykino=index.styles('mykino.cc');
-  assert.ok(mykino.hide.includes('.promo-banner') && mykino.hide.includes('.detail-age-warning'));
-  const css=JSON.stringify(mykino.adjustments);
-  assert.match(css,/html\.detail-age-warning-open/);assert.match(css,/overflow:auto!important/);
-  assert.match(css,/#cinema iframe/);assert.match(css,/visibility:visible!important/);
+  assert.ok(mykino.hide.includes('.promo-banner'));
   // Rules stay on their sites.
   assert.equal(index.styles('example.com').hide.includes('.top-banner'),false);
-  assert.equal(index.styles('notmykino.cc').adjustments,undefined);
+  assert.equal(index.styles('notmykino.cc').hide.includes('.promo-banner'),false);
+});
+
+test('age, consent, security and payment notices are never hidden or worked around',()=>{
+  assert.equal(index.styles('mykino.cc').adjustments,undefined);
+  const notice=/(?<![a-z])(?:age|adult|18|consent|cookies?|gdpr|warning|security|captcha|login|payment|checkout)(?![a-z])|გაფრთხილება|ასაკ/i;
+  const hiding=text.split('\n').filter(l=>!l.startsWith('!') && /#@?[$?%]?\??#/.test(l));
+  assert.ok(hiding.length>10);
+  for(const line of hiding) assert.doesNotMatch(line.slice(line.indexOf('#')),notice,line);
 });
 
 test(':style() works like #$# and keeps the same limits',()=>{
@@ -84,7 +89,7 @@ test('on by default, turned on once for earlier installs, and a later choice sta
   assert.equal(upgraded.ge,true);assert.equal(upgraded.geDefault,true);assert.equal(old.ge,false);
   assert.equal(Feeds.build(upgraded).stats.Georgian.skipped,0);
   // Turning it off afterwards is kept across restarts.
-  const {next}=await Feeds.edit(upgraded,{action:'rules',custom:'',ge:false});
+  const {next}=await Feeds.edit(upgraded,{action:'georgian',ge:false});
   assert.equal(next.ge,false);assert.equal(next.geDefault,true);
   assert.equal(Feeds.upgrade(next),next);
 });

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.2 · Unreleased
+
+Corrections from an outside review of 0.4.1.
+
+- **Settings: an older tab can't undo a newer choice.** Save settings sent every switch on the page, so a Settings tab left open could turn daily updates or malware warnings back on, and Apply filters could switch the Georgian filters back on. Each save now sends only what was changed there. Edits to Block and allow from two tabs are combined. If My filters changed in another tab, Fari Guard saves nothing and asks which text to keep. Open Settings tabs follow each other's changes.
+- **Age notices stay visible.** The Georgian filters no longer hide the age notice on mykino.cc.
+- **Settings that can't be read are left alone.** Built-in lists already kept protecting, but Fari Guard then treated the profile as a fresh install: it scheduled updates that were turned off, and the next change could replace saved settings. It now changes and downloads nothing until the settings can be read, says so in Settings and keeps trying.
+- A settings file changes only the switches it names.
+- The popup acts only on the page in its own window, and says when it isn't available. Firefox for Android still finds the page behind the popup.
+- Settings and the privacy policy say what turning daily updates off does: every list stays at the copy it has.
+
 ## 0.4.1 · December 21, 2026
 
 Hardening from a security review. The Chromium build already works this way.

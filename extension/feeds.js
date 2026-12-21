@@ -174,7 +174,7 @@ const Feeds=(()=>{
     const next={...saved,lists:{...saved.lists},dates:{...saved.dates},off:{...saved.off}};
     if(m.action==='rules') {
       if(typeof m.custom!=='string' || m.custom.length>200000) throw Error('Personal filters exceed 200,000 characters');
-      next.custom=m.custom;next.ge=m.ge===true;
+      next.custom=m.custom;
     } else if(m.action==='georgian') {
       next.ge=m.ge===true;
     } else {
@@ -198,10 +198,8 @@ const Feeds=(()=>{
     // A repair must pass normal validation. Never drop the stored text of
     // an unrelated disabled list when updating another subscription.
     const failures={...before?.failures};
-    if(m.action==='rules') {
-      delete failures.Personal;
-      delete failures.Georgian;
-    } else if(m.action==='georgian') delete failures.Georgian;
+    if(m.action==='rules') delete failures.Personal;
+    else if(m.action==='georgian') delete failures.Georgian;
     else delete failures[m.name];
     const input=sources(next);
     for(const name of Object.keys(failures)) delete input[name];
