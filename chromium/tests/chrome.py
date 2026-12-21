@@ -183,6 +183,7 @@ def main():
         def loaded(name):
             return page.evaluate(f'window.{name}===1')
 
+        sw.evaluate("self.__redirects=[];chrome.webRequest.onBeforeRedirect.addListener(d=>self.__redirects.push([d.type,d.url,d.redirectUrl]),{urls:['<all_urls>']})")
         load('https://news.test/')
         check(loaded('okLoaded'), 'ordinary script loads')
         check(not loaded('adLoaded'), 'ad script blocked (doubleclick)')
@@ -195,6 +196,9 @@ def main():
         rows = {r['key']: r for r in read.get('rows', [])}
         check(read.get('blocked', 0) >= 2, f"blocked count recorded ({read.get('blocked')})")
         check('securepubads.g.doubleclick.net|script' in rows, 'Fix this site lists the blocked ad script')
+        if 'securepubads.g.doubleclick.net|script' not in rows:
+            print('  rows:', list(rows), '\n  ids:', sw.evaluate("[chrome.runtime.id,chrome.runtime.dynamicId||null,chrome.runtime.getURL('stand-ins/')]"),
+                  '\n  redirects seen:', sw.evaluate('self.__redirects'))
         badge = sw.evaluate('id=>chrome.action.getBadgeText({tabId:id})', tid)
         check(badge not in ('', None), f'toolbar count shows ({badge})')
 

@@ -18,7 +18,15 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   const origin=api.runtime.getURL('');
   // Stand-ins and substitutes load from a per-session address
   // (use_dynamic_url), so pages can't probe for them.
-  const local=url=>url?.startsWith(origin) || url?.startsWith(api.runtime.getURL('stand-ins/').slice(0,-'stand-ins/'.length));
+  // Recognised by the extension's own IDs, fixed or per session, since
+  // browser versions differ in which one the address carries.
+  const ownIds=()=>new Set([api.runtime.id,chrome.runtime.dynamicId,new URL(api.runtime.getURL('stand-ins/')).host].filter(Boolean));
+  const local=url=>{
+    try {
+      const u=new URL(url);
+      return u.protocol==='chrome-extension:' && ownIds().has(u.host);
+    } catch {return false;}
+  };
   // Increase when dnr.js changes how rules are made: every dynamic slot is
   // then rebuilt once.
   const COMPILER=1;
