@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.1 · December 21, 2026
 
 Hardening from a security review. The Chromium build already works this way.
 
