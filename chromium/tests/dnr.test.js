@@ -72,6 +72,9 @@ test('settings: Off, profiles, exceptions, Block and allow, cleaning, malware pa
   const off=out.find(r=>r.action.type==='allowAllRequests');
   assert.deepEqual(off.condition,{requestDomains:['off.test'],resourceTypes:['main_frame']});
   assert.equal(off.priority,Dnr.P.off);
+  const offSub=out.find(r=>r.priority===Dnr.P.off && r.action.type==='allow');
+  assert.deepEqual(offSub.condition.topDomains,['off.test']);
+  assert.ok(!offSub.condition.resourceTypes.includes('main_frame'));
   const strict=out.find(r=>r.condition.topDomains?.[0]==='news.test' && r.action.type==='block' && r.condition.domainType);
   assert.deepEqual(strict.condition.resourceTypes,['sub_frame','ping','object','script']);
   const maximum=out.find(r=>r.condition.topDomains?.[0]==='shop.test');
@@ -93,8 +96,11 @@ test('settings: Off, profiles, exceptions, Block and allow, cleaning, malware pa
 
 test('a subdomain with its own profile is left out of its domain profile',()=>{
   const config={...structuredClone(Engine.defaults),sites:{'www.shop.test':{mode:'balanced',rules:{}}},families:{'shop.test':{mode:'off'}}};
-  const off=Dnr.settings(config).find(r=>r.action.type==='allowAllRequests');
+  const rules=Dnr.settings(config);
+  const off=rules.find(r=>r.action.type==='allowAllRequests');
   assert.deepEqual(off.condition.excludedRequestDomains,['www.shop.test']);
+  const offSub=rules.find(r=>r.priority===Dnr.P.off && r.action.type==='allow');
+  assert.deepEqual(offSub.condition.excludedTopDomains,['www.shop.test']);
 });
 
 test('without topDomains, rules scope to the requesting frame',()=>{

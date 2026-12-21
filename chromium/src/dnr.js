@@ -27,6 +27,7 @@ const Dnr=(()=>{
   const SLOT=100000;
   const ALL=['main_frame','sub_frame','stylesheet','script','image','font','object','xmlhttprequest','ping',
     'csp_report','media','websocket','webtransport','webbundle','other'];
+  const SUB=ALL.filter(t=>t!=='main_frame');
   // Fari Guard's type names, as used in profiles and saved exceptions.
   const typeMap=Object.freeze({script:'script',image:'image',stylesheet:'stylesheet',object:'object',
     sub_frame:'sub_frame',xmlhttprequest:'xmlhttprequest',media:'media',font:'font',websocket:'websocket',
@@ -225,12 +226,15 @@ const Dnr=(()=>{
     for(const [name,p] of [...families,...sites]) if(p?.mode) profiles.set(name,p);
     const profiled=[...profiles.keys()];
     // Off: nothing on the page is filtered. A subdomain with its own
-    // profile keeps it.
+    // profile keeps it. Both allowAllRequests (for main_frame and nested
+    // frames) and a direct subresource allow rule are needed so scripts fired
+    // by Chrome's preload scanner before commit are allowed on the first reload.
     for(const [name,p] of profiles) {
       if(p.mode!=='off') continue;
       const keep=below(name,profiled).filter(n=>profiles.get(n).mode!=='off');
       rules.push({priority:P.off,action:{type:'allowAllRequests'},condition:{requestDomains:[name],resourceTypes:['main_frame'],
         ...(keep.length?{excludedRequestDomains:keep}:{})}});
+      rules.push({priority:P.off,action:{type:'allow'},condition:{resourceTypes:SUB,...scope([name],keep)}});
     }
     // Profiles that block more third-party types.
     const globalMode=config.mode && config.mode!=='balanced' && config.mode!=='off' ? config.mode : null;
