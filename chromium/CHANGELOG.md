@@ -2,6 +2,10 @@
 
 The Firefox changelog is in [CHANGELOG.md](../CHANGELOG.md) at the top of the repository. The two builds are released separately.
 
+## 0.4.1 · Unreleased
+
+- **Websites can't detect Fari Guard.** Any page could fetch the malware warning page by Fari Guard's fixed extension address and so tell that Fari Guard is installed, a common way to fingerprint visitors. The warning page now loads from a per-session address, like the stand-in scripts already did, so no file in the package can be probed. Right after the browser starts, before Fari Guard has updated its warning rule for the new session, a malware site is still stopped, with the browser's own error page instead of the warning.
+
 ## 0.4.0 · December 21, 2026
 
 The first build for Chromium browsers: Chrome, Edge, Brave, Opera and Vivaldi, version 121 or later. It has the features of Fari Guard 0.4.0 for Firefox, built on the blocking rules Chromium extensions use (Manifest V3).

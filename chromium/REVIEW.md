@@ -1,4 +1,4 @@
-# Fari Guard for Chromium 0.4.0: review guide
+# Fari Guard for Chromium 0.4.1: review guide
 
 The Chromium (Manifest V3) build of Fari Guard, for Chrome, Edge, Brave, Opera and Vivaldi 121+.
 
@@ -12,7 +12,7 @@ cd FariGuard
 node chromium/build.js     # Node 18+, no dependencies
 ```
 
-The build writes `chromium/dist/unpacked/`. To install it, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and pick that folder. The build is deterministic. After the review fixes, the store package `chromium/dist/FariGuard-chromium.zip` has SHA-256 `fee8181cb5235cf4bfaead14f5367b013fabdbf5143308e2ecf8fa9513ca54a7`.
+The build writes `chromium/dist/unpacked/`. To install it, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and pick that folder. The build is deterministic. With 0.4.1, the store package `chromium/dist/FariGuard-chromium.zip` has SHA-256 `fed700b52faf65103b413e78b0c561f0bfc311f47d2baa58c316863564ceb162`.
 
 ## Scope
 
@@ -122,7 +122,7 @@ Every finding from the pre-release review was reproduced in Chrome 158 first, th
 | P1 4 | `$badfilter` in My filters doesn't reach already-compiled dynamic lists. | Each dynamic list's key includes the `$badfilter` lines of every list, and each list compiles on its own with the others' `$badfilter` lines. Check: a `$badfilter` in My filters cancels a rule in a downloaded EasyList. |
 | P1 5 | A trial's session rule survives navigation. | Leaving the web ends the trial and removes its rule. On Chrome 121–144, which has no `topDomains`, moving to another site ends it too. Check: no trial rule after `about:blank`. |
 | P1 6 | One bad selector stops the whole procedural scan. | Each `querySelectorAll` in `content.js` is guarded on its own. Without `CSS` in the worker, `validSelector` checks the selector's shape: brackets and quotes must pair, and an unquoted attribute value can't hold a space. |
-| P2 7 | `blocked.html`, `resources/*` and `stand-ins/*` can be fetched to detect Fari Guard. | `resources/*` and `stand-ins/*` use `use_dynamic_url`. The worker recognises their per-session address. `blocked.html` keeps its fixed address because the redirect rule needs it, and P0 2 protects it. Check: a page can't fetch a stand-in. |
+| P2 7 | `blocked.html`, `resources/*` and `stand-ins/*` can be fetched to detect Fari Guard. | All three use `use_dynamic_url`. The malware rule redirects to the warning page at this session's address (`chrome.runtime.dynamicId`), the worker rewrites that rule when it starts, and it recognises its own pages by either ID. A rule left with an old session's address still stops the visit, with the browser's error page. Since 0.4.1. Checks: a page can't fetch a stand-in or the warning page. |
 | P2 8 | A subdomain that cleans under a domain that doesn't is ignored. | Each profile that cleans gets its own rule, minus the names below it that don't. |
 | P2 9 | A domain profile and a site profile of the same name both apply. | One profile per name, and the site's own wins. |
 | P2 10 | `$all` filters stop closing pop-ups after the worker wakes. | The waking worker's compile keeps `$all` lines. Check: the pop-up closes while the worker wakes. |

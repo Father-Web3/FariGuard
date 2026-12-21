@@ -15,18 +15,23 @@
 importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','rules.js','feeds.js','cosmetics.js','dnr.js');
 (() => {
   const api=browser, db=api.storage.local, session=api.storage.session, net=chrome.declarativeNetRequest;
-  const origin=api.runtime.getURL('');
-  // Stand-ins and substitutes load from a per-session address
-  // (use_dynamic_url), so pages can't probe for them.
+  // The warning page, stand-ins and substitutes load from a per-session
+  // address (use_dynamic_url), so pages can't probe for them to tell that
+  // Fari Guard is installed.
   // Recognised by the extension's own IDs, fixed or per session, since
   // browser versions differ in which one the address carries.
-  const ownIds=()=>new Set([api.runtime.id,chrome.runtime.dynamicId,new URL(api.runtime.getURL('stand-ins/')).host].filter(Boolean));
+  const ownIds=new Set([api.runtime.id,chrome.runtime.dynamicId,new URL(api.runtime.getURL('stand-ins/')).host].filter(Boolean));
   const local=url=>{
     try {
       const u=new URL(url);
-      return u.protocol==='chrome-extension:' && ownIds().has(u.host);
+      return u.protocol==='chrome-extension:' && ownIds.has(u.host);
     } catch {return false;}
   };
+  const ownPage=(url,name)=>local(url) && new URL(url).pathname==='/'+name;
+  // Where the malware rule sends a visit. The per-session ID changes when the
+  // browser restarts; the worker rewrites the rule when it starts, and a rule
+  // still naming an old ID stops the visit with an error page instead.
+  const warningUrl='chrome-extension://'+(chrome.runtime.dynamicId||api.runtime.id)+'/blocked.html';
   // Increase when dnr.js changes how rules are made: every dynamic slot is
   // then rebuilt once.
   const COMPILER=1;
@@ -297,7 +302,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     const list=Dnr.compileLists(Filters,{...(personal?{Personal:personal}:{}),...(external?{' others':external}:{}),[name]:body},resources).lists[name];
     return config.documents?[...list.rules,...list.documents]:list.rules;
   }
-  const settingsRules=()=>Dnr.settings(config,{warningUrl:api.runtime.getURL('blocked.html'),malware:[...danger.set],top});
+  const settingsRules=()=>Dnr.settings(config,{warningUrl,malware:[...danger.set],top});
   const count=list=>({total:list.length,unsafe:Dnr.unsafe(list),regex:list.filter(r=>r.condition.regexFilter).length});
   const add3=(a,b,sign=1)=>({total:a.total+sign*b.total,unsafe:a.unsafe+sign*b.unsafe,regex:a.regex+sign*b.regex});
   const room={total:LIMIT-MARGIN,unsafe:UNSAFE,regex:REGEX};
@@ -688,13 +693,15 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   const flagKeys=['auto','clean','cosmetic','popups','fonts','badge','documents','malware'];
   async function handle(m,sender) {
     await ready;
-    const internal=sender.url?.startsWith(origin);
+    // Fari Guard's own pages, by either of its IDs. Content scripts report
+    // the web page's address instead.
+    const internal=sender.id===api.runtime.id && local(sender.url);
     if(internal && m.action==='filters') return report();
     if(internal && m.action==='pass') {
       // Only the warning page itself, as the page in a tab, and only for a
       // site on the malware list. Anything else could open a hole for any site.
       const tabId=sender.tab?.id, h=Engine.host(m.url);
-      if(sender.frameId!==0 || !sender.url?.startsWith(api.runtime.getURL('blocked.html')) || !Number.isInteger(tabId) || !h)
+      if(sender.frameId!==0 || !ownPage(sender.url,'blocked.html') || !Number.isInteger(tabId) || !h)
         throw Error('Nothing to open');
       if(!(/^\d+(?:\.\d+){3}$/.test(h)?danger.set.has(h):Engine.suffix(h,danger.set))) throw Error('This site isn’t on the malware list');
       if(!passes.has(tabId)) passes.set(tabId,new Map());
@@ -800,4 +807,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     queue=queue.then(run,run);return queue;
   });
   api.runtime.onInstalled.addListener(()=>whenReady(()=>sync().catch(e=>console.error('Rules not updated',e))));
+  // Wake with the browser, so the warning rule gets this session's address
+  // before the first pages load. Startup itself runs the sync.
+  api.runtime.onStartup.addListener(()=>{});
 })();

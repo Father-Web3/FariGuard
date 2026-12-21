@@ -13,7 +13,7 @@ served for made-up hostnames, that:
 - a filter list added by link blocks, and removing it unblocks,
 - My filters block, and their $badfilter and @@ exceptions win,
 - link cleaning removes tracking parameters and keeps signed links,
-- the warning page can't be framed or used to unblock other sites,
+- the warning page can't be framed, probed by pages or used to unblock other sites,
 - a trial ends when the tab leaves the web,
 - pop-ups from $all filters close after the worker wakes,
 - every regular expression in the rules compiles in Chrome.
@@ -278,7 +278,12 @@ def main():
                        if l.strip() and not l.startswith('#') and not l[0].isdigit())
         page.goto(f'http://{malware}/download?x=1')
         page.wait_for_timeout(500)
-        check(page.url.startswith(f'chrome-extension://{ext_id}/blocked.html#http://{malware}/download?x=1'), 'malware site opens the warning page')
+        # The warning page loads from this session's own address, so pages
+        # can't probe the fixed one to tell that Fari Guard is installed.
+        session_id = sw.evaluate('chrome.runtime.dynamicId') or ext_id
+        warning_ids = (f'chrome-extension://{ext_id}/', f'chrome-extension://{session_id}/')
+        check(page.url.startswith(tuple(base + f'blocked.html#http://{malware}/download?x=1' for base in warning_ids)),
+              'malware site opens the warning page')
         check(page.evaluate('document.getElementById("host").textContent') == malware, 'warning names the site')
         page.click('#continue')
         page.wait_for_timeout(800)
@@ -286,8 +291,8 @@ def main():
 
         # The warning page can't be framed, or used to unblock a site that isn't malware.
         target = 'https://www.google-analytics.com/analytics.js'
-        (tmp / 'www' / 'frame.html').write_text(
-            f'<!doctype html><iframe src="chrome-extension://{ext_id}/blocked.html#{target}"></iframe>')
+        (tmp / 'www' / 'frame.html').write_text('<!doctype html>' + ''.join(
+            f'<iframe src="{base}blocked.html#{target}"></iframe>' for base in warning_ids))
         before_rules = len(sw.evaluate('chrome.declarativeNetRequest.getSessionRules()'))
         load('https://attacker.test/frame.html')
         framed = [f for f in page.frames if f != page.main_frame]
@@ -308,6 +313,8 @@ def main():
         stand_in = next(p.name for p in (EXT / 'stand-ins').iterdir())
         reachable = page.evaluate('u=>fetch(u).then(()=>true,()=>false)', f'chrome-extension://{ext_id}/stand-ins/{stand_in}')
         check(not reachable, 'pages can’t probe for the stand-in files')
+        reachable = page.evaluate('u=>fetch(u).then(()=>true,()=>false)', f'chrome-extension://{ext_id}/blocked.html')
+        check(not reachable, 'pages can’t probe for the warning page')
         send({'action': 'rules', 'custom': '@@||www.googletagmanager.com/gtm.js$important', 'ge': True})
         load('https://shop.test/tag.html')
         check(page.evaluate('window.realTagManager===1'), 'an @@ exception in My filters beats the stand-in')
