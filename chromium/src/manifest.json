@@ -1,0 +1,81 @@
+{
+  "manifest_version": 3,
+  "name": "Fari Guard",
+  "version": "0.4.0",
+  "description": "Filter ads and trackers, clean shared links and control individual services on each website.",
+  "minimum_chrome_version": "121",
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "permissions": [
+    "declarativeNetRequest",
+    "storage",
+    "unlimitedStorage",
+    "alarms",
+    "webNavigation",
+    "webRequest",
+    "scripting"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Fari Guard",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png",
+      "48": "icons/48.png"
+    }
+  },
+  "options_ui": {
+    "page": "settings.html",
+    "open_in_tab": true
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "compat.js",
+        "content.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": false
+    }
+  ],
+  "homepage_url": "https://fatherlab.dev",
+  "incognito": "spanning",
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "blocked.html",
+        "resources/*",
+        "stand-ins/*"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
+  ],
+  "declarative_net_request": {
+    "rule_resources": [
+      {"id": "core", "enabled": true, "path": "rules/core.json"},
+      {"id": "easylist", "enabled": true, "path": "rules/easylist.json"},
+      {"id": "easylist-documents", "enabled": false, "path": "rules/easylist-documents.json"},
+      {"id": "easyprivacy", "enabled": true, "path": "rules/easyprivacy.json"},
+      {"id": "easyprivacy-documents", "enabled": false, "path": "rules/easyprivacy-documents.json"},
+      {"id": "georgian", "enabled": true, "path": "rules/georgian.json"},
+      {"id": "hagezi", "enabled": true, "path": "rules/hagezi.json"},
+      {"id": "malware", "enabled": true, "path": "rules/malware.json"}
+    ]
+  }
+}

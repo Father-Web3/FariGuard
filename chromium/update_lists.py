@@ -1,0 +1,160 @@
+"""Refresh the built-in lists. Python 3.9+, no dependencies.
+
+Downloads EasyList and EasyPrivacy from easylist.to and the malware domain list
+from malware-filter, checks them with the same rules the extension uses, and
+only when all three pass writes them unmodified to chromium/src/ and records each
+version and SHA-256 in chromium/src/NOTICE.md. Redirects are refused, and a copy
+older than the one already in chromium/src/ is never written.
+Run before a Chromium release, or push a commit with [lists-chromium] in its
+message to have GitHub Actions run it on that branch
+(see .github/workflows/chromium-lists.yml). The Firefox copies in extension/
+have their own refresher, update_lists.py at the top of the repository.
+"""
+from pathlib import Path
+import hashlib
+import re
+import sys
+import urllib.request
+
+root = Path(__file__).resolve().parent
+src = root / 'src'
+LISTS = {
+    'EasyList': ('easylist.txt', 'https://easylist.to/easylist/easylist.txt'),
+    'EasyPrivacy': ('easyprivacy.txt', 'https://easylist.to/easylist/easyprivacy.txt'),
+}
+MALWARE = ('malware.txt', 'https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-domains-online.txt')
+DOMAIN = re.compile(r'^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$')
+IPV4 = re.compile(r'^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$')
+LICENCE = re.compile(r'^! Licen[cs]e: https://easylist\.to/pages/licence\.html\s*$', re.M)
+LIMIT = 8_000_000
+START, END = '<!-- built-in lists -->', '<!-- /built-in lists -->'
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A list must come from its own address, not wherever it redirects."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise SystemExit(f'{req.full_url}: redirected to {newurl}, refusing')
+
+
+OPENER = urllib.request.build_opener(NoRedirect)
+UPDATED = re.compile(r'^#\s*Updated:\s*(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)\s*$', re.M)
+
+
+def fetch(url):
+    request = urllib.request.Request(url, headers={'User-Agent': 'FariGuard-list-refresh'})
+    with OPENER.open(request, timeout=60) as response:
+        if response.status != 200:
+            raise SystemExit(f'{url}: HTTP {response.status}')
+        data = response.read(LIMIT + 1)
+    if len(data) > LIMIT:
+        raise SystemExit(f'{url}: larger than {LIMIT} bytes')
+    return data
+
+
+def check(name, data):
+    text = data.decode('utf-8')
+    head = text[:4000]
+    version = re.search(r'^! Version: (\d{12})\s*$', head, re.M)
+    problems = [message for ok, message in (
+        (re.search(rf'^! Title: {re.escape(name)}\s*$', head, re.M) is not None, 'title line missing or different'),
+        (version is not None, 'version line missing'),
+        (LICENCE.search(head) is not None, 'licence line changed, review the new terms before shipping'),
+        ('<html' not in head.lower(), 'looks like a web page'),
+        (len(data) > 300_000, 'smaller than expected'),
+        (text.count('\n') > 10_000, 'too few lines'),
+    ) if not ok]
+    if problems:
+        header = [line for line in head.splitlines()[:20] if line.startswith(('!', '['))]
+        print(f'{name} header:', *header, sep='\n  ', file=sys.stderr)
+        raise SystemExit(f'{name}: ' + '; '.join(problems))
+    return version.group(1)
+
+
+def check_malware(data):
+    text = data.decode('utf-8')
+    header = [line for line in text.splitlines()[:30] if line.startswith('#')]
+    entries = [line.strip() for line in text.splitlines() if line.strip() and not line.startswith('#')]
+    valid = [line for line in entries if DOMAIN.match(line) or IPV4.match(line)]
+    # The same checks as Feeds.readMalware in the extension.
+    match = UPDATED.search(text[:2000])
+    updated = match.group(1) if match else ''
+    problems = [message for ok, message in (
+        (re.search(r'^# Title: .*Malicious', text[:2000], re.M) is not None, 'title does not name the Malicious URL Blocklist'),
+        (any('urlhaus' in line.lower() for line in header), 'header does not name URLhaus'),
+        (bool(updated), 'updated line missing or not in YYYY-MM-DDTHH:MM:SSZ form'),
+        ('<html' not in text[:2000].lower(), 'looks like a web page'),
+        (len(valid) >= 100, 'fewer than 100 domains'),
+        (len(valid) >= 0.95 * len(entries), 'too many lines that are not domains'),
+    ) if not ok]
+    if problems:
+        print('malware header:', *header, sep='\n  ', file=sys.stderr)
+        raise SystemExit('malware list: ' + '; '.join(problems))
+    return updated, len(valid)
+
+
+def notice(entries):
+    lines = [START]
+    for name, (file, url) in LISTS.items():
+        version, digest = entries[name]
+        lines.append(f'{file} is an unmodified copy of {name}, version {version}, from {url}. SHA-256 {digest}.')
+        lines.append('')
+    lines.append('The EasyList authors (https://easylist.to/) publish EasyList and EasyPrivacy under a dual licence, '
+                 'the GNU General Public License version 3 or later, or Creative Commons Attribution-ShareAlike 3.0 '
+                 'Unported or later, see https://easylist.to/pages/licence.html. Fari Guard uses them under GPL-3.0, '
+                 'see LICENSE. Each file keeps its original header. This project is independent of the EasyList authors.')
+    if 'malware' in entries:
+        updated, digest, count = entries['malware']
+        lines.append('')
+        lines.append(f'{MALWARE[0]} is an unmodified copy of the online domain edition of the Malicious URL Blocklist '
+                     f'by malware-filter, updated {updated}, from {MALWARE[1]}, with {count} hosts. SHA-256 {digest}. '
+                     'It is built from abuse.ch URLhaus data and published under CC0 1.0 and the MIT License, '
+                     'see https://gitlab.com/malware-filter/urlhaus-filter#license. This project is independent of '
+                     'malware-filter and abuse.ch.')
+    lines.append(END)
+    return '\n'.join(lines)
+
+
+def current(path, pattern):
+    """The version or update time of the copy already shipped, or ''."""
+    try:
+        match = re.search(pattern, path.read_text()[:4000], re.M)
+    except FileNotFoundError:
+        return ''
+    return match.group(1) if match else ''
+
+
+def main():
+    # Download and check everything first. Nothing is written unless every
+    # list passes, so a failure never leaves a mix of old and new files.
+    entries, staged = {}, {}
+    for name, (file, url) in LISTS.items():
+        data = fetch(url)
+        version = check(name, data)
+        shipped = current(src / file, r'^! Version: (\d{12})\s*$')
+        if shipped and version < shipped:
+            raise SystemExit(f'{name}: download {version} is older than the shipped {shipped}')
+        staged[file] = data
+        entries[name] = (version, hashlib.sha256(data).hexdigest())
+        print(f'{name} {version} {len(data)} bytes {entries[name][1]}')
+    data = fetch(MALWARE[1])
+    updated, count = check_malware(data)
+    shipped = current(src / MALWARE[0], UPDATED.pattern)
+    if shipped and updated < shipped:
+        raise SystemExit(f'Malware list: download {updated} is older than the shipped {shipped}')
+    staged[MALWARE[0]] = data
+    entries['malware'] = (updated, hashlib.sha256(data).hexdigest(), count)
+    print(f'Malware list {updated} {count} domains {len(data)} bytes')
+    for file, data in staged.items():
+        (src / file).write_bytes(data)
+    path = src / 'NOTICE.md'
+    text = path.read_text()
+    block = notice(entries)
+    if START in text:
+        text = re.sub(re.escape(START) + r'.*?' + re.escape(END), lambda _: block, text, flags=re.S)
+    else:
+        text = text.rstrip('\n') + '\n\n' + block + '\n'
+    path.write_text(text)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

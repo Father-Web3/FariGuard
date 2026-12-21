@@ -1,0 +1,29 @@
+# Privacy: Fari Guard for Chrome and Edge
+
+Fari Guard collects nothing. It has no account, no analytics, no advertising and no remote code. Filtering runs on your computer.
+
+## What runs where
+
+The browser blocks requests itself, from rules Fari Guard gives it. Built-in rules come inside the extension. Rules from your settings, your filters and lists you download or add are made on your computer and stay in the browser. Fari Guard asks for access to normal websites so it can hide page elements, close pop-ups that open blocked sites, and count and list what was blocked on the page you're on. Browsers keep extensions off some pages, such as their own web stores and settings.
+
+## What stays on your computer
+
+- **Per-tab activity**: the blocked count, up to 120 blocked host and type pairs per tab, and Fix this site trials. They live in the browser's session storage, which is kept in memory, and go when the tab or the browser closes. A new page in the tab starts a new list. Full addresses, query strings and page text are not kept.
+- **Your settings**: site and domain profiles, exceptions, hidden-element selectors (which can include page element IDs), Block and allow lists, My filters, lists you turned on or added by link, and downloaded list copies. They are kept in the extension's local storage. Reset a site in Settings, or remove the extension, to delete them.
+- **Private windows**: Fari Guard works there once you allow it on the browser's extension page. Nothing from a private window is saved, and site changes can only be saved from a normal window.
+- **Continue anyway** on the malware warning page applies to that site in that tab until the tab closes, and is not saved.
+
+## When Fari Guard contacts other sites
+
+The domain list, EasyList, EasyPrivacy, the Georgian filters and the malware list come inside the extension, so protection works without contacting anyone.
+
+- **Daily list checks** are on by default. About once a day Fari Guard downloads the lists that are on from their publishers: easylist.to (EasyList, EasyPrivacy), raw.githubusercontent.com (HaGeZi and AdGuard's lists, including AdGuard's copies of Peter Lowe's and Fanboy's lists), secure.fanboy.co.nz (EasyList Cookie List) and malware-filter.gitlab.io (the malware list, unless malware protection is off). Turn off **Check daily for list updates** in Settings to keep the built-in copies and contact no one. **Check for updates** and **Update all lists** then run only when you press them.
+- **Lists added by link** download from the address you enter, when you add them, when you press Update and with the daily check. Only HTTPS addresses are accepted.
+- These downloads carry no cookies, no referrer, no page addresses, no browsing history and no settings. The list host sees normal connection details, such as your IP address.
+- Filter lists are data. Fari Guard reads them with its own parser, skips rules that would run code on a page, and never installs code from them.
+
+The Support link in Settings opens fatherlab.dev/donate in a new tab only when you click it. Fari Guard sends nothing there.
+
+## Exports
+
+Export settings saves your switches and Block and allow lists to a file on your computer. Check it before sharing it. In public GitHub issues, share only cleaned-up examples.

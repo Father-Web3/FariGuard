@@ -1,0 +1,52 @@
+name: Chromium checks
+# The Chromium build lives in chromium/ and never touches extension/. These
+# checks run its unit tests, build the package and load it in Chromium.
+on:
+  pull_request:
+    paths:
+      - 'chromium/**'
+      - '.github/workflows/chromium*.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'chromium/**'
+      - '.github/workflows/chromium*.yml'
+  workflow_dispatch:
+concurrency:
+  group: chromium-checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check the source and build the package
+        run: |
+          for file in chromium/src/*.js chromium/*.js chromium/tests/*.js; do node --check "$file"; done
+          node --test chromium/tests/*.test.js
+          node chromium/build.js
+          (cd chromium/dist && sha256sum -c SHA256SUMS)
+      - name: Install Chromium for testing
+        # Branded Chrome no longer loads unpacked extensions from the command
+        # line, so the test uses Playwright's Chromium.
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install -q playwright==1.66.1
+          .venv/bin/python -m playwright install --with-deps chromium
+      - name: Block, hide, fix, Off, malware page, stand-ins and lists by link in Chromium
+        run: |
+          # The test serves made-up sites on ports 80 and 443 of 127.0.0.1.
+          sudo sysctl -w net.ipv4.ip_unprivileged_port_start=0
+          .venv/bin/python chromium/tests/chrome.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: FariGuard-chromium-test-build
+          path: |
+            chromium/dist/FariGuard-chromium.zip
+            chromium/dist/SHA256SUMS
+          if-no-files-found: error
