@@ -1,18 +1,19 @@
-# Fari Guard for Chromium 0.4.1: review guide
+# Fari Guard for Chromium 0.4.2: review guide
 
-The Chromium (Manifest V3) build of Fari Guard, for Chrome, Edge, Brave, Opera and Vivaldi 121+.
+The Chromium (Manifest V3) build of Fari Guard, for Chrome, Edge, Brave, Opera and Vivaldi 130+.
 
-- Pull request: https://github.com/Father-Web3/FariGuard/pull/27 (branch `chromium`)
-- Browse the code: https://github.com/Father-Web3/FariGuard/tree/chromium/chromium
+- First pull request: https://github.com/Father-Web3/FariGuard/pull/27
+- Browse the code: https://github.com/Father-Web3/FariGuard/tree/main/chromium
+- What changed after the review of 0.4.1: see [the last section](#changes-after-the-review-of-041).
 - Get it locally:
 
 ```sh
-git clone --branch chromium https://github.com/Father-Web3/FariGuard.git
+git clone https://github.com/Father-Web3/FariGuard.git
 cd FariGuard
 node chromium/build.js     # Node 18+, no dependencies
 ```
 
-The build writes `chromium/dist/unpacked/`. To install it, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and pick that folder. The build is deterministic. With 0.4.1, the store package `chromium/dist/FariGuard-chromium.zip` has SHA-256 `fed700b52faf65103b413e78b0c561f0bfc311f47d2baa58c316863564ceb162`.
+The build writes `chromium/dist/unpacked/`. To install it, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and pick that folder. The build is deterministic. With 0.4.2, the store package `chromium/dist/FariGuard-chromium.zip` has SHA-256 `fc56d16b375c4b95ebf810a777584dd08bef2bb396e0a24eccbf8d29915f3f6f`. The source files check out with LF line endings on every system, so a Windows checkout gives the same bytes.
 
 ## Scope
 
@@ -49,9 +50,9 @@ Priorities in `dnr.js` follow the order of decisions in Firefox's `engine.js`. A
 
 | Band | Priority | Action |
 | --- | --- | --- |
-| Fix this site trial (one tab) | 9000 | allow |
+| Fix this site trial (one tab, one exact host) | 9000 | allow |
 | Off on a site or domain | 8000 | allowAllRequests on the page |
-| Saved site exception | 7000 | allow or block |
+| Saved site exception (one exact host) | 7000 | allow or block |
 | Allow list / Block list | 6000 / 5900 | allow / block |
 | Continue anyway (one tab) | 5001 | allow |
 | Malware | 5000 | block, or redirect to the warning page |
@@ -64,7 +65,7 @@ The service worker handles what rules can't: element hiding (`scripting.insertCS
 
 ## Where to look hardest
 
-1. **`sync()` in `background.js`.** Slot bookkeeping, the budget check, falling back to packaged EasyList or EasyPrivacy when downloads don't fit, reconciling with Chrome's live rules, and the order of the rule-set switch-over. `save()`, `changeLists()` and `refreshLists()` keep the previous settings and rules when Chrome refuses.
+1. **`sync()` in `background.js`.** Slot bookkeeping, the budget check, falling back to packaged EasyList or EasyPrivacy when downloads don't fit, reconciling with Chrome's live rules, and the order of the rule-set switch-over. `save()` and `commit()` bring back the previous settings and rules when Chrome refuses them or they can't be saved. `sync()` records what it is about to change as unknown before it touches Chrome's rules, and trusts a recorded list only while Chrome holds as many of its rules as were put in.
 2. **Rule conversion in `dnr.js` (`fromFilter`).** urlFilter is the filter's own pattern, with `||*` and `|*` trimmed. Plain `||domain^` filters merge into one rule per option set. Skipped: `.*` entity domains, glob hosts, pop-up-only filters (the worker handles those). `$all` becomes one subresource rule plus one page rule.
 3. **Lists added by link (`feeds.js`: `linkAddress`, `readLink`, `edit` → `addLink`).** HTTPS only, no credentials in the URL, the address after any redirects must still be HTTPS, 8 MB cap, up to 10 lists. A download must look like an Adblock-style list (`[Adblock` header or `! Title:` style lines), or be at least 90% hosts or domain lines. Those become `||domain^`. A web page or loose text is refused, because single words would otherwise become match-anywhere URL patterns. The lists are data only: scriptlets and JavaScript are never run.
 4. **`compat.js`.** Listener wrapping, `this` binding, and errors returned as `{error}`.
@@ -73,8 +74,9 @@ The service worker handles what rules can't: element hiding (`scripting.insertCS
 ## Known differences from Firefox
 
 - Chromium can't do three things the Firefox build does: CNAME uncloaking (no DNS API), Firefox's tracker classification, and stopping server redirects to blocked sites.
-- `topDomains` (Chrome 145+) scopes profiles, exceptions and trials to the site in the address bar, as on Firefox. Older Chrome falls back to `initiatorDomains`, the requesting frame. The worker detects support at startup.
-- A site's own profile also covers its subdomains unless they have their own, because Chrome's domain conditions include subdomains.
+- `topDomains` (Chrome 145+) scopes profiles, exceptions and trials to the site in the address bar, as on Firefox. Older Chrome (130 to 144) falls back to `initiatorDomains`, the requesting frame. The worker detects support at startup.
+- A site's own profile also covers its subdomains unless they have their own, because Chrome's domain conditions include subdomains. `Dnr.governing()` works out the profile the same way for the toolbar, element hiding, counts and pop-ups, and the popup names the site a profile is inherited from. On the domain itself the popup doesn't offer a choice, since the profile always covers the subdomains.
+- In a private window a known malware site stops at the browser's own error page. With `incognito: spanning`, Chromium doesn't show extension pages there.
 - HaGeZi and the built-in ad domains also block first-party requests from the same host. Firefox exempts a page's own exact host.
 - Fix this site names domain-list, user-list, site-rule and profile reasons. A request blocked by an EasyList or EasyPrivacy pattern shows as "Filter list".
 - Link cleaning removes a fixed list of parameters, every common `utm_` name included. Firefox matches any `utm_` parameter.
@@ -85,12 +87,12 @@ The service worker handles what rules can't: element hiding (`scripting.insertCS
 ## Build and test
 
 ```sh
-node --test chromium/tests/*.test.js          # 21 unit tests
+node --test chromium/tests/*.test.js          # 38 unit tests
 node chromium/build.js                         # chromium/dist/unpacked/, ZIP, SHA256SUMS
 python3 -m venv .venv && .venv/bin/pip install playwright==1.66.1
 .venv/bin/python -m playwright install chromium
 sudo sysctl -w net.ipv4.ip_unprivileged_port_start=0   # the test serves on 80 and 443
-.venv/bin/python chromium/tests/chrome.py      # 64 checks in a real Chromium
+.venv/bin/python chromium/tests/chrome.py      # 88 checks in a real Chromium
 ```
 
 `chrome.py` checks:
@@ -104,9 +106,10 @@ sudo sysctl -w net.ipv4.ip_unprivileged_port_start=0   # the test serves on 80 a
 - My filters;
 - refusing a list over the rule limit with nothing changed;
 - a newer EasyList replacing the packaged set;
-- the worker being stopped and woken.
+- the worker being stopped and woken;
+- two Settings tabs, a save that fails, profiles inherited by subdomains, exact-host exceptions, page visits, the age notice, and the popup in a window without a website.
 
-All 64 pass in Chromium 159 (and earlier 61 passed in Chrome 158 and Chrome 161 on GitHub Actions). The Firefox suite still passes (147 tests), and `build.py` gives the same Firefox ZIP.
+All 88 pass in Chromium 159, also with `topDomains` turned off to act like Chrome 130 to 144. The Chromium workflow runs them in Playwright's current Chromium and in Chrome 130, the oldest version the manifest allows.
 
 To try it by hand, load `chromium/dist/unpacked/` as above. The worker's console is under **Inspect views: service worker** on the extension's card.
 
@@ -120,7 +123,7 @@ Every finding from the pre-release review was reproduced in Chrome 158 first, th
 | P0 2 | A site can frame `blocked.html` and use Continue anyway to unblock any domain. | `frame-ancestors 'none'` in the extension pages' CSP. `blocked.js` removes its buttons in a frame. The worker accepts `pass` only from the top frame of `blocked.html`, and only for a host on the malware list. Checks: the framed page shows no button, `pass` from any other page is refused, Continue anyway for a non-malware site is refused. |
 | P1 3 | `sync()` trusts its own records over Chrome's rules. | Removals come from `getDynamicRules()`: changed slots, slot 0 when it changed, and anything not in a kept slot. Each regex is checked with `isRegexSupported` and left out if Chrome can't compile it, so one rule can't fail the whole update. The state is saved only after Chrome takes the update. |
 | P1 4 | `$badfilter` in My filters doesn't reach already-compiled dynamic lists. | Each dynamic list's key includes the `$badfilter` lines of every list, and each list compiles on its own with the others' `$badfilter` lines. Check: a `$badfilter` in My filters cancels a rule in a downloaded EasyList. |
-| P1 5 | A trial's session rule survives navigation. | Leaving the web ends the trial and removes its rule. On Chrome 121–144, which has no `topDomains`, moving to another site ends it too. Check: no trial rule after `about:blank`. |
+| P1 5 | A trial's session rule survives navigation. | Leaving the web ends the trial and removes its rule. On Chrome 130–144, which has no `topDomains`, moving to another site ends it too. Check: no trial rule after `about:blank`. |
 | P1 6 | One bad selector stops the whole procedural scan. | Each `querySelectorAll` in `content.js` is guarded on its own. Without `CSS` in the worker, `validSelector` checks the selector's shape: brackets and quotes must pair, and an unquoted attribute value can't hold a space. |
 | P2 7 | `blocked.html`, `resources/*` and `stand-ins/*` can be fetched to detect Fari Guard. | All three use `use_dynamic_url`. The malware rule redirects to the warning page at this session's address (`chrome.runtime.dynamicId`), the worker rewrites that rule when it starts, and it recognises its own pages by either ID. A rule left with an old session's address still stops the visit, with the browser's error page. Since 0.4.1. Checks: a page can't fetch a stand-in or the warning page. |
 | P2 8 | A subdomain that cleans under a domain that doesn't is ignored. | Each profile that cleans gets its own rule, minus the names below it that don't. |
@@ -134,3 +137,24 @@ Every finding from the pre-release review was reproduced in Chrome 158 first, th
 | P2 16 | Messages and small errors. | The limit message names what went over. The initial limit is 28,500. The docstring is fixed. |
 | Speed | Cold wake re-reads everything. | The build writes the element-hiding and pop-up lines of the packaged lists to `cosmetic/`, and the worker reads the packaged HaGeZi list with a plain split, which the build checks against the full parser. The worker no longer injects the stylesheet twice when the page asks first. |
 
+## Changes after the review of 0.4.1
+
+Each finding was reproduced first: 15 of the new checks in `chrome.py` fail on the published 0.4.1 package and pass now.
+
+| Finding | Fix | Check |
+| --- | --- | --- |
+| P1. Saving one setting can undo another, from an older Settings tab. | `settings` is gone. `domains` saves only the two lists, merged with the ones saved meanwhile. `rules` saves only My filters, and answers `conflict` when they changed since the page loaded. `import` saves a reviewed settings file, and only the switches it names. Open Settings pages follow changes (`{changed}` messages) and keep unsaved edits. | Two real Settings tabs in `chrome.py`; both orders in `worker.test.js`. |
+| P1. The Georgian filters hide an age notice. | The four rules are gone, and a unit test refuses new ones for age, consent, security or payment notices. | `mykino.cc` page in `chrome.py`. |
+| P1. The toolbar and the rules disagree on subdomains and localhost. Try and Keep reach child hosts. | `Dnr.governing()` everywhere. Rules for localhost and other one-word hosts; a bare public suffix gets no profile. Exceptions use `\|https://host^` and `\|http://host^` with `requestDomains`. | Parent, child, child override, sibling, domain and exact, localhost. |
+| P1. Page visits blocked with page blocking off. | A rule with `excludedResourceTypes` always excludes `main_frame`. | A page at `/local-ad-manager/`; every packaged rule in `dnr.test.js`. |
+| P1. The privacy claim is too broad for Chrome 121. | `minimum_chrome_version` is 130, where `use_dynamic_url` works. The changelog says what is protected. | The workflow runs `chrome.py` in Chrome 130. |
+| P2. Unreadable storage counts as a fresh install. | Nothing is saved, scheduled, downloaded or synced until a read works. Retries at startup, on every message and by alarm. | `worker.test.js`. |
+| P2. A filter that couldn't be saved stays active. | Saving is part of the rollback. | A failure at every single write, once and lasting, then a restart. |
+| P2. Private windows show an error instead of the warning. | Documented in Settings and the privacy policy. The visit is still stopped. | |
+| P2. Case, host wildcards and excluded entity domains. | `matchCase` reaches the rule, `\|\|ad*.example.com` becomes a small regular expression, and a filter with an exclusion Chrome can't express is skipped. | `dnr.test.js` compares rules with addresses. |
+| P2. `! Title:` changes what a host list means. | A bare host name in a linked list becomes `\|\|host^`, unless the list declares Adblock syntax. | `dnr.test.js`. |
+| P2. The popup shows another window's site. | Only Android looks at other windows. | A popup window in `chrome.py`. |
+| P2. Rule count and list counts go stale. Every unexplained block is called a filter list. | Counts follow each reply and drop removed lists. The reason reads "Filter list, or another extension". | `chrome.py`, `worker.test.js`. |
+| Release. | `.github/publish-release.sh` tells a missing release or tag (404) from an API error, resolves annotated tags, and checks the tag after publishing. The build checks the malware list with the extension's own reader. | |
+
+Not changed: a worker wake still takes about a quarter of a second, and a personal filter about a third. The review's speed ideas are for a later version.

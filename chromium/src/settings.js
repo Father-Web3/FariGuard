@@ -28,52 +28,95 @@ window.addEventListener('hashchange',show);show();
 $('appVersion').textContent='Version '+browser.runtime.getManifest().version;
 
 // ---------- Switches and domain lists ----------
-// Switches save as soon as they change. The domain lists save with Save settings.
+// Switches save as soon as they change. The domain lists save with Save
+// settings. Each save sends only what was changed here, never the rest of the
+// page, so an older Settings tab can't undo a choice made in a newer one.
+const editors=['block','allow'];
 const joined=v=>Array.isArray(v)?v.join('\n'):v;
 function values(){
   return {...Object.fromEntries(flags.map(k=>[k,$(k).checked])),block:$('block').value,allow:$('allow').value};
 }
-function fill(data){
-  for(const k of flags) $(k).checked=data[k];
-  for(const k of ['allow','block']) $(k).value=joined(data[k]);
-}
-// Nothing that writes settings works until they have loaded. A switch
-// reply only updates its own switch, and only if it wasn't changed again
-// meanwhile. An import is a preview until Save settings or Discard.
+// Nothing that writes settings works until they have loaded.
 const writers=()=>[...flags.map(k=>$(k)),$('save'),$('import')];
-let loaded=false, preview=false, saved={};
-const revision={};
+let loaded=false, saved={};
+// An import is a preview until Save settings or Discard. Holds the switches
+// to save with it: those the file names, and any changed during the preview.
+let preview=null;
+// Saves under way for each switch. Until the last one is answered, no reply
+// changes that switch, so a slow reply never flips it back.
+const waiting={};
+// The saved lists each editor's text started from, and that text.
+const base={block:[],allow:[]}, shown={};
+const edited=k=>shown[k]!==undefined && $(k).value!==shown[k];
+function fillDomains(config,keepEdits) {
+  for(const k of editors) {
+    if(keepEdits && edited(k)) continue;
+    base[k]=[...config[k]];$(k).value=joined(config[k]);shown[k]=$(k).value;
+  }
+}
+// The banner says that settings couldn't be loaded or read.
+let trouble=false;
 function banner(text,actions=[]) {
   $('banner').hidden=!text;$('bannerText').textContent=text||'';
   $('bannerActions').replaceChildren(...actions.map(([label,fn,primary])=>{
     const b=document.createElement('button');b.textContent=label;b.onclick=fn;if(primary) b.className='primary';return b;
   }));
 }
-async function run(action,extras={},rev) {
+// Shows the settings in a reply. Unsaved edits in the domain lists stay,
+// except when they were just saved or discarded.
+function apply(r,action) {
+  saved={...r.config};
+  $('count').textContent=r.count.toLocaleString()+' domains';
+  $('listVersion').textContent=r.version==='Unavailable'?'Domain list unavailable':'Version '+r.version;
+  if(r.malware?.updated) $('malwareInfo').textContent=r.malware.count.toLocaleString()+' malware hosts, '+
+    (r.malware.source==='downloaded'?'downloaded':'built in')+', updated '+new Date(r.malware.updated).toLocaleDateString();
+  showBudget(r.rules);
+  sites(r.config);
+  const fresh=['info','import'].includes(action);
+  if(fresh) preview=null;
+  if(!preview) {
+    for(const k of flags) if(!waiting[k]) $(k).checked=r.config[k];
+    fillDomains(r.config,!fresh && action!=='domains');
+  }
+  loaded=!r.recovery;
+  for(const c of writers()) c.disabled=!loaded;
+  if(r.recovery) banner('Fari Guard can’t read its saved settings right now. The built-in lists still protect you. Nothing can be changed until the settings can be read again, so none of them are lost.',
+    [['Try again',()=>run('info'),true]]);
+  else if(fresh || trouble) banner('');
+  trouble=!!r.recovery;
+}
+async function run(action,extras={}) {
+  const key=action==='flag'?extras.key:null;
+  if(key) waiting[key]=(waiting[key]||0)+1;
+  if(action==='update') note('Checking the domain list…');
+  let r;
   try {
-    if(action==='update') note('Checking the domain list…');
-    const r=await browser.runtime.sendMessage({action,...extras});
+    r=await browser.runtime.sendMessage({action,...extras});
     if(r.error) throw Error(r.error);
-    saved={...r.config};
-    $('count').textContent=r.count.toLocaleString()+' domains';
-    $('listVersion').textContent=r.version==='Unavailable'?'Domain list unavailable':'Version '+r.version;
-    if(r.malware?.updated) $('malwareInfo').textContent=r.malware.count.toLocaleString()+' malware hosts, '+
-      (r.malware.source==='downloaded'?'downloaded':'built in')+', updated '+new Date(r.malware.updated).toLocaleDateString();
-    if(['info','settings'].includes(action)) {
-      fill(r.config);preview=false;banner('');
-      loaded=true;for(const c of writers()) c.disabled=false;
-    }
-    // A switch never touches the domain list editors or other switches.
-    if(action==='flag' && revision[extras.key]===rev) $(extras.key).checked=r.config[extras.key];
-    sites(r.config);
-    if(action!=='info') note(({update:'Domain list checked.',rollback:'Built-in domain list restored.',forget:'Site reset.',flag:'Saved.'})[action]||'Settings saved.');
   }catch(e){
     note(e.message);
     // A failed switch goes back to its saved value, unless changed again.
-    if(action==='flag' && revision[extras.key]===rev && extras.key in saved) $(extras.key).checked=saved[extras.key];
-    if(action==='info' && !loaded) banner('Settings couldn’t load, so nothing can be changed yet. '+e.message,[['Try again',()=>run('info'),true]]);
+    if(key && !--waiting[key] && key in saved) $(key).checked=saved[key];
+    if(action==='info' && !loaded) {
+      trouble=true;
+      banner('Settings couldn’t load, so nothing can be changed yet. '+e.message,[['Try again',()=>run('info'),true]]);
+    }
+    return;
   }
+  if(key) waiting[key]--;
+  apply(r,action);
+  if(action!=='info') note(({update:'Domain list checked.',rollback:'Built-in domain list restored.',forget:'Site reset.',flag:'Saved.'})[action]||'Settings saved.');
 }
+// Another Settings tab, or the toolbar button, changed something: show it.
+async function follow(changed) {
+  try {
+    const r=await browser.runtime.sendMessage({action:changed==='filters'?'filters':'info'});
+    if(r?.error) return;
+    if(changed==='filters') {if(last && !acting) {showRules(r);render(r);}}
+    else apply(r,'follow');
+  } catch {}
+}
+browser.runtime.onMessage.addListener(m=>{if(['config','filters'].includes(m?.changed)) follow(m.changed);});
 const profiles={balanced:'Balanced profile',streaming:'Streaming profile',strict:'Strict profile',maximum:'Maximum profile',custom:'Custom profile',off:'Protection off'};
 function sites(config) {
   $('sites').replaceChildren();
@@ -82,9 +125,13 @@ function sites(config) {
   if(!names.length && !families.length) {el('p','No saved sites yet. Choose a profile or hide an element from the toolbar button, and the site appears here.',$('sites')).className='none';return;}
   for(const [name,family] of [...names.map(n=>[n,false]),...families.map(n=>[n,true])]) {
     const row=el('div','',$('sites'));row.className='row';
-    const label=el('div','',row);el('b',family?name+' and subdomains':name,label);
+    // The browser applies a saved site to its subdomains too, until one of
+    // them has its own profile.
+    const alone=/^\[|^\d+(?:\.\d+){3}$|^localhost$/.test(name);
+    const label=el('div','',row);el('b',alone?name:name+' and subdomains',label);
     const mode=family?config.families[name].mode:config.sites[name]?.mode;
-    el('small',profiles[mode]||mode||'Hidden elements and exceptions',label);
+    const unused=family && !!config.sites[name]?.mode;
+    el('small',unused?'Not in use: the other profile saved on '+name+' applies':profiles[mode]||mode||'Hidden elements and exceptions',label);
     el('button','Reset',row).onclick=()=>{if(confirm('Reset settings for '+name+'?')) run('forget',{site:name,family});};
   }
 }
@@ -92,12 +139,16 @@ function sites(config) {
 for(const c of writers()) c.disabled=true;
 for(const k of flags) {
   $(k).onchange=()=>{
-    if(!loaded || preview) return;
-    const rev=revision[k]=(revision[k]||0)+1;
-    run('flag',{key:k,value:$(k).checked},rev);
+    if(preview) {preview.add(k);return;}
+    if(loaded) run('flag',{key:k,value:$(k).checked});
   };
 }
-$('save').onclick=()=>{if(loaded) run('settings',values());};
+$('save').onclick=()=>{
+  if(!loaded) return;
+  const lists={block:$('block').value,allow:$('allow').value};
+  if(preview) run('import',{...lists,flags:Object.fromEntries([...preview].map(k=>[k,$(k).checked]))});
+  else run('domains',{...lists,was:base});
+};
 for(const k of ['update','rollback']) $(k).onclick=()=>run(k);
 $('export').onclick=()=>{
   const a=document.createElement('a');
@@ -110,15 +161,15 @@ $('file').onchange=async()=>{
     const f=$('file').files[0];
     if(!f || f.size>500000) throw Error();
     const data=JSON.parse(await f.text());
-    // Files exported before malware protection existed keep the current choice.
-    data.malware ??= $('malware').checked;
-    data.documents=$('documents').checked;
-    if(!flags.every(k=>typeof data[k]==='boolean') || !['allow','block'].every(k=>typeof data[k]==='string')) throw Error();
-    // A settings file cannot turn on network updates without a local choice.
-    data.auto=$('auto').checked;
-    fill(data);preview=true;
+    // A settings file can't turn on page blocking or network updates
+    // without a local choice. Switches it doesn't name keep their value.
+    const named=flags.filter(k=>k in data && !['auto','documents'].includes(k));
+    if(!named.every(k=>typeof data[k]==='boolean') || !editors.every(k=>typeof data[k]==='string')) throw Error();
+    preview=new Set(named);
+    for(const k of named) $(k).checked=data[k];
+    for(const k of editors) $(k).value=data[k];
     banner('These imported settings are shown but not saved. Switches won’t save one by one until you decide.',
-      [['Save settings',()=>run('settings',values()),true],['Discard',()=>run('info')]]);
+      [['Save settings',()=>$('save').click(),true],['Discard',()=>run('info')]]);
   }catch{note('Invalid settings file.');}
   $('file').value='';
 };
@@ -134,7 +185,7 @@ const open=new Set(['ads','privacy','links']);
 let first=true;
 // The last failed update for each list, shown on its row.
 const failed={};
-let last=null,labels={Personal:'My filters',Georgian:'Georgian filters'};
+let last=null,acting=false,shownRules,labels={Personal:'My filters',Georgian:'Georgian filters'};
 // Built-in list versions are YYYYMMDDHHMM in UTC.
 const versionDate=v=>/^\d{12}$/.test(v)?new Date(Date.UTC(+v.slice(0,4),+v.slice(4,6)-1,+v.slice(6,8))).toLocaleDateString(undefined,{timeZone:'UTC'}):'';
 const plural=(n,word)=>n.toLocaleString()+' '+word+(n===1?'':'s');
@@ -159,6 +210,11 @@ function row(parent,{key,label,on,meta,bad,builtIn,home,update,toggle,remove}) {
 }
 // How many Chrome rules a list uses, when it runs as its own rules.
 const chromeRules=s=>s?.chrome?plural(s.chrome,'browser rule'):'';
+function showBudget(budget) {
+  $('budget').textContent=budget?.limit?'Rules for downloaded lists, My filters and saved sites: '+
+    budget.used.toLocaleString()+' of '+budget.limit.toLocaleString()+' that the browser allows.'+
+    (budget.fallback?.length?' '+budget.fallback.join(' and ')+' block with the built-in copy until there is room.':''):'';
+}
 function render(r) {
   last=r;
   for(const c of r.catalog) labels[c.name]=c.label;
@@ -206,10 +262,7 @@ function render(r) {
         remove:()=>{if(confirm('Remove '+l.label+'?')) listAction('removeLink',{name:n});}});
     }
   }
-  const budget=r.rules;
-  $('budget').textContent=budget?.limit?'Rules for downloaded lists, My filters and saved sites: '+
-    budget.used.toLocaleString()+' of '+budget.limit.toLocaleString()+' that the browser allows.'+
-    (budget.fallback?.length?' '+budget.fallback.join(' and ')+' block with the built-in copy until there is room.':''):'';
+  showBudget(r.rules);
   $('addLink').disabled=added.length>=(r.maxLinks||10);
   first=false;
   search();
@@ -253,8 +306,21 @@ function search() {
 }
 $('listSearch').oninput=search;
 const busy=on=>{for(const c of document.querySelectorAll('[data-pane=lists] button,[data-pane=lists] .switch,[data-pane=filters] button')) c.disabled=on;};
+// My filters: the text it started from, so saving can tell when another tab
+// changed it. Unsaved edits stay.
+function showRules(r) {
+  if(shownRules===undefined || $('customRules').value===shownRules) $('customRules').value=r.custom;
+  else if($('customRules').value!==r.custom) return;
+  shownRules=$('customRules').value;
+}
+function rulesConflict(custom) {
+  $('customRules').scrollIntoView({block:'nearest'});window.scrollTo(0,0);
+  banner('My filters were changed in another Settings tab, so nothing was saved. Your text is still in the editor.',
+    [['Replace them with my text',()=>{banner('');shownRules=custom;saveRules();},true],
+     ['Show the saved filters',()=>{banner('');$('customRules').value=shownRules=custom;}]]);
+}
 async function listAction(action,extra={}) {
-  busy(true);
+  busy(true);acting=true;
   const name=labels[extra.name]||extra.name;
   try {
     if(action==='fetchList') note('Downloading '+name+'…');
@@ -262,7 +328,9 @@ async function listAction(action,extra={}) {
     if(action==='refreshLists') note('Updating every list that is on…');
     const r=await browser.runtime.sendMessage({action,...extra});
     if(r.error) throw Error(r.error);
-    if(action==='filters') $('customRules').value=r.custom;
+    if(r.conflict) return rulesConflict(r.custom);
+    if(action==='rules') shownRules=r.custom;
+    else showRules(r);
     if(action==='refreshLists') {
       for(const n of Object.keys(failed)) delete failed[n];
       Object.assign(failed,r.errors||{});
@@ -283,7 +351,7 @@ async function listAction(action,extra={}) {
     if(action==='fetchList' && last?.enabled.includes(extra.name)) failed[extra.name]=e.message.replace(/\.$/,'');
     if(last) render(last);
   }
-  finally {busy(false);}
+  finally {busy(false);acting=false;}
 }
 $('updateAll').onclick=()=>listAction('refreshLists');
 $('addLink').onclick=()=>{
@@ -302,13 +370,14 @@ $('rulesFile').onchange=async()=>{
   if(text.length>200000) return note('Limit 200,000 characters.');
   $('customRules').value=text;note('Review your text and select Apply filters to save it.');
 };
-$('saveRules').onclick=()=>{if(last) listAction('rules',{custom:$('customRules').value,ge:!!last.ge});};
+function saveRules() {if(last) listAction('rules',{custom:$('customRules').value,was:shownRules});}
+$('saveRules').onclick=saveRules;
 run('info');
 // Chrome and Edge let each person decide whether an extension runs in private windows.
 const edge=/\bEdg\//.test(navigator.userAgent);
 browser.extension.isAllowedIncognitoAccess().then(allowed=>{
   $('privateAccess').textContent=allowed
-    ? 'Private windows are protected. Nothing from them is saved.'
+    ? 'Private windows are protected. Nothing from them is saved. There, a known malware site is stopped with the browser’s own error page, because the browser doesn’t show extension pages in private windows.'
     : edge ? 'InPrivate windows are not protected yet. Edge leaves this to you: open edge://extensions, choose Details under Fari Guard and turn on Allow in InPrivate.'
     : 'Incognito windows are not protected yet. The browser leaves this to you: open chrome://extensions, choose Details under Fari Guard and turn on Allow in Incognito.';
 }).catch(()=>{});

@@ -91,9 +91,13 @@ const Feeds=(()=>{
   const known=(saved,name)=>Object.hasOwn(catalog,name) || linked(saved,name);
   const active=saved=>[...Object.keys(catalog),...Object.keys(saved.links||{}).filter(n=>linked(saved,n))]
     .filter(name=>current(saved,name));
+  // List links may redirect only once Chrome upgrades Fari Guard's own requests
+  // to HTTPS, so no step of a redirect can go out in the clear.
+  let redirects=false;
+  const followRedirects=on=>{redirects=!!on;};
   async function readText(url,limit,follow=false) {
     const r=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',
-      redirect:follow?'follow':'error',cache:'no-store',signal:AbortSignal.timeout(30000)});
+      redirect:follow && redirects?'follow':'error',cache:'no-store',signal:AbortSignal.timeout(30000)});
     if(follow && r.url && !/^https:\/\//i.test(r.url)) throw Error('The link redirected away from HTTPS');
     if(!r.ok || !r.body || Number(r.headers.get('content-length'))>limit) throw Error('List download failed');
     const reader=r.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
@@ -142,9 +146,12 @@ const Feeds=(()=>{
     url.hash='';
     return url.href;
   }
-  // Hosts files and plain domain lists become ||domain^ rules. Anything
-  // else must look like an Adblock-style list: a page of loose words would
-  // otherwise turn into rules matching any address that contains them.
+  // A line that is only a host name, as in hosts files and domain lists,
+  // becomes a ||domain^ rule, whatever comments the list carries. In
+  // Adblock syntax a bare name would match any address that contains it, so
+  // only a list that declares that syntax with an [Adblock…] line keeps such
+  // lines as they are. Anything else must look like an Adblock-style list: a
+  // page of loose words would otherwise turn into rules of its own.
   const hostLine=/^(?:(?:0\.0\.0\.0|127\.0\.0\.1|::1?)\s+)?([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+)\.?(?:\s*#.*)?$/i;
   const ignoredHosts=new Set(['localhost','localhost.localdomain','local','broadcasthost','ip6-localhost','ip6-loopback','0.0.0.0']);
   // The machine's own names at the top of most hosts files.
@@ -157,20 +164,20 @@ const Feeds=(()=>{
     const content=lines.map(l=>l.trim()).filter(l=>l && !/^[!#]/.test(l) && !/^\[adblock/i.test(l) && !local(l));
     const title=(/^[!#]\s*Title:\s*(.+)$/im.exec(head)?.[1]||'').replace(/[\x00-\x1f]/g,'').trim().slice(0,80) ||
       (()=>{const u=new URL(url);return (u.hostname+u.pathname).replace(/\/+$/,'').slice(-80);})();
-    const abp=/^\[adblock/i.test(head.trimStart()) || /^!\s*(?:Title|Homepage|Expires|Version):/im.test(head);
+    if(/^\[adblock/i.test(head.trimStart())) return {title,body};
     const hosts=content.filter(l=>hostLine.test(l)).length;
-    if(content.length && hosts>=content.length*0.9 && !abp) {
-      const out=['! Title: '+title];
-      for(const line of lines) {
-        const s=line.trim();
-        if(!s || s.startsWith('#') || s.startsWith('!')) continue;
-        const host=hostLine.exec(s)?.[1].toLowerCase();
-        if(host && !ignoredHosts.has(host)) out.push('||'+host+'^');
-      }
-      return {title,body:out.join('\n')+'\n'};
+    const plain=content.length>0 && hosts>=content.length*0.9;
+    if(!plain && !/^!\s*(?:Title|Homepage|Expires|Version):/im.test(head))
+      throw Error('This link doesn’t look like a filter list. Fari Guard reads Adblock-style lists, hosts files and domain lists');
+    if(!hosts) return {title,body};
+    const out=/^!\s*Title:/im.test(head)?[]:['! Title: '+title];
+    for(const line of lines) {
+      const s=line.trim(), host=/^[!#]/.test(s)?undefined:hostLine.exec(s)?.[1].toLowerCase();
+      if(host) {if(!ignoredHosts.has(host)) out.push('||'+host+'^');}
+      // In a plain list, other lines count only when they are clearly filters.
+      else if(!local(s) && (!plain || /^(?:!|\|\||@@)|#@?#/.test(s))) out.push(s);
     }
-    if(!abp) throw Error('This link doesn’t look like a filter list. Fari Guard reads Adblock-style lists, hosts files and domain lists');
-    return {title,body};
+    return {title,body:out.join('\n')+'\n'};
   }
   async function download(name,saved) {
     if(saved && linked(saved,name)) return readLink((await readText(saved.links[name].url,8000000,true)).body,saved.links[name].url).body;
@@ -242,7 +249,7 @@ const Feeds=(()=>{
       delete next.links[m.name];delete next.lists[m.name];delete next.dates[m.name];
     } else if(m.action==='rules') {
       if(typeof m.custom!=='string' || m.custom.length>200000) throw Error('Personal filters exceed 200,000 characters');
-      next.custom=m.custom;next.ge=m.ge===true;
+      next.custom=m.custom;
     } else if(m.action==='georgian') {
       next.ge=m.ge===true;
     } else {
@@ -266,10 +273,8 @@ const Feeds=(()=>{
     // A repair must pass normal validation. Never drop the stored text of
     // an unrelated disabled list when updating another subscription.
     const failures={...before?.failures};
-    if(m.action==='rules') {
-      delete failures.Personal;
-      delete failures.Georgian;
-    } else if(m.action==='georgian') delete failures.Georgian;
+    if(m.action==='rules') delete failures.Personal;
+    else if(m.action==='georgian') delete failures.Georgian;
     else delete failures[m.name];
     const input=sources(next);
     for(const name of Object.keys(failures)) delete input[name];
@@ -335,6 +340,6 @@ const Feeds=(()=>{
     return {index,next,errors,updated};
   }
   return {build,restore,report,edit,refresh,readBase,install,active,readMalware,downloadMalware,upgrade,
-    sources,current,useCompiler,readLink,linkAddress,bundled:Object.freeze({...bundled}),MAX_LINKS};
+    sources,current,useCompiler,followRedirects,readLink,linkAddress,bundled:Object.freeze({...bundled}),MAX_LINKS};
 })();
 if(typeof module!=='undefined') module.exports=Feeds;

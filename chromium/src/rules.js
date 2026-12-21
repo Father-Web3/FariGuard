@@ -289,7 +289,7 @@ const Filters = (() => {
     if(regex) {
       const compiled=syntax.pattern(source.slice(1,-1),matchCase);
       if(!compiled) return;
-      return {sites,targets,party,yes,no,allow,compiled,token:compiled.literal,
+      return {sites,targets,party,yes,no,allow,compiled,matchCase,token:compiled.literal,
         priority:(important?2:0)+(allow?1:0)};
     }
     let mask=pattern,host='',start=false,end=false,wildcard,glob;

@@ -2,9 +2,27 @@
 
 The Firefox changelog is in [CHANGELOG.md](../CHANGELOG.md) at the top of the repository. The two builds are released separately.
 
+## 0.4.2 · December 22, 2026
+
+Corrections from an outside review of 0.4.1. Fari Guard now needs Chrome, Edge or another Chromium browser of version 130 or later.
+
+- **Settings: an older tab can't undo a newer choice.** Save settings sent every switch on the page, so a Settings tab left open could turn daily updates or malware warnings back on, and Apply filters could switch the Georgian filters back on. Each save now sends only what was changed there. Edits to Block and allow from two tabs are combined. If My filters changed in another tab, Fari Guard saves nothing and asks which text to keep. Open Settings tabs follow each other's changes.
+- **The toolbar shows what the browser really does.** The browser applies a site's profile to its subdomains too, but the toolbar said Protected on a subdomain of a site that was Off. It now says Off and names the site it's set on. A subdomain can still have its own profile. Off also works on localhost.
+- **One service means one host.** Try and Keep on site let the service's subdomains through as well. Now only that exact host.
+- **Page visits open while page blocking is off.** 122 list rules that only exclude some types, such as `-ad-manager/$~stylesheet`, could stop a visit to a page whose address they matched.
+- **Age notices stay visible.** The Georgian filters no longer hide the age notice on mykino.cc.
+- **A failed save leaves nothing behind.** If the browser can't store a change, its rules are taken back too, and the message is true. Before, a new filter could keep blocking until the browser stopped the worker.
+- **Settings that can't be read are left alone.** Fari Guard treated them as a fresh install, so the next change could replace saved settings. It now keeps the browser's current rules, changes and downloads nothing, says so in Settings and keeps trying.
+- Filters: a case-sensitive regular expression stays case-sensitive, a wildcard in a host name no longer matches that name in a path, and a filter that excludes a site the browser can't express (`~example.*`) is skipped instead of applied there.
+- Lists by link: a plain list of host names blocks those hosts, also when it starts with `! Title:`. Before, such a list matched any address with the name in it. List links may redirect only once the browser upgrades Fari Guard's own requests to HTTPS.
+- `/prebid.json` and similar files are no longer mistaken for `prebid.js`.
+- The popup acts only on the page in its own window, and says when it isn't available.
+- Settings: the browser-rule count follows every change, and counts of removed lists go away. Fix this site says "Filter list, or another extension" when the browser doesn't say which one blocked a request.
+- Private windows: Settings and the privacy policy now say that a known malware site is stopped there with the browser's own error page, because Chromium doesn't show extension pages in private windows.
+
 ## 0.4.1 · December 21, 2026
 
-- **Websites can't detect Fari Guard.** Any page could fetch the malware warning page by Fari Guard's fixed extension address and so tell that Fari Guard is installed, a common way to fingerprint visitors. The warning page now loads from a per-session address, like the stand-in scripts already did, so no file in the package can be probed. Right after the browser starts, before Fari Guard has updated its warning rule for the new session, a malware site is still stopped, with the browser's own error page instead of the warning.
+- **Pages can't find Fari Guard by its files.** Any page could fetch the malware warning page by Fari Guard's fixed extension address and so tell that Fari Guard is installed, a common way to fingerprint visitors. The warning page now loads from a per-session address, like the stand-in scripts already did, so no file in the package can be probed at a fixed address. This needs Chrome 130 or later; in 121 to 129 the files can still be probed. It doesn't hide that ads are being blocked, which a page can notice in other ways. Right after the browser starts, before Fari Guard has updated its warning rule for the new session, a malware site is still stopped, with the browser's own error page instead of the warning.
 
 ## 0.4.0 · December 21, 2026
 

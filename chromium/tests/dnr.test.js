@@ -79,8 +79,9 @@ test('settings: Off, profiles, exceptions, Block and allow, cleaning, malware pa
   assert.deepEqual(strict.condition.resourceTypes,['sub_frame','ping','object','script']);
   const maximum=out.find(r=>r.condition.topDomains?.[0]==='shop.test');
   assert.equal(maximum.condition.resourceTypes,undefined);
-  const exception=out.find(r=>r.condition.requestDomains?.[0]==='cdn.test');
-  assert.equal(exception.action.type,'allow');assert.equal(exception.priority,Dnr.P.site);
+  const exceptions=out.filter(r=>r.condition.requestDomains?.[0]==='cdn.test');
+  assert.deepEqual(exceptions.map(r=>r.condition.urlFilter),['|https://cdn.test^','|http://cdn.test^']);
+  assert.ok(exceptions.every(r=>r.action.type==='allow' && r.priority===Dnr.P.site));
   assert.ok(out.some(r=>r.priority===Dnr.P.allow && r.condition.requestDomains[0]==='ok.test'));
   assert.ok(out.some(r=>r.priority===Dnr.P.block && r.condition.requestDomains[0]==='bad.test'));
   const warning=out.find(r=>r.priority===Dnr.P.malware);
@@ -112,9 +113,10 @@ test('without topDomains, rules scope to the requesting frame',()=>{
 
 test('trials and malware passes are tab rules',()=>{
   const t=Dnr.trial(7,'news.test','cdn.test|script');
-  assert.deepEqual(t.condition,{tabIds:[7],requestDomains:['cdn.test'],resourceTypes:['script'],topDomains:['news.test']});
-  assert.equal(t.priority,Dnr.P.trial);
-  assert.equal(Dnr.trial(7,'news.test','cdn.test|popup'),null);
+  assert.deepEqual(t[0].condition,{tabIds:[7],urlFilter:'|https://cdn.test^',requestDomains:['cdn.test'],resourceTypes:['script'],topDomains:['news.test']});
+  assert.equal(t.length,2);assert.ok(t.every(r=>r.priority===Dnr.P.trial));
+  assert.deepEqual(Dnr.trial(7,'news.test','live.test|websocket').map(r=>r.condition.urlFilter),['|wss://live.test^','|ws://live.test^']);
+  assert.deepEqual(Dnr.trial(7,'news.test','cdn.test|popup'),[]);
   assert.equal(Dnr.pass(7,'evil.test').priority,Dnr.P.pass);
 });
 
@@ -266,4 +268,125 @@ test('the worker checks selector shape without CSS',()=>{
   assert.equal(Filters.parse('##div[(]'),undefined);
   assert.ok(Filters.parse('##div[data-x="a b"]'));
   assert.ok(Filters.parse('##div[x=y i]'));
+});
+
+// How Chrome reads a rule, enough to compare it with the filter it came from.
+const chromeMatches=(rule,{url,type,site})=>{
+  const c=rule.condition, host=new URL(url).hostname, under=(list,h)=>list.some(d=>h===d || h.endsWith('.'+d));
+  if(c.resourceTypes?!c.resourceTypes.includes(type):c.excludedResourceTypes?c.excludedResourceTypes.includes(type):type==='main_frame') return false;
+  if(c.requestDomains && !under(c.requestDomains,host)) return false;
+  if(c.excludedRequestDomains && under(c.excludedRequestDomains,host)) return false;
+  if(c.initiatorDomains && !under(c.initiatorDomains,site)) return false;
+  if(c.excludedInitiatorDomains && under(c.excludedInitiatorDomains,site)) return false;
+  if(c.regexFilter) return new RegExp(c.regexFilter,c.isUrlFilterCaseSensitive?'':'i').test(url);
+  if(c.urlFilter) {
+    const body=c.urlFilter.replace(/^\|\|/,'\x01').replace(/^\|/,'\x02').replace(/\|$/,'\x03').split('')
+      .map(ch=>ch==='\x01'?'^[a-z]+://([^/?#]*\\.)?':ch==='\x02'?'^':ch==='\x03'?'$':ch==='*'?'.*':ch==='^'?'(?:[^A-Za-z0-9_.%-]|$)':ch.replace(/[.+?${}()[\]\\/|]/g,'\\$&')).join('');
+    return new RegExp(body,c.isUrlFilterCaseSensitive?'':'i').test(url);
+  }
+  return true;
+};
+const acts=(text,request)=>{
+  const out=rules(text), all=[...out.rules,...out.documents].filter(r=>chromeMatches(r,{site:'news.test',type:'script',...request}));
+  return all.sort((a,b)=>b.priority-a.priority)[0]?.action.type;
+};
+
+test('a filter that only excludes types never stops a page visit',()=>{
+  for(const line of ['-ad-manager/$~stylesheet','-ad-manager/$~image,~script','-ad-manager/$~popup,~font']) {
+    assert.equal(acts(line,{url:'https://site.test/local-ad-manager/',type:'main_frame'}),undefined,line);
+    assert.equal(acts(line,{url:'https://site.test/local-ad-manager/x',type:'xmlhttprequest'}),'block',line);
+  }
+  assert.equal(acts('-ad-manager/$~stylesheet',{url:'https://site.test/local-ad-manager/x.css',type:'stylesheet'}),undefined);
+  assert.equal(acts('/promo/$script',{url:'https://site.test/promo/',type:'main_frame'}),undefined);
+  assert.equal(acts('/promo/',{url:'https://site.test/promo/',type:'main_frame'}),undefined);
+  // An exception with excluded types doesn't reach page visits either.
+  assert.equal(acts('||site.test/promo/$document\n@@||site.test/promo/$~script',{url:'https://site.test/promo/',type:'main_frame'}),'block');
+  // The packaged lists: no ordinary rule can match a visit.
+  const lists=Dnr.compileLists(Filters,{EasyList:fs.readFileSync(path.join(src,'easylist.txt'),'utf8'),
+    EasyPrivacy:fs.readFileSync(path.join(src,'easyprivacy.txt'),'utf8'),Georgian:fs.readFileSync(path.join(src,'georgian.txt'),'utf8')},resources).lists;
+  let negated=0;
+  for(const list of Object.values(lists)) for(const {condition:c} of list.rules) {
+    assert.ok(!c.resourceTypes?.includes('main_frame'),JSON.stringify(c));
+    if(c.excludedResourceTypes) {negated++;assert.ok(c.excludedResourceTypes.includes('main_frame'),JSON.stringify(c));}
+  }
+  assert.ok(negated>100);
+});
+
+test('case-sensitive regular expressions stay case-sensitive',()=>{
+  const line='/\\/Promo[0-9]+\\.js/$script,match-case';
+  assert.equal(acts(line,{url:'https://site.test/Promo7.js'}),'block');
+  assert.equal(acts(line,{url:'https://site.test/promo7.js'}),undefined);
+  assert.equal(acts(line.replace(',match-case',''),{url:'https://site.test/promo7.js'}),'block');
+});
+
+test('a wildcard in a host label matches that label only, never the path',()=>{
+  for(const [line,yes,no] of [
+    ['||ads*.cdn.test^',['https://ads.cdn.test/x','https://ads7.cdn.test/','https://a.ads7.cdn.test:8443/x'],
+      ['https://ads.other.test/?u=https://x.cdn.test/','https://ads.other.test/x.cdn.test/','https://ads.one.cdn.test/x','https://img.cdn.test/x']],
+    ['||collector-*.cdn.test/js/*.js',['https://collector-eu.cdn.test/js/a.js'],['https://collector-eu.cdn.test/css/a.js','https://collector-x.test/a.cdn.test/js/a.js']]
+  ]) {
+    for(const url of yes) assert.equal(acts(line,{url}),'block',line+' '+url);
+    for(const url of no) assert.equal(acts(line,{url}),undefined,line+' '+url);
+  }
+});
+
+test('an exclusion Chrome can’t express skips the filter instead of widening it',()=>{
+  const out=rules('/promo.js$domain=~google.*\n/promo2.js$domain=~news.test');
+  assert.equal(out.rules.length,1);assert.equal(out.skipped['wildcard domain'],1);
+  assert.deepEqual(out.rules[0].condition.excludedInitiatorDomains,['news.test']);
+});
+
+test('built-in ad paths stop at the end of the file name',()=>{
+  const path=new RegExp(Dnr.adPaths.condition.regexFilter,'i');
+  for(const yes of ['prebid.js','prebid.min.js?v=2','adsbygoogle.js','pagead/x','gampad/ads?x','gampad/ads']) assert.ok(path.test('https://a.test/'+yes),yes);
+  for(const no of ['prebid.json','adsbygoogle.json','ok.js','x/prebid.js','gampad/adsense']) assert.ok(!path.test('https://a.test/'+no),no);
+});
+
+test('an exception for one service covers that exact host',()=>{
+  const config={...structuredClone(Engine.defaults),sites:{'news.test':{rules:{'cdn.test|script':'allow','live.test|websocket':'allow'}},
+    'sub.news.test':{rules:{'cdn.test|script':'block'}}}};
+  const all=Dnr.settings(config).filter(r=>r.priority===Dnr.P.site);
+  const hit=(url,type='script')=>all.filter(r=>chromeMatches({condition:{...r.condition,topDomains:undefined}},{url,type,site:'news.test'})).map(r=>r.action.type);
+  assert.deepEqual(hit('https://cdn.test/x.js'),['allow','block']);
+  assert.deepEqual(hit('http://cdn.test:8080/x.js'),['allow','block']);
+  assert.deepEqual(hit('https://evil.cdn.test/x.js'),[]);
+  assert.deepEqual(hit('https://evil.cdn.test/?u=https://cdn.test/'),[]);
+  assert.deepEqual(hit('wss://live.test/s','websocket'),['allow']);
+  // The subdomain's own choice for that service is left to its own rule.
+  const parent=all.find(r=>r.action.type==='allow' && r.condition.resourceTypes[0]==='script');
+  assert.deepEqual(parent.condition.excludedTopDomains,['sub.news.test']);
+});
+
+test('comments don’t change what a line in a linked list means',()=>{
+  const plain='ads.example.test\ntrack.example.test\n';
+  const read=text=>Feeds.readLink(text,'https://x.test/l.txt').body;
+  for(const head of ['','# Title: Mine\n','! Title: Mine\n','! Title: Mine\n! Expires: 1 day\n']) {
+    const body=read(head+plain);
+    assert.match(body,/^\|\|ads\.example\.test\^$/m,JSON.stringify(head));
+    assert.doesNotMatch(body,/^ads\.example/m,JSON.stringify(head));
+    assert.equal(acts(body,{url:'https://ads.example.test/x.js'}),'block');
+    assert.equal(acts(body,{url:'https://cdn.test/ads.example.test/x.js'}),undefined);
+  }
+  // Filters among the host names still count, and stray words don't.
+  const mixed=read('! Title: Mine\n'+plain.repeat(20)+'||more.test^$script\n@@||good.test^\nstray words\n0.0.0.0 localhost\n');
+  assert.match(mixed,/^\|\|more\.test\^\$script$/m);assert.match(mixed,/^@@\|\|good\.test\^$/m);
+  assert.doesNotMatch(mixed,/stray|localhost/);
+  // A list that declares Adblock syntax is read as written.
+  assert.match(read('[Adblock Plus 2.0]\n! Title: Mine\nads.example.test\n'),/^ads\.example\.test$/m);
+});
+
+test('list links redirect only once downloads are limited to HTTPS',async t=>{
+  const original=global.fetch, seen=[];
+  global.fetch=async(url,options)=>{seen.push(options.redirect);return {ok:false};};
+  t.after(()=>{global.fetch=original;Feeds.followRedirects(false);});
+  const add=()=>assert.rejects(Feeds.edit({lists:{},custom:'',ge:false,dates:{},off:{},links:{}},{action:'addLink',url:'https://lists.test/a.txt'}),/download failed/);
+  await add();Feeds.followRedirects(true);await add();
+  assert.deepEqual(seen,['error','follow']);
+});
+
+test('the Georgian list never hides age, consent, security or payment notices',()=>{
+  const notice=/(?<![a-z])(?:age|adult|18|consent|cookies?|gdpr|warning|security|captcha|login|payment|checkout)(?![a-z])|გაფრთხილება|ასაკ/i;
+  const hiding=fs.readFileSync(path.join(src,'georgian.txt'),'utf8').split('\n').filter(l=>!l.startsWith('!') && /#@?[$?%]?\??#/.test(l));
+  assert.ok(hiding.length>10);
+  for(const line of hiding) assert.doesNotMatch(line.slice(line.indexOf('#')),notice,line);
 });

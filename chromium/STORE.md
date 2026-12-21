@@ -22,7 +22,7 @@ Text and answers to paste when submitting `FariGuard-chromium.zip`. The same ZIP
 > • Warns before malware sites, with Go back and Continue anyway.
 > • Georgian filters, on by default, for .ge websites and Georgian movie sites.
 > • 23 more lists one switch away, for cookie notices, social buttons, annoyances and 11 regions, or add any list by its link.
-> • Lists update once a day from their publishers. Turn that off to keep the built-in copies and contact no one.
+> • Lists update once a day from their publishers. Turn that off and every list stays at the copy it has, with no one contacted.
 > • Hide any element by hand, block or allow whole domains, and write your own filters.
 >
 > Free and open source under GPLv3: https://github.com/Father-Web3/FariGuard
