@@ -14,22 +14,28 @@ concurrency:
   group: chromium-release
   cancel-in-progress: false
 jobs:
-  release:
+  # Testing installs Playwright, a browser and system packages from outside
+  # this repository, so it runs in its own job without write access. Only
+  # the release job below can publish, and it runs nothing but Node, Python
+  # and gh.
+  test:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, '[release-chromium]'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    permissions:
-      contents: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Check the source and build the package
+        id: build
         run: |
           for file in chromium/src/*.js chromium/*.js chromium/tests/*.js; do node --check "$file"; done
           node --test chromium/tests/*.test.js
           node chromium/build.js
           (cd chromium/dist && sha256sum -c SHA256SUMS)
+          echo "digest=$(cut -d' ' -f1 chromium/dist/SHA256SUMS)" >> "$GITHUB_OUTPUT"
       - name: Test the package in Chromium
         run: |
           python3 -m venv .venv
@@ -37,6 +43,33 @@ jobs:
           .venv/bin/python -m playwright install --with-deps chromium
           sudo sysctl -w net.ipv4.ip_unprivileged_port_start=0
           .venv/bin/python chromium/tests/chrome.py
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build the package again
+        run: |
+          node --test chromium/tests/*.test.js
+          node chromium/build.js
+          (cd chromium/dist && sha256sum -c SHA256SUMS)
+      - name: Check it is the package that was tested
+        # The build is deterministic, so the same commit gives the same bytes.
+        # The tested digest arrives in an environment variable, never as
+        # script text, and must be 64 hex digits.
+        env:
+          TESTED: ${{ needs.test.outputs.digest }}
+        run: |
+          built=$(cut -d' ' -f1 chromium/dist/SHA256SUMS)
+          if ! [[ "$TESTED" =~ ^[0-9a-f]{64}$ ]] || [ "$TESTED" != "$built" ]; then
+            echo "The package built here ($built) is not the one that was tested." >&2
+            exit 1
+          fi
       - name: Write the release notes
         run: |
           python3 - <<'EOF'
