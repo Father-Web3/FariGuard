@@ -1,0 +1,77 @@
+name: Chromium release
+# Publishes the version in chromium/src/manifest.json as its own GitHub
+# release, tagged chromium-v<version>, when a commit whose message starts with
+# "[release-chromium]" lands on main, or by hand from the Actions tab. The
+# Firefox release workflow and its tags are separate. Chromium releases are
+# never marked latest, so the Firefox download link keeps working.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: chromium-release
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, '[release-chromium]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check the source and build the package
+        run: |
+          for file in chromium/src/*.js chromium/*.js chromium/tests/*.js; do node --check "$file"; done
+          node --test chromium/tests/*.test.js
+          node chromium/build.js
+          (cd chromium/dist && sha256sum -c SHA256SUMS)
+      - name: Test the package in Chromium
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install -q playwright==1.66.1
+          .venv/bin/python -m playwright install --with-deps chromium
+          sudo sysctl -w net.ipv4.ip_unprivileged_port_start=0
+          .venv/bin/python chromium/tests/chrome.py
+      - name: Write the release notes
+        run: |
+          python3 - <<'EOF'
+          import json, re
+          from pathlib import Path
+          version = json.loads(Path('chromium/src/manifest.json').read_text())['version']
+          log = Path('chromium/CHANGELOG.md').read_text()
+          match = re.search(rf'^## {re.escape(version)}\b[^\n]*\n(.*?)(?=^## |\Z)', log, re.S | re.M)
+          if not match or 'unreleased' in match.group(0).splitlines()[0].lower():
+              raise SystemExit(f'chromium/CHANGELOG.md needs a dated section for {version}')
+          digest = Path('chromium/dist/SHA256SUMS').read_text().split()[0]
+          notes = [
+              'Build for Chrome, Edge, Brave, Opera and Vivaldi, version 121 or later. Install it from the Chrome Web Store '
+              'or Edge Add-ons once it is published there. To try this ZIP, unzip it, open chrome://extensions, turn on '
+              'Developer mode and choose Load unpacked.',
+              '', f'SHA-256 of FariGuard-chromium.zip: `{digest}`', '', '### Changes', '', match.group(1).strip(), '']
+          Path('notes.md').write_text('\n'.join(notes))
+          Path('version.txt').write_text(version)
+          EOF
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(cat version.txt)
+          tag="chromium-v$version"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "$tag already exists. Bump the version for a new release." >&2
+            exit 1
+          fi
+          if existing=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha 2>/dev/null); then
+            if [ "$existing" != "$GITHUB_SHA" ]; then
+              echo "$tag already points at $existing, not $GITHUB_SHA. Bump the version." >&2
+              exit 1
+            fi
+          fi
+          gh release create "$tag" chromium/dist/FariGuard-chromium.zip chromium/dist/SHA256SUMS --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --latest=false --title "Fari Guard $version for Chrome and Edge" --notes-file notes.md
+          echo "Published $tag: https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag" >> "$GITHUB_STEP_SUMMARY"

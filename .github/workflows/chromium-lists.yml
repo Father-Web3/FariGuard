@@ -1,0 +1,47 @@
+name: Chromium built-in lists
+# Refreshes chromium/src/easylist.txt, easyprivacy.txt and malware.txt. The
+# Firefox copies in extension/ have their own workflow, lists.yml.
+# On a branch: push a commit with [lists-chromium] in its message and the
+# refresh is committed to that branch. Run by hand on main: the refresh goes
+# to a new chromium-lists-refresh-<run> branch, ready for a pull request.
+on:
+  push:
+    branches-ignore: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  refresh:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[lists-chromium]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Download and check EasyList, EasyPrivacy and the malware list
+        run: python3 chromium/update_lists.py
+      - name: Check the copies and the Chrome rules they build
+        run: |
+          node --test chromium/tests/*.test.js
+          node chromium/build.js
+      - name: Commit the refreshed copies
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add chromium/src/easylist.txt chromium/src/easyprivacy.txt chromium/src/malware.txt chromium/src/NOTICE.md
+          if git diff --cached --quiet; then echo 'Built-in lists are already current.'; exit 0; fi
+          git commit -q -m 'Refresh built-in lists for Chromium'
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          push() { git -c http.https://github.com/.extraheader="$auth" push "https://github.com/$GITHUB_REPOSITORY.git" "$1"; }
+          if [ "$GITHUB_REF_NAME" = main ]; then
+            push "HEAD:refs/heads/chromium-lists-refresh-$GITHUB_RUN_ID"
+            echo "Pushed chromium-lists-refresh-$GITHUB_RUN_ID. Open a pull request from it." >> "$GITHUB_STEP_SUMMARY"
+          else
+            push "HEAD:$GITHUB_REF"
+          fi
+          git log -1 --stat >> "$GITHUB_STEP_SUMMARY"

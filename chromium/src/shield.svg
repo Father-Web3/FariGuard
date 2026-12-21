@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-labelledby="name">
+  <title id="name">Fari Guard</title>
+  <path fill="#35F59C" d="M64 3C52 12 34 17 19 18.5Q9 19.5 9 30V58C9 85 30 105 64 125C98 105 119 85 119 58V30Q119 19.5 109 18.5C94 17 76 12 64 3Z"/>
+  <path fill="#063B37" d="M64 6.5C51 15.5 35 20 19 21.5Q12 22 12 30V58C12 83 32 102 64 121.5C96 102 116 83 116 58V30Q116 22 109 21.5C93 20 77 15.5 64 6.5Z"/>
+  <path fill="#C0FA50" d="M48 28H106L95 42H60L56 55H96L84 69H52L43 102L31 90Z"/>
+</svg>

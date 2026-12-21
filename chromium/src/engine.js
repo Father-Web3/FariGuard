@@ -1,0 +1,161 @@
+/* Fari Guard • pure policy functions */
+'use strict';
+const Engine = (() => {
+  const defaults = {mode:'balanced', clean:false, cname:false, redirects:false, documents:false, auto:true, cosmetic:true, popups:true, fonts:false, badge:true, malware:true,
+    allow:[], block:[], sites:Object.create(null), families:Object.create(null), hidden:Object.create(null)};
+  const modes = ['balanced','streaming','strict','maximum','custom','off'];
+  const builtin = new Set(('doubleclick.net googleadservices.com googlesyndication.com googletagservices.com '+
+    'google-analytics.com adservice.google.com adsystem.com amazon-adsystem.com ads.twitter.com '+
+    'ads.linkedin.com scorecardresearch.com adsrvr.org openx.net adnxs.com adform.net pubmatic.com '+
+    'rubiconproject.com casaleMedia.com taboola.com outbrain.com hotjar.com clarity.ms criteo.com '+
+    'criteo.net quantserve.com connect.facebook.net pixel.facebook.com popads.net popcash.net '+
+    'propellerads.com adsterra.com exoclick.com trafficjunky.net adcolony.com adroll.com '+
+    'ads.yahoo.com static.ads-twitter.com analytics.tiktok.com bat.bing.com').toLowerCase().split(' '));
+  const trackers = new Set(['tracking_ad','tracking_social','tracking_analytics','fingerprinting',
+    'cryptomining','emailtracking','any_basic_tracking']);
+  const trackingKey = /^(?:utm_[a-z\d_]+|fbclid|gclid|dclid|gbraid|wbraid|msclkid|igshid|igsh|ttclid|twclid|yclid|li_fat_id|mc_cid|mc_eid|_hsenc|_hsmi|mkt_tok|srsltid|vero_id|ref_src|epik|gad_source|gad_campaignid|_gl|_ga)$/i;
+  const sensitive = /^(?:x-amz-.+|x-goog-.+|sig(?:nature)?|token|auth|access_token|id_token|key-pair-id|policy|expires|hmac|state|code|redirect_uri|oauth_.+|jwt|samlrequest|samlresponse|client_secret)$/i;
+  function host(url) {
+    if(!url) return '';
+    try {
+      const u = new URL(url);
+      return /^(https?|wss?):$/.test(u.protocol) ? u.hostname.toLowerCase().replace(/\.$/,'') : '';
+    } catch { return ''; }
+  }
+  // Two or more dot-separated labels: letters, digits and inner hyphens, 1-63 long.
+  const domainPattern=/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+  function domain(s) {
+    const h=s.trim().toLowerCase().replace(/\.$/,'');
+    if(h.length>253 || !domainPattern.test(h)) return '';
+    return h;
+  }
+  function list(text, requireHeader=true) {
+    const lines=text.split(/\r?\n/);
+    const count=Number(text.match(/^# Number of entries:\s*(\d+)/m)?.[1]);
+    const version=text.match(/^# Version:\s*([\d.]+)/m)?.[1];
+    if(requireHeader && (!text.startsWith("# Title: HaGeZi's Multi LIGHT") || !version || !(count>=20000 && count<=300000)))
+      throw Error('Unrecognized list header');
+    const set=new Set();
+    for (let line of lines) {
+      line=line.trim();
+      if(!line || line.startsWith('#')) continue;
+      const h=domain(line);
+      if(!h) throw Error('Invalid domain in list');
+      set.add(h);
+    }
+    if(requireHeader && set.size!==count) throw Error('Incomplete list');
+    return {set,version};
+  }
+  function suffix(h,set) {
+    if (!set?.size) return '';
+    while(h) {
+      if(set.has(h)) return h;
+      const i=h.indexOf('.');
+      if(i<0) break;
+      h=h.slice(i+1);
+    }
+    return '';
+  }
+  function clean(url) {
+    const [base,hash='']=url.split(/#(.*)/s);
+    const i=base.indexOf('?');
+    if(i<0 || !/^https?:\/\//i.test(url)) return url;
+    const parts=base.slice(i+1).split('&'), keep=[];
+    for (const part of parts) {
+      let key;
+      try {key=decodeURIComponent(part.split('=',1)[0]);} catch {return url;}
+      if(sensitive.test(key)) return url;
+      if(!trackingKey.test(key)) keep.push(part);
+    }
+    if(keep.length===parts.length) return url;
+    return base.slice(0,i)+(keep.length?'?'+keep.join('&'):'')+(url.includes('#')?'#'+hash:'');
+  }
+  // Local stand-ins for already blocked tag scripts live in stand-ins.js.
+  // Base protection keeps working if that file is missing.
+  const standIns=typeof module!=='undefined'?require('./stand-ins.js'):
+    typeof StandIns!=='undefined'?StandIns:null;
+  const ipv4=/^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/;
+  // Known malware hosts: a domain also covers its subdomains, an IP address
+  // matches only itself.
+  function compile(config,pack,extra,profile=site=>config.sites[site],danger) {
+    const allow=new Set(config.allow), block=new Set(config.block);
+    const risky=h=>!!(config.malware && danger?.size && (ipv4.test(h) ? danger.has(h) : suffix(h,danger)));
+    function permits(h,type,site) {
+      const exception=config.sites[site]?.rules?.[h+'|'+type];
+      return exception==='allow' || (exception!=='block' && !!suffix(h,allow));
+    }
+    function alias(original,target,type,site) {
+      if(!target || target===original || target===site || permits(original,type,site) || suffix(target,allow)) return false;
+      return !!(suffix(target,pack)||suffix(target,builtin)||suffix(target,block));
+    }
+    // passed: the person chose Continue anyway for this host in this tab.
+    // That skips only the malware decision; every other protection runs.
+    function decide(d,site,mode,h=host(d.url),passed=false) {
+      if(!h || !site || mode==='off') return null;
+      if(d.type==='main_frame') {
+        // A known malware site gets a warning page instead of loading.
+        if(!passed && risky(h) && !suffix(h,allow) && config.sites[site]?.rules?.[h+'|main_frame']!=='allow')
+          return {cancel:true,warn:true,danger:true,reason:'Malware site · URLhaus'};
+        // Only an explicit document filter can stop a page request. The
+        // user must enable this independently of popup and redirect checks.
+        if(config.documents && d.method==='GET' && !permits(h,d.type,site)) {
+          const rule=extra?.match(d,site,h);
+          if((rule?.all || rule?.yes?.includes('main_frame')) && !rule.allow) {
+            return {cancel:true,reason:rule.name+' · document filter'};
+          }
+        }
+        if((profile(site)?.clean ?? config.clean) && d.method==='GET') {
+          const url=clean(d.url);
+          if(url!==d.url) return {redirectUrl:url,reason:'Tracking parameters'};
+        }
+        return null;
+      }
+      // A site exception is exact. Global rules also cover subdomains.
+      const prefs=config.sites[site];
+      const exception=prefs?.rules?.[h+'|'+d.type];
+      if(exception==='allow') return null;
+      const deny=reason=>({cancel:true,reason});
+      if(exception==='block') return deny('Site rule');
+      if(suffix(h,allow)) return null;
+      if(suffix(h,block)) return deny('Your blocklist');
+      if(!passed && risky(h)) return {...deny('Malware site · URLhaus'),danger:true};
+      // A redirect is a navigation, never an ordinary subresource.
+      const matched=d.type==='redirect'?null:extra?.match(d,site,h);
+      if(matched?.substitute && !matched.allow && d.method==='GET' &&
+         !['websocket','popup','redirect'].includes(d.type)) {
+        return {redirectUrl:matched.substitute,reason:matched.name+' · local substitute'};
+      }
+      const listBlock=matched && !matched.allow;
+      if(!listBlock && h===site && !d.thirdParty && !/\/(?:pagead|gampad|adsbygoogle|prebid)/i.test(d.url)) return null;
+      if(!matched?.allow) {
+        const reason=listBlock?matched.name+' · filter':suffix(h,builtin)?'Ad or tracker domain':suffix(h,pack)?'HaGeZi Light':'';
+        if(reason) {
+          if(d.type==='script' && d.method==='GET' && standIns) {
+            const redirectUrl=standIns.find(h,d.url);
+            if(redirectUrl) return {redirectUrl,reason:'Local compatibility script'};
+          }
+          return deny(reason);
+        }
+      }
+      if(d.type==='popup' || d.type==='redirect') return null;
+      if(!matched?.allow && /^(?:https?:\/\/[^/]+)\/(?:pagead\/|gampad\/ads(?:\?|$)|adsbygoogle\.js\b|prebid(?:\.min)?\.js\b)/i.test(d.url))
+        return deny('Ad resource');
+      if(d.thirdParty) {
+        const flags=d.urlClassification?.thirdParty || [];
+        if(flags.some(x=>trackers.has(x))) return deny('Firefox tracker match');
+        if(config.fonts && d.type==='font') return deny('External font');
+        if(mode==='maximum') return deny('Maximum · third party');
+        if(mode==='streaming' && ['ping','beacon','object'].includes(d.type)) return deny('Streaming · third party');
+        if(mode==='custom' && profile(site)?.types?.includes(d.type)) return deny('Custom · third party');
+        if(mode==='strict') {
+          if(flags.includes('any_strict_tracking')) return deny('Strict tracker match');
+          if(['sub_frame','beacon','ping','object','script'].includes(d.type)) return deny('Strict · third party');
+        }
+      }
+      return null;
+    }
+    return Object.assign(decide,{alias,permits});
+  }
+  return {defaults,modes,builtin,host,domain,list,suffix,clean,compile};
+})();
+if(typeof module!=='undefined') module.exports=Engine;

@@ -1,0 +1,136 @@
+# Fari Guard for Chromium 0.4.0: review guide
+
+The Chromium (Manifest V3) build of Fari Guard, for Chrome, Edge, Brave, Opera and Vivaldi 121+.
+
+- Pull request: https://github.com/Father-Web3/FariGuard/pull/27 (branch `chromium`)
+- Browse the code: https://github.com/Father-Web3/FariGuard/tree/chromium/chromium
+- Get it locally:
+
+```sh
+git clone --branch chromium https://github.com/Father-Web3/FariGuard.git
+cd FariGuard
+node chromium/build.js     # Node 18+, no dependencies
+```
+
+The build writes `chromium/dist/unpacked/`. To install it, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and pick that folder. The build is deterministic. After the review fixes, the store package `chromium/dist/FariGuard-chromium.zip` has SHA-256 `ebac13eebb6dae8c8aaa4a1fb31ab0111887b5aedba32a8a5ed41254ee439f73`.
+
+## Scope
+
+The Chromium build is separate from the Firefox build. Everything is in `chromium/`, plus three new workflows. Nothing in `extension/`, `build.py`, `update_lists.py`, `tests/` or the existing workflows changes. The Chromium source began as a copy of `extension/`. To see every line that differs from the Firefox files, about 1,500 lines, most of them the new service worker, run this from the repository root:
+
+```sh
+for f in background.js blocked.html blocked.js engine.js feeds.js manifest.json popup.html popup.js rules.js settings.html settings.js stand-ins.js syntax.js; do
+  git diff --no-index extension/$f chromium/src/$f
+done
+```
+
+| File in `chromium/src/` | Compared with Firefox |
+| --- | --- |
+| `background.js` | Rewritten as a service worker (about 700 lines). Start here. |
+| `dnr.js` | New. Turns filters and settings into declarativeNetRequest rules. |
+| `compat.js` | New. `browser.*` from `chrome.*`, including promise replies from `runtime.onMessage`. |
+| `feeds.js` | +93 −22. Lists added by link, a compiler hook, a few exports. |
+| `settings.html`, `settings.js` | Add a list by link, the rule-budget line, Chrome wording. DNS-alias and redirect switches removed. |
+| `rules.js` | +6 −2. An `onRule` callback in `compile`, and `substitutes` exported. |
+| `stand-ins.js` | +11 −1. `source(key)` writes each stand-in as a file. |
+| `engine.js`, `syntax.js`, `popup.*`, `blocked.*` | One- or two-line changes: an export, `env_chromium`, wording, the shim script tag, how the warning page reads the address. |
+| `manifest.json` | Manifest V3. |
+| `content.js`, `cosmetics.js`, `layout.js`, `style.css`, lists | Identical to Firefox. `dns.js` isn't included. |
+
+## How blocking works
+
+Chromium extensions can't cancel requests from JavaScript. Chrome blocks from rules in three layers:
+
+1. **Packaged rule sets** (`build.js` → `rules/*.json`), 13,089 rules on by default: `core` (Fari Guard's built-in ad domains, ad-path regex, 6 stand-in redirects), `easylist` 3,740, `easyprivacy` 9,325, `georgian` 14, `hagezi` (one rule, 91,545 domains), `malware` (one rule, 2,309 hosts). `easylist-documents` and `easyprivacy-documents` hold `$document` rules and are off unless page-visit blocking is on.
+2. **Dynamic rules**, written by `sync()` in `background.js`. Slot 0 holds the rules made from settings (`Dnr.settings`). Every list that runs as dynamic rules gets its own slot of 100,000 IDs: My filters, optional lists, lists added by link, and newer downloads of EasyList, EasyPrivacy, HaGeZi and the malware list. Each list compiles on its own, with the `$badfilter` lines of the others, so no list's rules depend on which lists come before it. A newer download replaces its packaged set, and new rules go in before the old set turns off. Removals come from the rules Chrome actually holds (`getDynamicRules`), and every regular expression is checked with `isRegexSupported` before it is added. The budget is 28,500 rules (Chrome allows 30,000; 1,500 stay free), 5,000 redirects and 1,000 regexes.
+3. **Session rules** for one tab: Fix this site trials and Continue anyway on the malware page. One more session rule upgrades Fari Guard's own `http://` requests to HTTPS, so a list link that redirects through plain http never sends anything in the clear.
+
+Priorities in `dnr.js` follow the order of decisions in Firefox's `engine.js`. At equal priority Chrome ranks allow above block above redirect.
+
+| Band | Priority | Action |
+| --- | --- | --- |
+| Fix this site trial (one tab) | 9000 | allow |
+| Off on a site or domain | 8000 | allowAllRequests on the page |
+| Saved site exception | 7000 | allow or block |
+| Allow list / Block list | 6000 / 5900 | allow / block |
+| Continue anyway (one tab) | 5001 | allow |
+| Malware | 5000 | block, or redirect to the warning page |
+| Strict, Maximum, Streaming, Custom, external fonts | 4000 | block third party |
+| Filter lists | 1000–1007 | block, substitute, allow, $important |
+| Local stand-in scripts | 1001 | redirect: beats a plain block, loses to any `@@` exception |
+| Link cleaning | 100 / 101 | redirect / allow signed links |
+
+The service worker handles what rules can't: element hiding (`scripting.insertCSS`, user origin), closing pop-ups (`webNavigation`), the blocked count and the Fix this site list (`webRequest.onErrorOccurred` with `ERR_BLOCKED_BY_CLIENT`, read only). Per-tab state goes to `storage.session`, so it survives Chrome stopping the worker. On wake the worker compiles only the element-hiding and `$popup` lines, about 120 ms instead of 440 ms, because network rules already live in Chrome.
+
+## Where to look hardest
+
+1. **`sync()` in `background.js`.** Slot bookkeeping, the budget check, falling back to packaged EasyList or EasyPrivacy when downloads don't fit, reconciling with Chrome's live rules, and the order of the rule-set switch-over. `save()`, `changeLists()` and `refreshLists()` keep the previous settings and rules when Chrome refuses.
+2. **Rule conversion in `dnr.js` (`fromFilter`).** urlFilter is the filter's own pattern, with `||*` and `|*` trimmed. Plain `||domain^` filters merge into one rule per option set. Skipped: `.*` entity domains, glob hosts, pop-up-only filters (the worker handles those). `$all` becomes one subresource rule plus one page rule.
+3. **Lists added by link (`feeds.js`: `linkAddress`, `readLink`, `edit` → `addLink`).** HTTPS only, no credentials in the URL, the address after any redirects must still be HTTPS, 8 MB cap, up to 10 lists. A download must look like an Adblock-style list (`[Adblock` header or `! Title:` style lines), or be at least 90% hosts or domain lines. Those become `||domain^`. A web page or loose text is refused, because single words would otherwise become match-anywhere URL patterns. The lists are data only: scriptlets and JavaScript are never run.
+4. **`compat.js`.** Listener wrapping, `this` binding, and errors returned as `{error}`.
+5. **Permissions.** `declarativeNetRequest`, `storage`, `unlimitedStorage`, `alarms`, `webNavigation`, `webRequest` (observe only), `scripting`, host access to all sites. No `tabs` (host access covers `tab.url`), no `declarativeNetRequestFeedback`. Justifications are in `chromium/STORE.md`.
+
+## Known differences from Firefox
+
+- Chromium can't do three things the Firefox build does: CNAME uncloaking (no DNS API), Firefox's tracker classification, and stopping server redirects to blocked sites.
+- `topDomains` (Chrome 145+) scopes profiles, exceptions and trials to the site in the address bar, as on Firefox. Older Chrome falls back to `initiatorDomains`, the requesting frame. The worker detects support at startup.
+- A site's own profile also covers its subdomains unless they have their own, because Chrome's domain conditions include subdomains.
+- HaGeZi and the built-in ad domains also block first-party requests from the same host. Firefox exempts a page's own exact host.
+- Fix this site names domain-list, user-list, site-rule and profile reasons. A request blocked by an EasyList or EasyPrivacy pattern shows as "Filter list".
+- Link cleaning removes a fixed list of parameters, every common `utm_` name included. Firefox matches any `utm_` parameter.
+- `$badfilter` in My filters cancels rules in downloaded and linked lists, not in the packaged rule sets. Use an `@@` exception for those.
+- Under Strict, Maximum, Streaming and Custom, a blocked tag script isn't swapped for its stand-in. Firefox swaps it. The stand-ins sit below `@@` exceptions so that a user's exception always wins.
+- Continue anyway allows every request to that host in that tab. On Firefox, filters still apply to that host's own requests.
+
+## Build and test
+
+```sh
+node --test chromium/tests/*.test.js          # 20 unit tests
+node chromium/build.js                         # chromium/dist/unpacked/, ZIP, SHA256SUMS
+python3 -m venv .venv && .venv/bin/pip install playwright==1.66.1
+.venv/bin/python -m playwright install chromium
+sudo sysctl -w net.ipv4.ip_unprivileged_port_start=0   # the test serves on 80 and 443
+.venv/bin/python chromium/tests/chrome.py      # 61 checks in a real Chromium
+```
+
+`chrome.py` checks:
+
+- blocking, with ordinary content still loading;
+- element hiding, the blocked count and badge, and the Fix this site rows;
+- a trial and Undo, Off, Strict;
+- the malware page and Continue anyway;
+- the Tag Manager stand-in with a custom data layer name;
+- lists by link, including refusing a web page and an http link;
+- My filters;
+- refusing a list over the rule limit with nothing changed;
+- a newer EasyList replacing the packaged set;
+- the worker being stopped and woken.
+
+All 61 pass in Chrome 158 and in Chrome 161, which is Playwright's Chromium on GitHub Actions. The Firefox suite still passes (147 tests), and `build.py` gives the same Firefox ZIP.
+
+To try it by hand, load `chromium/dist/unpacked/` as above. The worker's console is under **Inspect views: service worker** on the extension's card.
+
+## Changes after the first review
+
+Every finding from the pre-release review was reproduced in Chrome 158 first, then fixed. Each fix has a check in `chrome.py` or `dnr.test.js`.
+
+| # | Finding | Fix |
+| --- | --- | --- |
+| P0 1 | Link cleaning's regexes exceed Chrome's 2 KB limit, and every later save fails. | Cleaning uses no regular expressions. One redirect rule per scope matches any query (`urlFilter: '?'`), and Chrome leaves an address alone when none of the listed parameters is in it. Signed and sign-in links are kept by 40 plain `allow` filters (`?token=`, `&x-amz-` and so on). The suggested split into four regexes was also refused by Chrome 158 (`memoryLimitExceeded`). `save()` changes settings only after Chrome has taken the rules, and keeps the previous ones otherwise. Checks: tracking parameters removed, signed links kept, an address without tracking parameters left alone, a site with cleaning off, other settings still saving. |
+| P0 2 | A site can frame `blocked.html` and use Continue anyway to unblock any domain. | `frame-ancestors 'none'` in the extension pages' CSP. `blocked.js` removes its buttons in a frame. The worker accepts `pass` only from the top frame of `blocked.html`, and only for a host on the malware list. Checks: the framed page shows no button, `pass` from any other page is refused, Continue anyway for a non-malware site is refused. |
+| P1 3 | `sync()` trusts its own records over Chrome's rules. | Removals come from `getDynamicRules()`: changed slots, slot 0 when it changed, and anything not in a kept slot. Each regex is checked with `isRegexSupported` and left out if Chrome can't compile it, so one rule can't fail the whole update. The state is saved only after Chrome takes the update. |
+| P1 4 | `$badfilter` in My filters doesn't reach already-compiled dynamic lists. | Each dynamic list's key includes the `$badfilter` lines of every list, and each list compiles on its own with the others' `$badfilter` lines. Check: a `$badfilter` in My filters cancels a rule in a downloaded EasyList. |
+| P1 5 | A trial's session rule survives navigation. | Leaving the web ends the trial and removes its rule. On Chrome 121–144, which has no `topDomains`, moving to another site ends it too. Check: no trial rule after `about:blank`. |
+| P1 6 | One bad selector stops the whole procedural scan. | Each `querySelectorAll` in `content.js` is guarded on its own. Without `CSS` in the worker, `validSelector` checks the selector's shape: brackets and quotes must pair, and an unquoted attribute value can't hold a space. |
+| P2 7 | `blocked.html`, `resources/*` and `stand-ins/*` can be fetched to detect Fari Guard. | `resources/*` and `stand-ins/*` use `use_dynamic_url`. The worker recognises their per-session address. `blocked.html` keeps its fixed address because the redirect rule needs it, and P0 2 protects it. Check: a page can't fetch a stand-in. |
+| P2 8 | A subdomain that cleans under a domain that doesn't is ignored. | Each profile that cleans gets its own rule, minus the names below it that don't. |
+| P2 9 | A domain profile and a site profile of the same name both apply. | One profile per name, and the site's own wins. |
+| P2 10 | `$all` filters stop closing pop-ups after the worker wakes. | The waking worker's compile keeps `$all` lines. Check: the pop-up closes while the worker wakes. |
+| P2 11 | Stand-ins override `@@` exceptions. | Stand-ins moved to priority 1001: above a plain block, below every exception. Check: an `@@…$important` in My filters loads the real script. |
+| P2 12 | A blank pop-up can navigate before a waking worker records it. | The check runs after startup, behind the handler that records it. |
+| P2 13 | A list link redirecting to http sends one plain-http request. | A session rule upgrades the extension's own `http://` requests to HTTPS before they leave. Pages are untouched. Check: the extension's own fetch of an http address never uses http. |
+| P2 14 | EasyList and EasyPrivacy share rules in the build. | Each packaged list compiles on its own. |
+| P2 15 | `\|\|mykadri.*/preroll/` is skipped. | `\|\|name.*/path` filters become a small regular expression for any top-level domain. That covers 81 rules in EasyList and EasyPrivacy as well as the Georgian one. Check: the preroll script is blocked. |
+| P2 16 | Messages and small errors. | The limit message names what went over. The initial limit is 28,500. The docstring is fixed. |
+| Speed | Cold wake re-reads everything. | The build writes the element-hiding and pop-up lines of the packaged lists to `cosmetic/`, and the worker reads the packaged HaGeZi list with a plain split, which the build checks against the full parser. The worker no longer injects the stylesheet twice when the page asks first. |
+

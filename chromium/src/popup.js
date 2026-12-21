@@ -1,0 +1,161 @@
+/* Fari Guard • GPL-3.0 */
+'use strict';
+const $=id=>document.getElementById(id);
+const api=browser;
+const help={
+  balanced:'Block known ads, trackers and selected ad placements.',
+  streaming:'Balanced plus third-party beacons, pings and plug-ins. Keeps ordinary video embeds available.',
+  strict:'Also block third-party scripts, frames and tracking content. Some sites may break.',
+  maximum:'Block third-party requests by default. Expect broken embeds, logins and payments.',
+  custom:'Select additional third-party resource types to block.',
+  off:'Disable filtering and element hiding for the selected scope.'
+};
+const types={script:'Scripts',sub_frame:'Frames',image:'Images',media:'Media',font:'Fonts',
+  xmlhttprequest:'API calls',websocket:'WebSockets',beacon:'Beacons',ping:'Pings',object:'Plug-ins'};
+// Blocked rows can also show page visits, popups and redirects.
+const labels={...types,main_frame:'Page visits',popup:'Popups',redirect:'Redirects'};
+let id,site,saved={};
+// Site profiles are a radio group of buttons.
+const modes=[...document.querySelectorAll('#modes [data-mode]')];
+let mode='balanced';
+function setMode(value,focus=false) {
+  mode=value;
+  for(const b of modes) {
+    const on=b.dataset.mode===value;
+    b.setAttribute('aria-checked',String(on));b.tabIndex=on?0:-1;
+    if(on && focus) b.focus();
+  }
+  describe();
+}
+// Scope state for the shared-profile checkbox.
+const scope={eligible:false,exact:false,shared:false,touched:false,family:''};
+function message(t) { $('status').textContent=t; $('status').hidden=!t; }
+function button(parent,label,fn) {
+  const b=document.createElement('button');b.textContent=label;b.onclick=fn;parent.append(b);return b;
+}
+function text(parent,label,tag='p') {
+  const b=document.createElement(tag);b.textContent=label;parent.append(b);return b;
+}
+async function send(action,extra={}) {
+  const x=await api.runtime.sendMessage({action,id,site,...extra});
+  if(x?.error) throw Error(x.error);
+  return x;
+}
+async function change(action,extra) {
+  try {await send(action,extra);await api.tabs.reload(id);window.close();}
+  catch(e){message(e.message);}
+}
+function view(repair) {
+  $('protect').setAttribute('aria-pressed',String(!repair));$('repair').setAttribute('aria-pressed',String(repair));
+  $('protection').hidden=repair;$('troubleshoot').hidden=!repair;
+}
+function describe() {
+  // A new shared choice tightens protection across a domain by default.
+  // Turning protection off starts with the current hostname only, also when
+  // the site follows a profile shared with its domain.
+  if(scope.eligible && !scope.touched && !scope.exact) $('family').checked=mode!=='off';
+  let note=help[mode];
+  if(mode==='off' && scope.eligible && $('family').checked) note+=' This turns off protection on every '+scope.family+' subdomain.';
+  $('description').textContent=note;$('custom').hidden=mode!=='custom';$('clean').disabled=mode==='off';
+  pending();
+}
+// The apply button stands out once something differs from what is saved.
+function pending() {
+  if(!saved.mode) return;
+  const changed=mode!==saved.mode || $('clean').checked!==saved.clean || $('family').checked!==saved.family ||
+    (mode==='custom' && Object.keys(types).some(t=>$(t)?.checked!==saved.types.includes(t)));
+  $('apply').classList.toggle('ready',changed);
+}
+$('settings').onclick=()=>api.runtime.openOptionsPage();
+for(const b of modes) b.onclick=()=>setMode(b.dataset.mode);
+$('modes').onkeydown=e=>{
+  const step={ArrowRight:1,ArrowDown:1,ArrowLeft:-1,ArrowUp:-1}[e.key];
+  if(!step || $('modes').querySelector('[aria-checked=true]')?.disabled) return;
+  e.preventDefault();
+  const i=modes.findIndex(b=>b.dataset.mode===mode);
+  setMode(modes[(i+step+modes.length)%modes.length].dataset.mode,true);
+};
+$('clean').onchange=pending;$('custom').onchange=pending;
+$('family').onchange=()=>{scope.touched=true;describe();};
+$('protect').onclick=()=>view(false);$('repair').onclick=()=>view(true);
+$('apply').onclick=()=>change('profile',{family:$('family').checked,mode,clean:$('clean').checked,
+  types:Object.keys(types).filter(t=>$(t).checked)});
+$('unhide').onclick=()=>change('unhide');
+$('pick').onclick=async()=>{
+  try {await api.tabs.sendMessage(id,{action:'pick'},{frameId:0});window.close();}
+  catch {message('Reload the page first. The browser keeps extensions off some pages, like its web store.');}
+};
+// On Firefox for Android the popup is a full screen sheet, and the active
+// tab can be the popup itself. Use the web page the person was on.
+const web=t=>/^https?:/.test(t?.url||'');
+async function pageTab() {
+  const [tab]=await api.tabs.query({active:true,currentWindow:true});
+  if(!tab || web(tab)) return tab;
+  const others=(await api.tabs.query({active:true})).filter(web);
+  return others[0]||tab;
+}
+api.runtime.getPlatformInfo?.().then(info=>{
+  if(info?.os==='android') document.body.classList.add('mobile');
+}).catch(()=>{});
+async function load() {
+  const tab=await pageTab();id=tab.id;
+  const data=await send('read');site=data.site;
+  message('');$('sitePanel').hidden=false;$('domain').textContent=site;
+  for(const k of ['blocked','popups','cleaned']) $(k).textContent=data[k].toLocaleString();
+  $('list').textContent=data.count?data.count.toLocaleString()+' blocked domains, filtered on this device':'Domain list unavailable';
+  Object.assign(scope,{family:data.family||'',exact:!!data.exact,shared:!!data.shared,
+    eligible:!!data.family && data.family.includes('.') && !/[:]|^\d+(?:\.\d+)*$/.test(data.family)});
+  $('family').checked=scope.eligible && !scope.exact && scope.shared;
+  $('scopeText').textContent='Apply to '+data.family+' and subdomains';
+  $('scope').hidden=!scope.eligible;
+  $('clean').checked=data.clean;$('unhide').disabled=!data.hidden;
+  const off=data.mode==='off';
+  $('state').textContent=off?'Off on this site':'Protected';$('state').classList.toggle('off',off);
+  $('pick').disabled=data.mode==='off';
+  if(data.hidden) $('unhide').textContent='Undo hide ('+data.hidden+')';
+  // Private windows: show the profile, but changes can't be saved there.
+  $('privateNote').hidden=!data.private;
+  for(const [key,label] of Object.entries(types)) {
+    const line=text($('custom'),'','label'),input=document.createElement('input');
+    input.type='checkbox';input.id=key;input.checked=data.types.includes(key);
+    line.append(input,document.createTextNode(' '+label));
+  }
+  setMode(data.mode);
+  // Private window: everything on the Protection tab is read-only, the
+  // per-type checkboxes created above included.
+  if(data.private) for(const control of $('protection').querySelectorAll('select,input,button')) control.disabled=true;
+  saved={mode:data.mode,clean:data.clean,family:$('family').checked,types:data.types};pending();
+  if(data.test) {
+    view(true);const t=$('trial');
+    const what=data.test.key.replaceAll('|',' · ');
+    if(data.test.ended) {
+      // An ended trial no longer applies, but it can still be kept.
+      text(t,'The trial has ended. Did it fix the site?','b');
+      text(t,what+' · ended '+new Date(data.test.until).toLocaleTimeString());
+      button(t,'Keep on site',()=>change('keep')).disabled=!!data.private;button(t,'Dismiss',()=>change('undo'));
+    } else {
+      text(t,'Did this fix the site?','b');
+      text(t,what+' · '+(data.test.until?'until '+new Date(data.test.until).toLocaleTimeString():'this tab'));
+      button(t,'Keep on site',()=>change('keep')).disabled=!!data.private;button(t,'Undo',()=>change('undo'));
+    }
+  }
+  if(!data.rows.length) text($('rows'),'No blocked requests recorded on this page.');
+  const priority=['media','sub_frame','xmlhttprequest','script'];
+  const score=r=>priority.includes(r.type)?priority.indexOf(r.type):9;
+  for(const row of data.rows.sort((a,b)=>score(a)-score(b)||b.count-a.count)) {
+    const item=text($('rows'),'','div');item.className='row';
+    const detail=text(item,'','div');text(detail,row.host,'b');
+    text(detail,(labels[row.type]||row.type)+' × '+row.count+' · '+row.reason,'small');
+    const b=button(item,'Try',()=>change('test',{key:row.key,seconds:Number($('duration').value)}));
+    b.disabled=!!data.test && !data.test.ended;
+  }
+  if(data.rules.length) text($('saved'),'Saved exceptions','h3');
+  for(const k of data.rules) {
+    const item=text($('saved'),'','div');item.className='row';
+    const blocked=data.blocks.includes(k);
+    text(item,(blocked?'Blocked · ':'')+k.replaceAll('|',' · '),'b');
+    if(!blocked) button(item,'Block',()=>change('block',{key:k})).disabled=!!data.private;
+    button(item,'Remove',()=>change('remove',{key:k})).disabled=!!data.private;
+  }
+}
+load().catch(e=>message(e.message));
