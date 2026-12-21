@@ -1,4 +1,4 @@
-<p align="center"><img src="brand/fari-guard-github.png" width="720" alt="Fari Guard, a content blocker for Firefox, Chrome and Edge"></p>
+<p align="center"><img src="brand/fari-guard-banner.png" width="720" alt="Fari Guard, a content blocker for Firefox, Chrome and Edge"></p>
 
 <p align="center"><b>An ad and tracker blocker for Firefox, Chrome and Edge, with a profile for every site and a Fix this site button for pages that break.</b></p>
 
