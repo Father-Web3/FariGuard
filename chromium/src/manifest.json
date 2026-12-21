@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Fari Guard",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Filter ads and trackers, clean shared links and control individual services on each website.",
   "minimum_chrome_version": "121",
   "icons": {
@@ -60,14 +60,7 @@
   "web_accessible_resources": [
     {
       "resources": [
-        "blocked.html"
-      ],
-      "matches": [
-        "<all_urls>"
-      ]
-    },
-    {
-      "resources": [
+        "blocked.html",
         "resources/*",
         "stand-ins/*"
       ],
