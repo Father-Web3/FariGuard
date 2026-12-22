@@ -20,7 +20,19 @@ const Cosmetics=(()=>{
     ['clearMinHeight','min-height:0'],['autoMinHeight','min-height:auto'],
     ['transparent','background:transparent']
   ]);
-  const sheet=selectors=>selectors.map(s=>s+'{display:none!important}').join('\n');
+  // One class or ID, as most are, is always valid. So these share rules, which
+  // takes the browser less time and memory. One selector that it doesn't know
+  // would take the others in its rule along, so the rest get a rule each.
+  const plain=/^[.#][a-z_][\w-]*$/i, HIDE='{display:none!important}';
+  function sheet(selectors) {
+    const lines=[];let row=[];
+    for(const s of selectors) {
+      if(!plain.test(s)) lines.push(s+HIDE);
+      else if(row.push(s)===500) {lines.push(row.join()+HIDE);row=[];}
+    }
+    if(row.length) lines.push(row.join()+HIDE);
+    return lines.join('\n');
+  }
   // Rules without a site condition become one stylesheet with the same text
   // on every site, built once per compiled filter set. Firefox caches
   // inserted CSS by its text, so pages sharing a process reuse the parse.

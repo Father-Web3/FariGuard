@@ -4,7 +4,7 @@ The Chromium (Manifest V3) build of Fari Guard, for Chrome, Edge, Brave, Opera a
 
 - First pull request: https://github.com/Father-Web3/FariGuard/pull/27
 - Browse the code: https://github.com/Father-Web3/FariGuard/tree/main/chromium
-- What changed after the review of 0.4.1: see [its section](#changes-after-the-review-of-041). The speed work in 0.4.3 is in [its section](#speed-in-043), 0.5.0 in [its own](#changes-in-050), 0.6.0 in [its own](#changes-in-060), and what 0.6.1 changes is in [the last one](#changes-in-061).
+- What changed after the review of 0.4.1: see [its section](#changes-after-the-review-of-041). The speed work in 0.4.3 is in [its section](#speed-in-043), 0.5.0 in [its own](#changes-in-050), 0.6.0 in [its own](#changes-in-060), what 0.6.1 changes is in [its own](#changes-in-061), and 0.7.0 is in [the last one](#changes-in-070).
 - Get it locally:
 
 ```sh
@@ -63,7 +63,7 @@ Priorities in `dnr.js` follow the order of decisions in Firefox's `engine.js`. A
 | Local stand-in scripts | 1001 | redirect: beats a plain block, loses to any `@@` exception |
 | Link cleaning | 100 / 101 | redirect / allow signed links |
 
-The service worker handles what rules can't: element hiding (`scripting.insertCSS`, user origin), closing pop-ups (`webNavigation`, and `webRequest.onBeforeRequest` for the first address of one that opened blank, read only), the blocked count and the Fix this site list (`webRequest.onErrorOccurred` with `ERR_BLOCKED_BY_CLIENT`, read only). Per-tab state goes to `storage.session`, so it survives Chrome stopping the worker. On wake the worker reads a prepared index of the element-hiding and `$popup` lines instead of compiling them, because network rules already live in Chrome. See [Speed in 0.4.3](#speed-in-043).
+The service worker handles what rules can't: element hiding, on the page and in its frames (`scripting.insertCSS`, user origin), closing pop-ups (`webNavigation`, and `webRequest.onBeforeRequest` for the first address of one that opened blank, read only), the blocked count and the Fix this site list (`webRequest.onErrorOccurred` with `ERR_BLOCKED_BY_CLIENT`, read only). Per-tab state goes to `storage.session`, so it survives Chrome stopping the worker. On wake the worker reads a prepared index of the element-hiding and `$popup` lines instead of compiling them, because network rules already live in Chrome. See [Speed in 0.4.3](#speed-in-043).
 
 ## Where to look hardest
 
@@ -273,3 +273,7 @@ Speed: waking takes 47 ms (47 before) and adding a filter 20 ms (20). The popup 
 **Where to look hardest.** `doubt()` and `current()` in `feeds.js`, `limiter()` and `exposed()` in `rules.js`, `sync()` in `background.js` and `review()` in `settings.js`.
 
 **How it was compared with 0.6.0.** With the same lists in both, 4,811,700 requests made from the built-in filters differ in 5,709 decisions. Each comes from a filter with a `*` in its host, or from an address that ends in a lone `?` or `#`. Hiding rules are the same on all 8,762 sites named in the lists.
+
+## Changes in 0.7.0
+
+**Ads in frames** (`injectFrame()` in `background.js`). When a frame commits, the worker inserts the same kind of stylesheet as for a page, into that one document (`documentIds`). There is no content script in frames, so nothing runs there. The site in the address bar decides Off and the switch, and the frame's own site decides the filters and exceptions. `frameSite()` finds the site of a frame without an address. For a page that Chrome loads ahead of a visit, the page itself decides, not the one the tab still shows. Selectors that no browser refuses now share rules, 500 at a time (`sheet()` in `cosmetics.js`), which makes the stylesheet a third as long to read. Text and attribute filters, and items hidden by hand, stay with the page itself.

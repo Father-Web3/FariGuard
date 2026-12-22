@@ -332,7 +332,7 @@ test('commit inserts user CSS once and fresh same-host commit resets counts', as
   assert.equal(css.fallback,'');
   assert.equal(inserted.length,1);
   assert.equal(inserted[0].cssOrigin,'user');
-  assert.match(inserted[0].code,/\.ad-banner\{display:none!important\}/);
+  assert.match(inserted[0].code,/(^|[,\n])\.ad-banner[,{]/);
   // The shared generic sheet keeps the same text on the next page.
   listeners.commit({tabId:1,frameId:0,url:'https://news.test/'});
   await listeners.message({action:'styles'},{frameId:0,url:'https://news.test/',tab:{id:1}});
@@ -623,4 +623,37 @@ test('the manifest asks for exactly these permissions',()=>{
   const {permissions,optional_permissions}=JSON.parse(fs.readFileSync('extension/manifest.json','utf8'));
   assert.deepEqual(permissions,['<all_urls>','webRequest','webRequestBlocking','storage','dns','alarms','webNavigation']);
   assert.equal(optional_permissions,undefined);
+});
+
+test('a frame gets the filters for its own site, once, when hiding is on for the page',async()=>{
+  const inserted=[], parents={7:{url:'https://player.test/',parentFrameId:0},8:{url:'about:srcdoc',parentFrameId:7}};
+  browser.tabs.insertCSS=async(id,o)=>{inserted.push(o);};
+  browser.webNavigation.getFrame=async({frameId})=>frameId?parents[frameId]:{url:'https://news.test/'};
+  const frame=async(url,frameId=7,parentFrameId=0)=>{
+    inserted.length=0;
+    listeners.commit({tabId:1,frameId,parentFrameId,url});
+    await new Promise(done=>setTimeout(done,5));
+    return inserted.map(o=>o.code).join('\n');
+  };
+  const before=(await msg('filters')).custom;
+  try {
+    assert.ok(!(await msg('rules',{custom:'news.test##.of-page\nplayer.test##.of-frame\n@@||calm.test^$elemhide'})).error);
+    await startPage();
+    const other=await frame('https://player.test/embed');
+    assert.ok(other.includes('.of-frame') && !other.includes('.of-page') && other.includes('.ad-banner'));
+    assert.ok(inserted.every(o=>o.frameId===7 && o.cssOrigin==='user' && o.matchAboutBlank));
+    assert.equal(inserted.length,2);
+    for(const url of ['about:blank','about:srcdoc']) assert.ok((await frame(url)).includes('.of-page'),url);
+    assert.ok((await frame('about:srcdoc',9,8)).includes('.of-frame'),'inside a frame of another site');
+    for(const url of ['https://calm.test/','moz-extension://test/x.html','data:text/html,x']) assert.equal(await frame(url),'',url);
+    await msg('import',{block:'',allow:'',flags:{cosmetic:false}});
+    assert.equal(await frame('https://player.test/'),'');
+    await msg('import',{block:'',allow:'',flags:{cosmetic:true}});
+    await msg('profile',{mode:'off',types:[]});
+    assert.equal(await frame('https://player.test/'),'');
+    await msg('forget');
+  } finally {
+    await msg('rules',{custom:before});
+    delete browser.tabs.insertCSS;delete browser.webNavigation.getFrame;
+  }
 });

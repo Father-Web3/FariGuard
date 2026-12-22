@@ -453,10 +453,10 @@
     if(!markers.has(id)) markers.set(id,'data-'+crypto.getRandomValues(new Uint32Array(2)).join('-'));
     return markers.get(id);
   }
-  async function insert(id,code) {
+  async function insert(id,code,frameId=0) {
     if(!code) return '';
     try {
-      await api.tabs.insertCSS(id,{code,cssOrigin:'user',frameId:0,runAt:'document_start'});
+      await api.tabs.insertCSS(id,{code,cssOrigin:'user',frameId,matchAboutBlank:!!frameId,runAt:'document_start'});
       return '';
     } catch {return code;}
   }
@@ -472,8 +472,53 @@
       .then(failed=>({ads,tasks:ads?extra.tasks:undefined,marker,fallback:failed.filter(Boolean).join('\n')}));
     return page.injection;
   }
+  // What hides ads on a site, for its frames. The same few sites are framed
+  // again and again.
+  const looks=new Map();
+  let looksOf;
+  function look(site) {
+    if(looksOf!==rules) {looks.clear();looksOf=rules;}
+    let css=looks.get(site);
+    if(!css) {
+      if(looks.size>=50) looks.delete(looks.keys().next().value);
+      looks.set(site,css=Cosmetics.build({extra:rules.styles(site),ads:true,hidden:[]}));
+    }
+    return css;
+  }
+  // A frame without an address of its own belongs to the page around it.
+  async function frameSite(d,page) {
+    for(let f=d;f;f=await api.webNavigation.getFrame({tabId:d.tabId,frameId:f.parentFrameId}).catch(()=>null)) {
+      const site=Engine.host(f.url);
+      if(site || !/^(?:about|javascript):/.test(f.url)) return site;
+      if(f.parentFrameId===0) return page.site;
+    }
+    return '';
+  }
+  // The site in the address bar decides whether anything is hidden, and the
+  // frame's own site decides what. Firefox lets nobody into a frame from a data:
+  // or blob: address, or into a sandboxed one without an address.
+  async function injectFrame(d) {
+    await ready;
+    const page=pages.get(d.tabId);
+    if(!page || !config.cosmetic || mode(page.site)==='off') return;
+    // On the way back to a page, its frames can be reported before the page.
+    // They have their styles since the first visit.
+    const top=await api.webNavigation.getFrame({tabId:d.tabId,frameId:0}).catch(()=>null);
+    if(Engine.host(top?.url)!==page.site) return;
+    const site=await frameSite(d,page);
+    if(!site) return;
+    const css=look(site);
+    insert(d.tabId,css.generic,d.frameId);insert(d.tabId,css.specific,d.frameId);
+  }
+  // Before version 153, Firefox reports a frame's document as committed while the
+  // one before it is still there. Its next event comes when it has been read.
+  const early=(async()=>parseInt((await api.runtime.getBrowserInfo()).version)<153)().catch(()=>false);
+  api.webNavigation.onDOMContentLoaded?.addListener(async d=>{
+    if(d.frameId!==0 && d.tabId>=0 && await early) injectFrame(d);
+  });
   api.webNavigation.onCommitted.addListener(d=>{
-    if(d.frameId!==0 || d.tabId<0) return;
+    if(d.tabId<0) return;
+    if(d.frameId!==0) {early.then(e=>e || injectFrame(d));return;}
     const s=Engine.host(d.url);
     if(!s) {pages.delete(d.tabId);tests.delete(d.tabId);badge(d.tabId);}
     else {

@@ -933,10 +933,10 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     if(!markers.has(id)) {markers.set(id,'data-'+crypto.getRandomValues(new Uint32Array(2)).join('-'));persist();}
     return markers.get(id);
   };
-  async function insert(id,code) {
+  async function insert(id,code,documentId) {
     if(!code) return '';
     try {
-      await api.scripting.insertCSS({target:{tabId:id,frameIds:[0]},css:code,origin:'USER'});
+      await api.scripting.insertCSS({target:{tabId:id,...documentId?{documentIds:[documentId]}:{frameIds:[0]}},css:code,origin:'USER'});
       return '';
     } catch {return code;}
   }
@@ -952,8 +952,50 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     Object.defineProperty(page,'injection',{value:injection,configurable:true,writable:true,enumerable:false});
     return injection;
   }
+  // What hides ads on a site, for its frames. The same few sites are framed
+  // again and again.
+  const looks=new Map();
+  let looksOf;
+  function look(site) {
+    if(looksOf!==rules) {looks.clear();looksOf=rules;}
+    let css=looks.get(site);
+    if(!css) {
+      if(looks.size>=50) looks.delete(looks.keys().next().value);
+      looks.set(site,css=Cosmetics.build({extra:rules.styles(site),ads:true,hidden:[]}));
+    }
+    return css;
+  }
+  // Goes up from a frame, one page at a time.
+  const around=f=>api.webNavigation.getFrame({documentId:f.parentDocumentId}).catch(()=>null);
+  // A frame without an address of its own belongs to the page around it.
+  async function frameSite(d,page) {
+    for(let f=d;f;f=await around(f)) {
+      const site=Engine.host(f.url);
+      if(site || !/^(?:about|blob|data):/.test(f.url)) return site;
+      if(f.parentFrameId===0) return page.site;
+    }
+    return '';
+  }
+  // The site in the address bar decides whether anything is hidden, and the
+  // frame's own site decides what. A page that Chrome loads ahead of a visit
+  // isn't in the address bar yet.
+  async function injectFrame(d) {
+    let page=pages.get(d.tabId);
+    if(d.documentLifecycle==='prerender') {
+      let top=d;
+      while(top?.parentDocumentId) top=await around(top);
+      page={site:Engine.host(top?.url)};
+    }
+    if(!page?.site || !config.cosmetic || mode(page.site)==='off') return;
+    const site=await frameSite(d,page);
+    if(!site) return;
+    const css=look(site);
+    insert(d.tabId,css.generic,d.documentId);insert(d.tabId,css.specific,d.documentId);
+  }
   api.webNavigation.onCommitted.addListener(d=>{
-    if(d.frameId!==0 || d.tabId<0) return;
+    if(d.tabId<0) return;
+    // Without a parent it is a page loaded ahead, or a fenced frame.
+    if(d.frameId!==0) {if(d.parentFrameId>=0) whenReady(()=>injectFrame(d));return;}
     // A site whose own service worker answers makes no request, so a blank
     // pop-up that went there is found here.
     leavesBlank(d,['link','form_submit'].includes(d.transitionType) && !d.transitionQualifiers?.includes('from_address_bar'));

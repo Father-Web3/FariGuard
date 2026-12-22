@@ -55,9 +55,9 @@ function profile() {
       alarms:{clear:async()=>{},create:name=>{p.alarms.push(name);},onAlarm:event('alarm')},
       action:{setBadgeText:async()=>{},setBadgeBackgroundColor:async()=>{}},
       webRequest:{onErrorOccurred:event('error'),onBeforeRedirect:event('redirect'),onBeforeRequest:event('request')},
-      webNavigation:{onCommitted:event('commit'),onCreatedNavigationTarget:event('new')},
+      webNavigation:{onCommitted:event('commit'),onCreatedNavigationTarget:event('new'),getFrame:async({documentId})=>p.frames?.[documentId]},
       tabs:{onCreated:event('created'),onRemoved:event('closed'),get:async id=>({id,active:true,url:p.url}),remove:async id=>{p.removed.push(id);}},
-      scripting:{insertCSS:async()=>{}}
+      scripting:{insertCSS:async o=>{p.inserted?.push(o);}}
     };
     const context=vm.createContext({chrome,console:{...console,error(){},warn(){}},structuredClone,setTimeout,clearTimeout,URL,TextEncoder,TextDecoder,atob,
       crypto:globalThis.crypto,AbortSignal,
@@ -556,4 +556,36 @@ test('the worker names its own version, the one in the manifest, and no other on
   p.db.wake={...p.db.wake,version,saved:{...p.db.wake.saved,custom:'||mine.test^'}};delete p.db.wake.filed;
   p.quit();w=p.start();await w.send('info');
   assert.equal((await w.send('filters')).custom,'');
+});
+
+test('a frame gets the filters for its own site, once, when hiding is on for the page',async()=>{
+  const p=profile(), w=p.start();
+  p.inserted=[];
+  p.frames={top:{url:'https://news.test/',parentFrameId:-1},player:{url:'https://player.test/',parentFrameId:0,parentDocumentId:'top'},ahead:{url:'https://off.test/',parentFrameId:-1}};
+  assert.ok(!(await w.send('rules',{custom:'news.test##.of-page\nplayer.test##.of-frame\n@@||calm.test^$elemhide'})).error);
+  await w.set('https://off.test/',{mode:'off'});
+  const commit=async d=>{
+    p.inserted.length=0;
+    w.listeners.commit({tabId:9,documentLifecycle:'active',...d});
+    await w.settled();
+    return p.inserted.map(o=>o.css).join('\n');
+  };
+  const page=url=>commit({frameId:0,parentFrameId:-1,url,documentId:'top'});
+  const frame=(url,extra)=>commit({frameId:7,parentFrameId:0,parentDocumentId:'top',documentId:'d',url,...extra});
+  await page('https://news.test/');
+  const other=await frame('https://player.test/embed');
+  assert.ok(other.includes('.of-frame') && !other.includes('.of-page') && other.includes('.ad-banner'));
+  assert.ok(p.inserted.length===2 && p.inserted.every(o=>o.origin==='USER' && o.target.documentIds[0]==='d' && !o.target.frameIds));
+  for(const url of ['about:blank','about:srcdoc','blob:https://news.test/1','data:text/html,x']) assert.ok((await frame(url)).includes('.of-page'),url);
+  assert.ok((await frame('about:srcdoc',{parentFrameId:7,parentDocumentId:'player'})).includes('.of-frame'),'inside a frame of another site');
+  for(const url of ['https://calm.test/','chrome-error://chromewebdata/']) assert.equal(await frame(url),'',url);
+  // A page that Chrome loads ahead has its own site, whatever the tab shows.
+  assert.equal(await frame('https://player.test/',{documentLifecycle:'prerender',parentDocumentId:'ahead'}),'');
+  assert.equal(await commit({frameId:12,parentFrameId:-1,documentLifecycle:'prerender',documentId:'ahead',url:'https://news.test/'}),'','the page itself waits for the visit');
+  await page('https://off.test/');
+  assert.equal(await frame('https://player.test/'),'');
+  assert.ok((await frame('https://player.test/',{documentLifecycle:'prerender'})).includes('.of-frame'));
+  await page('https://news.test/');
+  await w.send('flag',{key:'cosmetic',value:false});
+  assert.equal(await frame('https://player.test/'),'');
 });

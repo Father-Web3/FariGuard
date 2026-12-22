@@ -142,7 +142,7 @@ class Fox:
             def reply(self, status, kind, body, extra=()):
                 data = body if isinstance(body, bytes) else body.encode()
                 self.send_response(status)
-                for name, value in (('Content-Type', kind), ('Content-Length', str(len(data))), ('Cache-Control', 'no-store'), *extra):
+                for name, value in (('Content-Type', kind), ('Content-Length', str(len(data))), *({'Cache-Control': 'no-store'} | dict(extra)).items()):
                     self.send_header(name, value)
                 self.end_headers()
                 if self.command != 'HEAD':
