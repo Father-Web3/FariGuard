@@ -85,7 +85,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     const [EasyList,EasyPrivacy,Georgian]=await Promise.all(['easylist.txt','easyprivacy.txt','georgian.txt'].map(f=>read(f).catch(()=>'')));
     Feeds.install({EasyList,EasyPrivacy,Georgian});
   });
-  const storedTexts=once(async()=>(await db.get('filters')).filters?.lists||{});
+  const storedTexts=once(async()=>Feeds.tidy((await db.get('filters')).filters)?.lists||{});
   // The same settings with every list text in place.
   async function whole(s=saved) {
     await packagedTexts();
@@ -100,7 +100,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   // copies when the package was built, so a plain split is enough here.
   const packInFull=(from=pack)=>filled(from,async list=>{
     if(list.source==='downloaded') {
-      const t=Dnr.trustedDomains((await db.get('list').catch(()=>({}))).list||'');
+      const t=Dnr.trustedDomains(String((await db.get('list').catch(()=>({}))).list||''));
       if(t.version===list.version && t.set.size===list.count) return t.set;
       console.warn('Downloaded domain list unusable. Using the built-in one.');
     }
@@ -204,13 +204,15 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   // Also returns what an earlier worker of this browser session settled.
   async function restoreTabs() {
     const s=await session.get(['tabs','tests','passes','markers','privacy','settled','tried']).catch(()=>({}));
-    for(const [id,p] of s.tabs||[]) {pages.set(id,{...p,docId:p.docId||'',rows:new Map(p.rows.map(r=>[r.key,{by:[],...r}]))});rememberDoc(p.docId);}
-    for(const [id,t] of s.tests||[]) tests.set(id,t);
-    for(const [id,list] of s.passes||[]) passes.set(id,new Map(list));
-    for(const [id,m] of s.markers||[]) markers.set(id,m);
-    for(const [id,v] of s.privacy||[]) tabPrivacy.set(id,v);
-    for(const [id,t] of s.tried||[]) tried.set(id,{site:t.site,keys:new Set(t.keys)});
-    return s.settled;
+    const each=(list,put)=>{if(Array.isArray(list)) for(const x of list) try {put(x);} catch {}};
+    each(s.tabs,([id,p])=>{pages.set(id,{...p,docId:p.docId||'',rows:new Map(p.rows.map(r=>[r.key,{by:[],...r}]))});rememberDoc(p.docId);});
+    each(s.tests,([id,t])=>{if(plain(t)) tests.set(id,t);});
+    each(s.passes,([id,list])=>passes.set(id,new Map(list)));
+    each(s.markers,([id,m])=>{if(typeof m==='string') markers.set(id,m);});
+    each(s.privacy,([id,v])=>tabPrivacy.set(id,v));
+    each(s.tried,([id,t])=>tried.set(id,{site:t.site,keys:new Set(t.keys)}));
+    const {info,use}=plain(s.settled)?s.settled:{};
+    return plain(info) && plain(info.lists) && Array.isArray(info.fallback) && Number.isFinite(info.used) && (use===null || plain(use) && plain(use.total) && plain(use.personal))?s.settled:undefined;
   }
   function badge(id) {
     if(timers.has(id)) return;
@@ -412,10 +414,12 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       all=await readStored([0,150,600],['config','wake','prepared','filters','list','malware','dnr','checks']);
       unreadable=!all;
     }
-    config=normalize({...config,...(all||local)?.config});
+    const read=(all||local)?.config, settings=Engine.tidy(read);
+    config=normalize({...config,...settings});
     if(!config.autoDefault) {
       config.auto=true;config.autoDefault=true;
-      if(local?.config && !unreadable) db.set({config}).catch(e=>console.warn('Could not save settings',e.message));
+      // Damaged settings stay as they are until the person changes something.
+      if(read && !unreadable && JSON.stringify(settings)===JSON.stringify(read)) db.set({config}).catch(e=>console.warn('Could not save settings',e.message));
     }
     if(!recalled) {sure=false;await rebuild(all||{});}
     compile();
@@ -424,10 +428,23 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     // Chrome keeps alarms while the browser runs.
     if(first) schedule().catch(e=>console.warn('Daily check not scheduled',e.message));
   }
+  const {plain}=Engine, texts=list=>Array.isArray(list) && list.every(x=>typeof x==='string');
+  // Whether every part of a record is what wakeRecord(), or sync(), saves.
+  const listed=x=>plain(x) && Number.isFinite(x.count) && ['built in','downloaded'].includes(x.source);
+  const soundRecord=({saved:s,facts:f,failures,key,ready,texts:has,pack,danger})=>plain(s) && typeof s.custom==='string' &&
+    plain(s.dates) && plain(s.off) && plain(s.links) && Object.values(s.links).every(l=>texts([l?.url,l?.title])) &&
+    plain(f) && texts(f.enabled) && texts(f.scams) && plain(f.builtIn) && Object.values(f.builtIn).every(plain) &&
+    Array.isArray(f.used) && f.used.every(u=>Array.isArray(u) && texts([u[0],u[1]?.hash,u[1].bad])) &&
+    plain(failures) && typeof key==='string' && typeof ready==='boolean' && typeof has==='boolean' &&
+    listed(pack) && typeof pack.version==='string' && listed(danger) && typeof danger.updated==='string';
+  const counted=x=>plain(x) && ['total','unsafe','regex'].every(k=>Number.isInteger(x[k]));
+  const recorded=d=>plain(d) && plain(d.slots) && Object.values(d.slots).every(s=>Number.isInteger(s?.slot) && s.slot>0 && Number.isInteger(s.live) && counted(s.size)) &&
+    (d.zero===undefined || typeof d.zero==='string' && Number.isInteger(d.zeroCount) && Number.isInteger(d.zeroLive));
   // Starts from the record of the lists in use. False when there is none for
   // this version, or something it needs is missing.
   async function recall({wake,prepared}) {
     if(wake?.format!==WAKE || wake.version!==VERSION) return false;
+    if(!soundRecord(wake)) {console.warn('Record of the lists damaged');return false;}
     if(first && ((await kit().catch(()=>null))?.id||'')!==wake.packaged) return false;
     try {
       const {key,ready:packaged}=wake;
@@ -455,7 +472,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       const t=Feeds.readMalware(await read('malware.txt'));
       danger={updated:t.updated,count:t.set.size,source:'built in',set:t.set};
     } catch(e) {console.warn('Malware list unusable',e.message);}
-    const known=[pack.version,danger.updated], over=checks?.over||{};
+    const known=[pack.version,danger.updated], over=Feeds.numbers(checks?.over);
     if(malware) try {
       const t=Feeds.readMalware(malware);
       if(Feeds.keeps(t.updated,danger.updated,over.malware,known)) danger={updated:t.updated,count:t.set.size,source:'downloaded',set:t.set};
@@ -465,20 +482,22 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       if(t.version===pack.version || Feeds.keeps(t.version,pack.version,over.HaGeZi,known)) pack={version:t.version,count:t.set.size,source:'downloaded',set:t.set};
     } catch {}
     // What Settings shows about Chrome's rules until the first sync finishes.
-    if(dnr?.slots) dnrInfo={...dnrInfo,used:Object.values(dnr.slots).reduce((n,x)=>n+(x.size?.total||0),dnr.zeroCount||0),
+    if(recorded(dnr)) dnrInfo={...dnrInfo,used:Object.values(dnr.slots).reduce((n,x)=>n+(x.size?.total||0),dnr.zeroCount||0),
       lists:Object.fromEntries(Object.entries(dnr.slots).map(([n,x])=>[n,x.size?.total||0]))};
-    const next=current(filters,wake);
-    if(filters && Feeds.upgrade(filters)!==filters) db.set({filters:next}).then(()=>{filed=Dnr.hashText(next.custom);},e=>console.warn('Could not save filters',e.message));
-    filed=filters?Dnr.hashText(filters.custom||''):undefined;
-    await adopt(next,!filters && packaged?.facts,prepared);
+    const next=current(filters,wake), tidied=Feeds.tidy(filters);
+    if(tidied && Feeds.upgrade(tidied)!==tidied) db.set({filters:{...next,custom:next.custom||(filters.custom??'')}}).then(()=>{filed=Dnr.hashText(next.custom);},e=>console.warn('Could not save filters',e.message));
+    filed=filedAs(filters);
+    await adopt(next,!tidied && next.custom==='' && packaged?.facts,prepared);
   }
   // The saved filters, with a newer My filters text from the record if there is one.
   function current(filters,wake) {
-    if(!filters) return fresh();
-    const next={...fresh(),...Feeds.upgrade(filters)};
-    if(wake?.saved && wake.filed!==undefined && wake.filed===Dnr.hashText(filters.custom||'')) next.custom=wake.saved.custom;
+    const later=wake?.saved?.custom, known=Feeds.tidy(filters,later);
+    if(!known) return fresh();
+    const next={...fresh(),...Feeds.upgrade(known)};
+    if(typeof later==='string' && wake.filed!==undefined && (typeof wake.filed!=='string' || wake.filed===filedAs(filters))) next.custom=later;
     return next;
   }
+  const filedAs=filters=>filters?Dnr.hashText(typeof filters.custom==='string'?filters.custom:''):undefined;
   // Uses these lists. One that doesn't compile is left out and reported, and
   // its text is kept for repair.
   async function adopt(next,known,prepared) {
@@ -516,7 +535,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     if(equal(plain(next),plain(saved)) && equal(found,facts)) return;
     repairing=(async()=>{
       await adopt(next,found);compile();
-      filed=filters?Dnr.hashText(filters.custom||''):undefined;
+      filed=filedAs(filters);
       await unsettle();await remember();await sync();
       for(const page of pages.values()) delete page.injection;
       announce('filters');
@@ -655,7 +674,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       if(unreadable) return;
       const now=present();
       now.spared=await sparedFiles(now);
-      const stored=distrust?null:(await db.get('dnr').catch(()=>({}))).dnr;
+      const found=distrust?null:(await db.get('dnr').catch(()=>({}))).dnr, stored=recorded(found)?found:null;
       const state={...stored,slots:{...stored?.slots}};
       const exact=sure && !!stored?.slots;
       sure=false;
@@ -752,7 +771,12 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       }
       // New dynamic rules first, then the packaged sets they replace, so
       // protection never drops in between.
-      if(rewrite) await net.updateDynamicRules({removeRuleIds:remove,addRules:checked});
+      if(rewrite) try {await net.updateDynamicRules({removeRuleIds:remove,addRules:checked});}
+      catch(e) {
+        // The record may not say what Chrome holds. Asking Chrome settles it.
+        if(!exact) throw e;
+        return run();
+      }
       state.slots=slots;
       if(zeroChanged) {state.zero=zeroKey;state.zeroCount=zero.length;state.zeroLive=put.get(0)||0;}
       if(renewed) try {await db.set({dnr:state});distrust=false;}
@@ -1007,7 +1031,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   // tries so far, and when the daily check is due.
   async function plan(failed,last) {
     if(!config.auto) return;
-    const now=Date.now(), tries=last?.tries||0, daily=last?.daily>now?last.daily:now+DAY;
+    const now=Date.now(), tries=last?.tries>0?last.tries:0, daily=last?.daily>now && last.daily<now+DAY?last.daily:now+DAY;
     const soon=failed.length && tries<3?now+3600000*2**tries:0, when=soon && soon<daily?soon:daily;
     if(when===daily) await db.remove(['retry']);
     await db.set({nextUpdate:when,...(when===daily?{}:{retry:{names:failed,tries:tries+1,daily}})});
@@ -1017,7 +1041,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   // over: the packaged version that the saved domain or malware list replaced.
   const loadChecks=once(async()=>{
     const {checks}=await db.get('checks');
-    return {refused:{...checks?.refused},over:{...checks?.over}};
+    return {refused:Feeds.numbers(checks?.refused),over:Feeds.numbers(checks?.over)};
   });
   // Runs with these, and saves them when they changed.
   async function judged(work) {
@@ -1085,7 +1109,8 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   // Settings shows them.
   const counts=once(async()=>{
     const [built,{listStats}]=await Promise.all([read('rules/stats.json').then(JSON.parse).catch(()=>({})),db.get('listStats')]);
-    stats={...built,...listStats,...stats};
+    const whole=s=>texts(s?.examples) && ['network','cosmetic','duplicates','skipped'].every(k=>Number.isFinite(s[k]));
+    stats={...built,...Object.fromEntries(Object.entries(plain(listStats)?listStats:{}).filter(([,s])=>whole(s))),...stats};
   });
   async function keepStats(changed) {
     await counts();
@@ -1102,10 +1127,16 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     const back=()=>{({saved,rules,facts,failures,base,filed}=before);};
     const light=!holdsTexts(next);
     // My filters also goes into the saved filters while those are small.
-    const store=()=>{
+    // A text that is damaged in storage, so that My filters shows none, stays
+    // there until the person writes a new one.
+    const kept=async()=>{
+      const custom=next.custom || before.saved.custom?next.custom:(await db.get('filters')).filters?.custom??'';
+      return {...next,lists:next.lists||{},custom};
+    };
+    const store=async()=>{
       const all=change.facts || light;
       if(all) filed=Dnr.hashText(next.custom);
-      return remember(all?{filters:next.lists?next:{...next,lists:{}}}:{});
+      return remember(all?{filters:await kept()}:{});
     };
     let quick=false;
     try {
@@ -1191,10 +1222,10 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     if(a.name==='recover') return recover();
     if(a.name!=='list' || unreadable || !config.auto) return;
     // A check that is cut short is followed by a full one a day later.
-    const {retry}=await db.get('retry'), failed=[];
+    const {retry}=await db.get('retry'), failed=[], names=Array.isArray(retry?.names) && retry.names.length?retry.names:undefined;
     await db.set({nextUpdate:Date.now()+DAY});await db.remove(['retry']);
-    await update(false,retry?.names,failed).catch(e=>console.warn('List unchanged',e.message));
-    if(config.auto) await refreshLists(true,retry?.names).then(r=>failed.push(...r.failed),e=>console.warn('Lists unchanged',e.message));
+    await update(false,names,failed).catch(e=>console.warn('List unchanged',e.message));
+    if(config.auto) await refreshLists(true,names).then(r=>failed.push(...r.failed),e=>console.warn('Lists unchanged',e.message));
     await plan(failed,retry);
   }));
   const info=()=>({version:pack.version || 'Unavailable',count:pack.count || 0,config,platform:'chromium',

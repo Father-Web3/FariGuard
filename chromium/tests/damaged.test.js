@@ -99,7 +99,8 @@ async function good() {
   p.db={config:{...structuredClone(Engine.defaults),auto:false,autoDefault:true,block:['my-block.test'],allow:['my-allow.test'],
     sites:{'news.test':{mode:'balanced',types:[],clean:false,rules:{'shop.test|script':'allow'}}},
     families:{'shop.test':{mode:'strict',types:[],clean:false}},hidden:{'news.test':['#ad']}},
-  filters:{lists:{Link1:link},custom,dates:{Link1:1766000000000},off:{},links:{Link1:{url:'https://lists.test/a.txt',title:'Linked'}}}};
+  filters:{lists:{Link1:link},custom,dates:{Link1:1766000000000},off:{},links:{Link1:{url:'https://lists.test/a.txt',title:'Linked'}},over:{}},
+  checks:{refused:{},over:{}},retry:{names:['EasyList'],tries:1,daily:1766000000000}};
   const w=p.start();await w.send('info');await w.read('https://news.test/');
   for(let i=0;i<200 && !(p.db.wake && p.db.prepared && p.db.dnr?.slots?.Link1 && p.kept.settled);i++) await new Promise(done=>setTimeout(done,10));
   assert.ok(p.db.wake.saved && p.db.prepared.text && p.kept.settled);return p;
@@ -196,8 +197,71 @@ for(const [what,list,lost,waking] of [
     .filter(([name])=>!['wake facts enabled []','wake facts used []','wake saved custom string'].includes(name))],
   ['prepared lists',cases(['prepared','prepared key','prepared text'])],
   ['the record of Chrome’s rules',cases(['dnr','dnr slots','dnr slots Link1','dnr slots Link1 slot','dnr slots Link1 size','dnr zero','dnr zeroCount','dnr zeroLive'])],
-  ['downloads and times',cases(['list','malware','nextUpdate','language','listStats'])],
+  ['downloads and times',cases(['list','malware','nextUpdate','language','listStats','checks','checks refused','checks over','retry'])],
+  ['the note on replaced copies',compiled(cases(['filters over']))],
   ['what is kept until the browser closes',cases(['tabs','tests','passes','markers','privacy','settled','tried','nextRule','settled info','settled use']).concat([
     ['a tab without rows',kept=>{kept.tabs=[[1,{site:'news.test',docId:'',blocked:0,cleaned:0,popups:0}]];}],['a tab that is null',kept=>{kept.tabs=[[1,null]];}],
     ['a trial that is null',kept=>{kept.tests=[[1,null]];}],['a tried service that is null',kept=>{kept.tried=[[1,null]];}],['passes that are a number',kept=>{kept.passes=[[1,5]];}]]),[],true]
 ]) test('damaged: '+what,async()=>assert.deepEqual(await all(list,lost,waking),{}));
+
+const saves=cases(['config','config block','config allow','config sites','config sites news.test','config families shop.test','config hidden','config mode','config malware','config autoDefault',
+  'filters','filters custom','filters lists','filters lists Link1','filters links','filters links Link1','filters over','filters dates']);
+const begin=async p=>{const w=p.start();await w.send('info');await w.settled();return w;};
+test('damaged data that was only read stays as it is stored',async()=>{
+  // Two of these are what a first version saved. The defaults join it.
+  for(const [name,damage] of compiled(saves).filter(([name])=>!['config {}','config autoDefault missing'].includes(name))) {
+    const p=await copy();p.quit();damage(p.db);
+    const before=structuredClone(p.db), w=await begin(p);
+    await w.read('https://news.test/');await w.settled();
+    assert.deepEqual(p.db.config,before.config,name);assert.deepEqual(p.db.filters,before.filters,name);
+  }
+});
+test('My filters that can’t be read come back from the record, or stay stored until new ones are written',async()=>{
+  for(const custom of [null,5,['||old.test^'],{0:'||old.test^'}]) {
+    let p=await copy();p.quit();p.db.filters.custom=custom;p.db.wake.version='another version';
+    assert.equal((await (await begin(p)).send('filters')).custom,'||mine.test^');
+    p=await copy();p.quit();p.db.filters.custom=custom;delete p.db.wake;
+    let w=await begin(p);
+    assert.equal((await w.send('filters')).custom,'');
+    assert.equal((await w.send('drop',{name:'EasyPrivacy'})).error,undefined);
+    assert.deepEqual(p.db.filters.custom,custom??'','switching a list keeps the text');assert.equal(p.db.filters.off.EasyPrivacy,true);
+    // Another worker, and then another start of the browser.
+    for(const [action,quit] of [['enable',false],['drop',true]]) {
+      if(quit) p.quit();
+      w=await begin(p);await w.send(action,{name:'EasyPrivacy'});
+      assert.deepEqual(p.db.filters.custom,custom??'','also after a restart');
+    }
+    assert.equal((await w.send('rules',{custom:'||new.test^',was:''})).error,undefined);await w.settled();
+    assert.ok(applies(p,'new.test'));assert.equal((await (await begin(p)).send('filters')).custom,'||new.test^');
+  }
+});
+test('a list added by link keeps protecting without its entry',async()=>{
+  const p=await copy();p.quit();p.db.filters.links=null;delete p.db.wake;
+  const w=await begin(p);
+  assert.ok(applies(p,'linked.test'));
+  assert.equal((await w.send('filters')).links.map(l=>[l.name,l.label,l.url].join()).join(),'Link1,Linked,');
+  assert.match((await w.send('fetchList',{name:'Link1'})).error,/full link/);
+  assert.equal((await w.send('removeLink',{name:'Link1'})).error,undefined);await w.settled();
+  assert.ok(!applies(p,'linked.test'));
+});
+test('a damaged note about the next try means a full check, and the next one a day later at most',async()=>{
+  const usual=async change=>{
+    const p=await copy();p.quit();p.db.config.auto=true;change(p.db);
+    const w=await begin(p);
+    await w.listeners.alarm({name:'list'});
+    assert.ok(p.db.nextUpdate>Date.now() && p.db.nextUpdate<=Date.now()+86400000,'next check '+p.db.nextUpdate);
+    return p.downloads.sort();
+  };
+  const all=await usual(db=>{delete db.retry;});
+  assert.equal(all.length,6);
+  for(const [name,damage] of cases(['retry','retry names'])) assert.deepEqual(await usual(db=>{db.retry={names:['EasyList'],tries:1,daily:Date.now()+3600000};damage(db);}),all,name);
+  for(const [name,damage] of cases(['retry tries','retry daily'],{...wrong,'far ahead':1e17})) await usual(db=>{db.retry={names:['EasyList'],tries:1,daily:Date.now()+3600000};damage(db);});
+});
+test('a damaged tab leaves the other tabs and their marks alone',async()=>{
+  const p=await copy(), name=p.kept.tabs[0];
+  p.kept.tabs=[[7,null],[8,{site:'x.test'}],name];p.kept.passes=[[7,5]];p.kept.markers=[[7,{}],[1,'data-1-1']];
+  const w=p.start();
+  assert.equal((await w.read('https://news.test/')).error,undefined);
+  // Not started again: the settled mark still counts.
+  assert.ok(!p.calls.includes('read'));
+});
