@@ -29,7 +29,8 @@ done
 | --- | --- |
 | `background.js` | Rewritten as a service worker. Start here. |
 | `dnr.js` | New. Turns filters and settings into declarativeNetRequest rules. |
-| `compat.js` | New. `browser.*` from `chrome.*`, including promise replies from `runtime.onMessage`. |
+| `compat.js` | New. `browser.*` from `chrome.*`, including promise replies from `runtime.onMessage`. For the worker and the warning page. |
+| `opening.js` | New. The first questions of the popup and Settings. Firefox asks them in `popup.js` and `settings.js`. |
 | `explain.js` | New. Finds the filter behind a blocked request, for Fix this site. |
 | `feeds.js` | What the worker keeps about a list instead of its text, a few exports. |
 | `settings.html`, `settings.js` | The rule-budget line, Chrome wording. DNS-alias and redirect switches removed. |
@@ -289,5 +290,7 @@ Speed: waking takes 47 ms (47 before) and adding a filter 20 ms (20). The popup 
 **The first language** (`welcome.js`, `first()` in `lang.js`). When Fari Guard is installed and nothing is saved yet, the worker sets `offer`. Until someone answers or chooses a language, the popup and Settings show one question in the browser's language and in English. An answer is an ordinary language choice, so it needs no record of its own, and later opens load nothing more. Installs from before 0.7.0 have no `offer` and aren't asked.
 
 **Report a problem** (`report.js`). `Report.make()` is a pure function: what the popup knows goes in, the text and the address of a new GitHub issue come out. `namesSite()` decides whether a host or a filter has the site's name in it: its address, any name in it other than the ending, also written with other hyphens. Those are replaced as a whole. The person's own filters and the titles of lists they added are never in it. The text sits in a code block without backticks, line breaks or text direction marks from outside, so nothing in it can address someone on GitHub. The address stays under 7,000 characters, and rows that don't fit are counted. `tabs.create` runs only on the click on Open on GitHub.
+
+**Opening the popup and Settings.** `opening.js` is the first script of both pages. It asks the worker while the page loads its other files, and Settings drops an answer when a change is announced before it listens. The popup sends the tab's address along with `read`, so the worker doesn't ask Chrome for it again. Only Fari Guard's own pages can do that. `causes.js` loads after `popup.js`, and Fix this site is drawn when someone opens it. The search for the filters still starts when the popup opens. In Settings, `draw()` keeps the newest content of a closed section until the section opens: the filter lists, the rules in use, the saved sites and the line about private windows. `lang.js` keeps the texts of the language in use in the page's own `localStorage`, marked with the version, so the next page has them before its first frame and doesn't wait for a file. The warning page isn't painted before its scripts ran (`blocking="render"`). Before, Chrome often showed one or two frames in English first.
 
 **Where to look hardest.** `read()` in `backup.js`, `keep()` and `adopt()` in `feeds.js`, `apply()`, `injectFrame()` and `popupGoes()` in `background.js` and `namesSite()` in `report.js`.
