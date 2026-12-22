@@ -139,11 +139,12 @@ with Chrome(pages) as chrome:
     # What must stay: ordinary filters in such a list, and more of them than all
     # the lists in Settings have together.
     gone = '''()=>['.promo-box','.offer','.sponsor-label'].filter(s=>document.querySelector(s).getClientRects().length>0)'''
-    ordinary = '\n##.promo-box\nnews.test##.offer\n##section:has(> .sponsor-label)'
+    # A list keeps its first :has() filters.
+    ordinary = '##section:has(> .sponsor-label)\n%s\n##.promo-box\nnews.test##.offer'
     for name, slow in (('beside 4,000 slow ones', filters(4000, lambda i: f'##div:has(* * * * [data-n{i}])')),
                        ('after 60,000 others', filters(60000, lambda i: f'##.n{i}ab') + '\n' + filters(400, lambda i: f'news.test##.m{i}ab')
                         + '\n' + filters(80, lambda i: f'news.test##.k{i}ab:has(> a[href*="/k{i}/"])'))):
-        said = use(slow + ordinary)
+        said = use(ordinary % slow)
         page = chrome.tab('https://news.test/boxes')
         chrome.until(lambda: not page.evaluate(gone), 10)
         left = page.evaluate(gone)

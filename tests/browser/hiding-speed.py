@@ -94,11 +94,12 @@ with Fox(pages, prefs={'privacy.reduceTimerPrecision': False, 'dom.max_script_ru
     # What must stay: ordinary filters in such a list, and more of them than all
     # the lists in Settings have together.
     gone = '''const shown=s=>document.querySelector(s).getClientRects().length>0;return ['.promo-box','.offer','.sponsor-label'].filter(shown);'''
-    ordinary = '\n##.promo-box\nnews.test##.offer\n##section:has(> .sponsor-label)'
+    # A list keeps its first :has() filters.
+    ordinary = '##section:has(> .sponsor-label)\n%s\n##.promo-box\nnews.test##.offer'
     for name, slow in (('beside 4,000 slow ones', filters(4000, lambda i: f'##div:has(* * * * [data-n{i}])')),
                        ('after 60,000 others', filters(60000, lambda i: f'##.n{i}ab') + '\n' + filters(400, lambda i: f'news.test##.m{i}ab')
                         + '\n' + filters(80, lambda i: f'news.test##.k{i}ab:has(> a[href*="/k{i}/"])'))):
-        said = use(slow + ordinary)
+        said = use(ordinary % slow)
         driver.get('https://news.test/boxes')
         fox.until(lambda: not driver.execute_script(gone), 10)
         left = driver.execute_script(gone)

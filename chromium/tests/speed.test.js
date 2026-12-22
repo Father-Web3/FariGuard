@@ -36,7 +36,7 @@ test('Chrome’s rules, the worker’s index and the counts agree on what is ove
   const body=[list(700,i=>`https://*^p${i}^$image`),list(500,i=>`https://*^q${i}^$popup`),list(500,i=>`https://*^s${i}^$all`),'https://*^q1^$POPUP',
     list(60,i=>`##[data-a${i}] ~ .b`),list(1400,i=>`news.com##.e${i}`)].join('\n');
   const {index,lists}=Dnr.compileLists(Filters,{Link1:body},Dnr.resourceFiles(Filters.substitutes)), {stats}=index;
-  assert.equal(stats.Link1.limited,401+700+20+400);
+  assert.equal(stats.Link1.limited,401+700+40+400);
   assert.equal(lists.Link1.rules.filter(r=>r.condition.resourceTypes?.[0]==='image').length,300);
   const slim=Filters.load(Filters.prepare(Dnr.slimSources({Link1:body},'')));
   assert.deepEqual(slim.styles('news.com'),index.styles('news.com'));

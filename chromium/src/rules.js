@@ -494,8 +494,8 @@ const Filters = (() => {
   const most={
     weak:300,        // looked at for nearly every address (35, 118)
     same:1000,       // looked up by the same host or three letters (235, 363)
-    everywhere:{count:1500,bare:1500,has:30,sibling:40,heavy:5}, // (274, 429, 2, 7, 1; 495, 2053, 3, 30, 1)
-    site:{count:1000,bare:300,has:200,sibling:40,heavy:8}        // (174, 81, 70, 8, 5; 277, 120, 72, 11, 6)
+    everywhere:{count:1500,bare:1500,has:30,sibling:20,heavy:5}, // (274, 429, 2, 7, 1; 495, 2053, 3, 30, 1)
+    site:{count:1000,bare:300,has:200,sibling:25,heavy:8}        // (174, 81, 70, 8, 5; 277, 120, 72, 11, 6)
   };
   const popups=/[$,](?:popup|all)\b/;
   // What a selector asks of the browser. bare: the element it hides needs no

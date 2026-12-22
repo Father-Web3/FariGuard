@@ -46,7 +46,7 @@ for(const folder of ['extension','chromium/src']) {
     }
     for(const site of ['news.com','other.org']) assert.deepEqual(read.styles(site),a.styles(site));
     const css=a.styles('news.com');
-    assert.ok(css.generic.includes('.plain') && css.generic.includes('[data-a39] ~ .b') && !css.generic.includes('[data-a40] ~ .b'));
+    assert.ok(css.generic.includes('.plain') && css.generic.includes('[data-a19] ~ .b') && !css.generic.includes('[data-a20] ~ .b'));
     assert.ok(css.hide.includes('.e700') && css.hide.length<4000);
   });
   check('when exceptions don’t all fit, the blocking filters beside them are left out too',()=>{
