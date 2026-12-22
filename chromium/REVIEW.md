@@ -82,6 +82,7 @@ The service worker handles what rules can't: element hiding (`scripting.insertCS
 - Link cleaning removes a fixed list of parameters, every common `utm_` name included. Firefox matches any `utm_` parameter.
 - `$badfilter` in My filters cancels rules in downloaded and linked lists, not in the packaged rule sets. Use an `@@` exception for those.
 - Under Strict, Maximum, Streaming and Custom, a blocked tag script isn't swapped for its stand-in. Firefox swaps it. The stand-ins sit below `@@` exceptions so that a user's exception always wins.
+- Chrome 130 can report the first blocked request of a page a few milliseconds before the page commits, with the ID of the page before it. The request is blocked, but its row and count are missing until the page is refreshed. Not seen in Chromium 159 or 161. 0.4.2 handles these events the same way.
 - Continue anyway allows every request to that host in that tab. On Firefox, filters still apply to that host's own requests.
 
 ## Build and test
