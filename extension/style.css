@@ -148,6 +148,9 @@ input[type=checkbox].switch:checked{background:var(--brand)}
 .switch:checked::after{transform:translateX(15px)}
 input[type=checkbox].switch:disabled{opacity:.5;cursor:default}
 @media(prefers-reduced-motion:reduce){.switch,.switch::after{transition:none}}
+/* A quiet button: go back to the copy a list had before */
+button.back{display:block;margin-top:6px;padding:0;border:0;background:none;color:var(--blue);font-size:12px;font-weight:550;text-align:left}
+button.back:hover:enabled{background:none;text-decoration:underline}
 /* Filter lists */
 .listbar+#searchHint{margin:-6px 0 14px}
 .listbar{display:flex;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap}

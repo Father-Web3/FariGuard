@@ -37,6 +37,7 @@
 <div class="fact"><b id="count">…</b><span id="listVersion"></span></div>
 <p>HaGeZi Multi Light, GPLv3. <a href="https://github.com/hagezi/dns-blocklists" target="_blank" rel="noreferrer">Source</a></p>
 <div class="actions"><button id="update">Check for updates</button><button id="rollback">Use built-in list</button></div>
+<button class="back" id="backHaGeZi" hidden></button>
 </div></div>
 <div class="block">
 <label class="setting"><div><b>Check daily for list updates</b><p>On by default. Refreshes the domain list, the malware list and every filter list that is on, built-in ones included. Turn it off to stop contacting list sites. Every list then stays at the copy it has now.</p></div><input class="switch" type="checkbox" id="auto"></label>
@@ -64,7 +65,7 @@
 <p>A warning page before known malware and scam sites open.</p>
 <div class="block">
 <label class="setting"><div><b>Warn before opening known malware and scam sites</b><p>These sites show a warning first, with Go back and Continue anyway. Scripts, frames and downloads from them are blocked on every page. Scam sites come from Fari List, while that list is on.</p></div><input class="switch" type="checkbox" id="malware"></label>
-<div class="setting"><div><b id="malwareInfo">Malware list</b><p>Malicious URL Blocklist from abuse.ch URLhaus data, CC0 and MIT. The list changes every few hours, and daily checks keep it current. <a href="https://gitlab.com/malware-filter/urlhaus-filter" target="_blank" rel="noreferrer">Source</a></p></div></div>
+<div class="setting"><div><b id="malwareInfo">Malware list</b><p>Malicious URL Blocklist from abuse.ch URLhaus data, CC0 and MIT. The list changes every few hours, and daily checks keep it current. <a href="https://gitlab.com/malware-filter/urlhaus-filter" target="_blank" rel="noreferrer">Source</a></p><button class="back" id="backMalware" hidden></button></div></div>
 </div>
 </section>
 

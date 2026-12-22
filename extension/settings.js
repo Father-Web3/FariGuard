@@ -52,6 +52,19 @@ function fillDomains(config,keepEdits) {
 }
 // The banner says that settings couldn't be loaded or read.
 let trouble=false;
+// The button that puts back the copy a list had before its last update, or the
+// newer one after that. The time is there when both are from one day.
+function backLabel({date,undo},now) {
+  const same=now && date%86400000 && new Date(now).toDateString()===new Date(date).toDateString();
+  return t(undo?'Use the newer copy again ({date})':'Go back to the last copy ({date})',{date:Lang.date(date,same?{dateStyle:'medium',timeStyle:'short'}:undefined)});
+}
+function backButtons(earlier={}) {
+  for(const name of ['HaGeZi','malware']) {
+    const b=$(name==='HaGeZi'?'backHaGeZi':'backMalware');
+    b.hidden=!earlier[name];
+    if(earlier[name]) {b.textContent=backLabel(earlier[name]);b.onclick=()=>run('goBack',{name});}
+  }
+}
 // The page has one banner. The review of a settings file comes back after
 // another question is answered.
 let conflict=false;
@@ -80,6 +93,7 @@ function apply(r,action) {
   if(r.malware?.updated) $('malwareInfo').textContent=t(r.malware.source==='downloaded'?'{n} malware hosts, downloaded, updated {date}':'{n} malware hosts, built in, updated {date}',
     {n:Lang.number(r.malware.count),date:Lang.date(r.malware.updated)});
   sites(r.config);
+  if(r.earlier) backButtons(r.earlier);
   const fresh=['info','import'].includes(action);
   if(fresh) preview=file=null;
   if(!preview) {
@@ -98,6 +112,7 @@ async function run(action,extras={}) {
   const key=action==='flag'?extras.key:null;
   if(key) waiting[key]=(waiting[key]||0)+1;
   if(action==='update') note(t('Checking the domain list…'));
+  if(action==='goBack') $('backHaGeZi').disabled=$('backMalware').disabled=true;
   let r;
   try {
     r=await browser.runtime.sendMessage({action,...extras});
@@ -106,6 +121,7 @@ async function run(action,extras={}) {
   }catch(e){
     await Lang.ready;
     note(Lang.said(e.message));
+    if(action==='goBack') $('backHaGeZi').disabled=$('backMalware').disabled=false;
     // A failed switch goes back to its saved value, unless changed again.
     if(key && !--waiting[key] && key in saved) $(key).checked=saved[key];
     if(action==='info' && !loaded) {
@@ -115,9 +131,10 @@ async function run(action,extras={}) {
     return;
   }
   if(key) waiting[key]--;
+  $('backHaGeZi').disabled=$('backMalware').disabled=false;
   apply(r,action);
   if(action==='update' && r.unchanged) note(Lang.join(t('Domain list checked.'),t('The malware list wasn’t updated: {why}.',{why:Lang.why(r.unchanged)})));
-  else if(action!=='info') note(t({update:'Domain list checked.',rollback:'Built-in domain list restored.',forget:'Site reset.',show:'The item is back. Reload the page to see it.',flag:'Saved.'}[action]||'Settings saved.'));
+  else if(action!=='info') note(t({update:'Domain list checked.',rollback:'Built-in domain list restored.',forget:'Site reset.',show:'The item is back. Reload the page to see it.',goBack:'The other copy is in use now.',flag:'Saved.'}[action]||'Settings saved.'));
   return r;
 }
 // Another Settings tab, or the toolbar button, changed something: show it.
@@ -211,7 +228,7 @@ const called=key=>Lang.name(labels[key]||key);
 const versionDate=v=>/^\d{12}$/.test(v)?Lang.date(Date.UTC(+v.slice(0,4),+v.slice(4,6)-1,+v.slice(6,8)),{timeZone:'UTC'}):'';
 const rules=s=>s?Lang.count(s.network+s.cosmetic,'{n} rule','{n} rules'):'';
 const updated=ms=>ms?t('Updated {date}',{date:Lang.date(ms)}):'';
-function row(parent,{key,label,on,meta,bad,builtIn,home,update,toggle,remove}) {
+function row(parent,{key,label,on,meta,bad,builtIn,home,update,toggle,remove,back}) {
   const line=el('div','',parent);line.className='list';line.dataset.list=key;
   line.dataset.search=(label+' '+key+' '+(labels[key]||'')).toLowerCase();
   if(toggle) {
@@ -224,6 +241,7 @@ function row(parent,{key,label,on,meta,bad,builtIn,home,update,toggle,remove}) {
   const title=el('b',label,name);
   if(builtIn) el('span',t('Built in'),title).className='tag';
   const small=el('small',meta,name);if(bad) small.className='bad';
+  if(back) {const b=el('button',back,name);b.className='back';b.onclick=()=>listAction('goBack',{name:key});}
   const tools=el('div','',line);tools.className='tools';
   if(home) {const a=el('a',t('Source'),tools);a.href=home;a.target='_blank';a.rel='noreferrer';}
   if(update) el('button',t('Update'),tools).onclick=update;
@@ -232,6 +250,8 @@ function row(parent,{key,label,on,meta,bad,builtIn,home,update,toggle,remove}) {
 function render(r) {
   last=r;
   for(const c of r.catalog) labels[c.name]=c.label;
+  backButtons(r.earlier);
+  const back=n=>r.earlier?.[n] && r.enabled.includes(n)?backLabel(r.earlier[n],r.builtIn?.[n]?.inUse?0:r.dates[n]):'';
   const box=$('sources');box.replaceChildren();
   for(const [group,title] of Object.entries(groups)) {
     const items=r.catalog.filter(c=>c.group===group);
@@ -252,7 +272,7 @@ function render(r) {
         issued?t('Couldn’t update: {why}. Still using the built-in copy from {date}.',{why,date:issued}):
         r.dates[n]?t('Couldn’t update: {why}. Still using the copy from {date}.',{why,date:Lang.date(r.dates[n])}):
         t('Couldn’t update: {why}. Still using the saved copy.',{why});
-      row(details,{key:n,label:Lang.name(c.label),on:active,builtIn:!!built,home:c.home,bad:!!failure||!!(active&&failed[n]),meta,
+      row(details,{key:n,label:Lang.name(c.label),on:active,builtIn:!!built,home:c.home,bad:!!failure||!!(active&&failed[n]),meta,back:back(n),
         update:active?()=>listAction('fetchList',{name:n}):null,
         toggle:on=>listAction(on?(built?'enable':'fetchList'):'drop',{name:n})});
     }
@@ -269,7 +289,7 @@ function render(r) {
       const meta=failure?t('Not in use: {why}.',{why:Lang.why(failure)}):failed[n]?t('Couldn’t update: {why}. Still using the saved copy.',{why:Lang.why(failed[n])}):
         !r.enabled.includes(n)?t('Not downloaded yet. Press Update.'):[updated(r.dates[n]),rules(r.stats[n])].filter(Boolean).join(', ');
       labels[n]=l.label;
-      row(details,{key:n,label:l.label,meta,bad:!!failure||!!failed[n],home:l.url,
+      row(details,{key:n,label:l.label,meta,back:back(n),bad:!!failure||!!failed[n],home:l.url,
         update:()=>listAction('fetchList',{name:n}),
         remove:()=>{if(confirm(t('Remove {name}?',{name:l.label}))) listAction('removeLink',{name:n});}});
     }
@@ -347,7 +367,7 @@ async function listAction(action,extra={}) {
       for(const n of Object.keys(failed)) delete failed[n];
       Object.assign(failed,r.errors||{});
     }
-    if(action==='fetchList') delete failed[extra.name];
+    if(['fetchList','goBack'].includes(action)) delete failed[extra.name];
     if(action==='addLink') $('linkUrl').value='';
     render(r);
     if(action==='refreshLists') {
@@ -355,7 +375,7 @@ async function listAction(action,extra={}) {
       // Only say everything is current when every check worked.
       note(Lang.join(count?Lang.count(count,'Updated {n} list.','Updated {n} lists.'):names.length?t('No list was updated.'):t('Every list is up to date.'),
         names.length?t('Couldn’t update {names}. Those keep their current copy.',{names:names.join(', ')}):''));
-    } else if(action!=='filters') note(t({drop:'{name} turned off.',enable:'{name} turned on.',fetchList:'{name} is up to date.',
+    } else if(action!=='filters') note(t({drop:'{name} turned off.',enable:'{name} turned on.',fetchList:'{name} is up to date.',goBack:'The other copy is in use now.',
       addLink:'List added. Reload open pages to use it.',removeLink:'{name} removed.'}[action]||'Filters updated. Reload open pages to refresh hidden elements.',{name}));
   } catch(e) {
     note(Lang.join(Lang.said(e.message),t('Existing filters are unchanged.')));

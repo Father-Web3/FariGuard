@@ -112,6 +112,11 @@ const Feeds=(()=>{
     delete refused[name];
     return true;
   }
+  // The moment in a version of either kind, in milliseconds. 0 without one.
+  const published=v=>{
+    const s=String(v||'').replace(/\D/g,'').slice(0,12).padEnd(12,'0');
+    return +s?Date.UTC(+s.slice(0,4),+s.slice(4,6)-1,+s.slice(6,8),+s.slice(8,10),+s.slice(10)):0;
+  };
   // Whether a saved copy stays in use next to the packaged one. over: what
   // surpassed() gave for the package it was saved over, which so never comes back.
   const surpassed=soundVersion;
@@ -167,6 +172,12 @@ const Feeds=(()=>{
   const linked=(saved,name)=>/^Link\d{1,4}$/.test(name) && Object.hasOwn(saved.links||{},name);
   const inCatalog=url=>Object.values(catalog).some(c=>c.url===url);
   const known=(saved,name)=>Object.hasOwn(catalog,name) || linked(saved,name);
+  // The copy in use, to keep when another takes its place. date: when it was
+  // downloaded, or made for this package.
+  const copyOf=(saved,name)=>{
+    const text=current(saved,name);
+    return {text,date:text===packaged[name]?published(String(version(text)).slice(0,name==='Georgian'?8:12)):saved.dates?.[name]||0};
+  };
   const active=saved=>[...Object.keys(catalog),...Object.keys(saved.links||{}).filter(n=>linked(saved,n))]
     .filter(name=>current(saved,name));
   // How Fix this site names a list, and what kind of list it is: the person's
@@ -375,7 +386,10 @@ const Feeds=(()=>{
     next.lists[name]=body;next.dates[name]=Date.now();
     if(packaged[name]) next.over={...next.over,[name]:sound(version(packaged[name]))};
   }
-  async function edit(saved,m,before,refused={}) {
+  // left: the copies the person went back from. They aren't taken again.
+  // replaced: the copies that were in use before, by name.
+  async function edit(saved,m,before,refused={},left={}) {
+    let replaced={};
     const next={...saved,lists:{...saved.lists},dates:{...saved.dates},off:{...saved.off},links:{...saved.links}};
     if(m.action==='addLink') {
       const url=linkAddress(m.url), links=Object.values(saved.links||{});
@@ -392,7 +406,7 @@ const Feeds=(()=>{
       checkPersonal(m.custom);
       next.custom=m.custom;
     } else {
-      if(!known(saved,m.name) || (linked(saved,m.name) && m.action!=='fetchList')) throw Error('That list is no longer in Fari Guard');
+      if(!known(saved,m.name) || linked(saved,m.name) && !['fetchList','goBack'].includes(m.action)) throw Error('That list is no longer in Fari Guard');
       if(m.action==='drop') {
         delete next.lists[m.name];delete next.dates[m.name];delete refused[m.name];
         if(next.over) {next.over={...next.over};delete next.over[m.name];}
@@ -401,8 +415,15 @@ const Feeds=(()=>{
         // Turns a built-in list back on from the packaged copy, offline.
         if(!Object.hasOwn(bundled,m.name) || !packaged[m.name]) throw Error('No built-in copy of '+m.name);
         delete next.off[m.name];
+      } else if(m.action==='goBack') {
+        replaced={[m.name]:copyOf(saved,m.name)};
+        if(!replaced[m.name].text || !m.copy?.text) throw Error('There is no earlier copy of this list');
+        put(next,m.name,m.copy.text);next.dates[m.name]=m.copy.date;
+        // The packaged copy needs no second one in storage.
+        if(m.copy.text===packaged[m.name]) for(const map of [next.lists,next.dates,next.over]) delete map[m.name];
       } else {
         const body=await download(m.name,saved), previous=current(saved,m.name);
+        if(body===left[m.name]) throw Error('The publisher still has the copy you went back from');
         // Identical to the copy in use: nothing to save or rebuild.
         const odd=body===previous?'':doubt(body,m.name,previous);
         if(odd && !insists(refused,m.name)) {
@@ -411,6 +432,7 @@ const Feeds=(()=>{
         }
         delete refused[m.name];
         if(body===previous && !before?.failures?.[m.name]) return {index:before,next:saved,unchanged:true};
+        if(previous && previous!==body && !before?.failures?.[m.name]) replaced={[m.name]:copyOf(saved,m.name)};
         put(next,m.name,body);delete next.off[m.name];
       }
     }
@@ -426,7 +448,7 @@ const Feeds=(()=>{
     if(m.action==='fetchList' || m.action==='addLink') {
       enough(index.stats[m.name],next,m.name);
     }
-    return m.action==='addLink'?{index,next,name:m.name}:{index,next};
+    return {index,next,replaced,...(m.action==='addLink'?{name:m.name}:{})};
   }
   // A settings file: My filters, which lists are on and the ones added by link.
   // file is what Backup.read() gave. What isn't here yet is downloaded first, a
@@ -481,7 +503,7 @@ const Feeds=(()=>{
   // compile once. A list that fails keeps its previous text, and one bad
   // list never stops the others from updating.
   // only: just these. failed: the lists that couldn't be downloaded.
-  async function refresh(saved,previous,get=name=>download(name,saved),stop=()=>false,{refused={},only}={}) {
+  async function refresh(saved,previous,get=name=>download(name,saved),stop=()=>false,{refused={},only,left={}}={}) {
     const errors={}, failed=[], downloads=new Map();
     for(const name of active(saved)) {
       if(only && !only.includes(name)) continue;
@@ -490,6 +512,7 @@ const Feeds=(()=>{
       if(stop()) break;
       try {
         const body=await get(name), before=current(saved,name);
+        if(body===left[name]) continue;
         const odd=body===before?'':doubt(body,name,before);
         if(odd && !insists(refused,name)) {
           if(odd==='short') throw Error('List shrank unexpectedly');
@@ -532,9 +555,46 @@ const Feeds=(()=>{
     if(weak.length) index=build();
     index.failures=failures;
     const updated=fresh.filter(n=>!weak.includes(n));
-    return {index,next,errors,failed,updated};
+    return {index,next,errors,failed,updated,replaced:Object.fromEntries(updated.filter(n=>!previous?.failures?.[n]).map(n=>[n,copyOf(saved,n)]))};
   }
-  return {names:Object.keys(catalog),inCatalog,adopt,build,restore,facts,about,checkPersonal,report,edit,refresh,readBase,install,active,readMalware,downloadMalware,upgrade,tidy,numbers,takes,keeps,surpassed,wellKnown,
+  // One earlier copy of each list, the one its last update replaced. The texts
+  // are big and seldom needed, so each has a key of its own in storage. checks
+  // holds which there are (earlier). undo: the person went back, and this is the
+  // copy they left. version: of the domain and malware lists.
+  const copyKey=name=>'earlier:'+name;
+  const copies=map=>Object.fromEntries(Object.entries(plain(map)?map:{}).filter(([,x])=>Number.isFinite(x?.date))
+    .map(([name,{date,undo,version}])=>[name,{date,...(undo===true?{undo}:{}),...(typeof version==='string'?{version}:{})}]));
+  // Saves a change with the copies it replaced: write(extra) saves both in one
+  // call. If that fails, there may be no room for the copies, and the change is
+  // saved without them. Firefox often calls a full storage an unexpected error.
+  // gone: lists that are off now, whose copies go too.
+  async function keep(db,checks,write,replaced={},{gone=[],undo}={}) {
+    gone=gone.filter(n=>checks.earlier[n]);
+    const names=Object.keys(replaced).filter(n=>typeof replaced[n].text==='string'), before={...checks.earlier}, texts={};
+    if(!names.length && !gone.length) return write({});
+    const back=()=>{for(const n of [...names,...gone]) {delete checks.earlier[n];if(before[n]) checks.earlier[n]=before[n];}};
+    for(const n of gone) delete checks.earlier[n];
+    for(const n of names) {
+      const {text,...about}=replaced[n];
+      texts[copyKey(n)]=text;checks.earlier[n]={...about,...(undo?{undo}:{})};
+    }
+    const old=[...names,...gone].filter(n=>before[n]).map(copyKey);
+    try {await write({...texts,checks});if(gone.length) await db.remove(gone.map(copyKey)).catch(()=>{});return;}
+    catch(e) {
+      // Going back without a way forward again would lose the newer copy.
+      if(undo!==undefined || !names.length) {back();throw e;}
+      for(const n of names) delete checks.earlier[n];
+      console.warn('Earlier copies of lists not saved',e.message);
+    }
+    try {await write({checks});}
+    catch {
+      // The copies from before make room for the lists themselves.
+      if(old.length) await db.remove(old).catch(()=>{});
+      try {await write({checks});} catch(e) {if(!old.length) back();throw e;}
+    }
+    await db.remove([...names,...gone].map(copyKey)).catch(()=>{});
+  }
+  return {copyKey,copies,keep,published,names:Object.keys(catalog),inCatalog,adopt,build,restore,facts,about,checkPersonal,report,edit,refresh,readBase,install,active,readMalware,downloadMalware,upgrade,tidy,numbers,takes,keeps,surpassed,wellKnown,
     sources,current,followRedirects,readLink,linkAddress,bundled:Object.freeze({...bundled}),MAX_LINKS};
 })();
 if(typeof module!=='undefined') module.exports=Feeds;

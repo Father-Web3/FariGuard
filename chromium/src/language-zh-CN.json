@@ -404,5 +404,10 @@
   "Saved, but these lists couldn’t be downloaded: {names}. Try them again under Filter lists.": "已保存，但无法下载这些列表：{names}。请在“过滤列表”中重试。",
   "Not downloaded yet. Press Update.": "尚未下载。请按“更新”。",
   "This file is from a newer Fari Guard. Update Fari Guard first": "此文件来自更新版本的 Fari Guard。请先更新 Fari Guard",
-  "Reload this page and try again": "请重新加载此页面后重试"
+  "Reload this page and try again": "请重新加载此页面后重试",
+  "Go back to the last copy ({date})": "恢复上一个副本（{date}）",
+  "Use the newer copy again ({date})": "重新使用较新的副本（{date}）",
+  "The other copy is in use now.": "现在使用的是另一个副本。",
+  "The publisher still has the copy you went back from": "发布者提供的仍是你已放弃的副本",
+  "There is no earlier copy of this list": "此列表没有更早的副本"
 }

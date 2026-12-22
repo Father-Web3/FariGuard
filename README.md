@@ -84,6 +84,8 @@ Open **Settings → Filter lists**. Lists are grouped into ads, privacy, cookie 
 
 The cookie lists hide consent banners without answering them, so sites treat you as not having agreed.
 
+If an update of a list breaks something, click **Go back to the last copy** under it. Fari Guard then leaves the broken copy alone, and takes the next one the publisher makes. The domain list and the malware list have the same button on their pages.
+
 **Add a list by link** at the top of Filter lists takes an HTTPS link to an Adblock-style list, a hosts file or a domain list, up to 10 of them. Each one updates with the daily check. Only add lists from publishers you trust.
 
 ### Block or allow a domain yourself

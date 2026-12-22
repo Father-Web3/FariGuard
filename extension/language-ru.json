@@ -429,5 +429,10 @@
   "Saved, but these lists couldn’t be downloaded: {names}. Try them again under Filter lists.": "Сохранено, но эти списки не удалось загрузить: {names}. Попробуйте ещё раз в разделе «Списки фильтров».",
   "Not downloaded yet. Press Update.": "Ещё не загружен. Нажмите «Обновить».",
   "This file is from a newer Fari Guard. Update Fari Guard first": "Этот файл создан более новой версией Fari Guard. Сначала обновите Fari Guard",
-  "Reload this page and try again": "Обновите эту страницу и попробуйте ещё раз"
+  "Reload this page and try again": "Обновите эту страницу и попробуйте ещё раз",
+  "Go back to the last copy ({date})": "Вернуться к прошлой копии ({date})",
+  "Use the newer copy again ({date})": "Снова использовать новую копию ({date})",
+  "The other copy is in use now.": "Теперь используется другая копия.",
+  "The publisher still has the copy you went back from": "У издателя всё ещё та копия, от которой вы отказались",
+  "There is no earlier copy of this list": "Прошлой копии этого списка нет"
 }

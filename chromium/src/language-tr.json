@@ -404,5 +404,10 @@
   "Saved, but these lists couldn’t be downloaded: {names}. Try them again under Filter lists.": "Kaydedildi ama bu listeler indirilemedi: {names}. Filtre listeleri bölümünden yeniden deneyin.",
   "Not downloaded yet. Press Update.": "Henüz indirilmedi. Güncelle’ye basın.",
   "This file is from a newer Fari Guard. Update Fari Guard first": "Bu dosya daha yeni bir Fari Guard sürümünden. Önce Fari Guard’ı güncelleyin",
-  "Reload this page and try again": "Bu sayfayı yenileyip yeniden deneyin"
+  "Reload this page and try again": "Bu sayfayı yenileyip yeniden deneyin",
+  "Go back to the last copy ({date})": "Önceki kopyaya dön ({date})",
+  "Use the newer copy again ({date})": "Yine yeni kopyayı kullan ({date})",
+  "The other copy is in use now.": "Artık diğer kopya kullanılıyor.",
+  "The publisher still has the copy you went back from": "Yayıncıda hâlâ vazgeçtiğiniz kopya var",
+  "There is no earlier copy of this list": "Bu listenin önceki kopyası yok"
 }

@@ -404,5 +404,10 @@
   "Saved, but these lists couldn’t be downloaded: {names}. Try them again under Filter lists.": "შენახულია, მაგრამ ეს სიები ვერ ჩამოიტვირთა: {names}. ხელახლა სცადეთ „ფილტრების სიებში“.",
   "Not downloaded yet. Press Update.": "ჯერ არ ჩამოტვირთულა. დააჭირეთ „განახლებას“.",
   "This file is from a newer Fari Guard. Update Fari Guard first": "ეს ფაილი Fari Guard-ის უფრო ახალი ვერსიისაა. ჯერ Fari Guard განაახლეთ",
-  "Reload this page and try again": "თავიდან ჩატვირთეთ ეს გვერდი და ხელახლა სცადეთ"
+  "Reload this page and try again": "თავიდან ჩატვირთეთ ეს გვერდი და ხელახლა სცადეთ",
+  "Go back to the last copy ({date})": "წინა ასლზე დაბრუნება ({date})",
+  "Use the newer copy again ({date})": "ისევ უფრო ახალი ასლის გამოყენება ({date})",
+  "The other copy is in use now.": "ახლა მეორე ასლი გამოიყენება.",
+  "The publisher still has the copy you went back from": "სიის ავტორთან ჯერ ისევ ის ასლია, რომელზეც უარი თქვით",
+  "There is no earlier copy of this list": "ამ სიის წინა ასლი არ არის"
 }

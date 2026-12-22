@@ -419,5 +419,10 @@
   "Saved, but these lists couldn’t be downloaded: {names}. Try them again under Filter lists.": "Enregistré, mais ces listes n’ont pas pu être téléchargées : {names}. Réessayez dans Listes de filtres.",
   "Not downloaded yet. Press Update.": "Pas encore téléchargée. Appuyez sur Mettre à jour.",
   "This file is from a newer Fari Guard. Update Fari Guard first": "Ce fichier vient d’un Fari Guard plus récent. Mettez d’abord Fari Guard à jour",
-  "Reload this page and try again": "Rechargez cette page et réessayez"
+  "Reload this page and try again": "Rechargez cette page et réessayez",
+  "Go back to the last copy ({date})": "Revenir à la copie précédente ({date})",
+  "Use the newer copy again ({date})": "Utiliser de nouveau la copie plus récente ({date})",
+  "The other copy is in use now.": "L’autre copie est maintenant utilisée.",
+  "The publisher still has the copy you went back from": "L’éditeur propose encore la copie que vous avez quittée",
+  "There is no earlier copy of this list": "Il n’y a pas de copie antérieure de cette liste"
 }

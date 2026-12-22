@@ -1075,10 +1075,26 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   }
   // refused: since when a list's publisher has served a copy that looks wrong.
   // over: the packaged version that the saved domain or malware list replaced.
+  let earlier;
   const loadChecks=once(async()=>{
     const {checks}=await db.get('checks');
-    return {refused:Feeds.numbers(checks?.refused),over:Feeds.numbers(checks?.over)};
+    const found={refused:Feeds.numbers(checks?.refused),over:Feeds.numbers(checks?.over),earlier:Feeds.copies(checks?.earlier)};
+    earlier=found.earlier;
+    return found;
   });
+  // earlier: which lists have a copy to go back to (Feeds.keep).
+  // The copies the person went back from, to know them when a publisher still
+  // has them. Mostly there are none, and nothing is read.
+  async function leftCopies(checks) {
+    const names=Object.keys(checks.earlier).filter(n=>checks.earlier[n].undo && !['HaGeZi','malware'].includes(n));
+    const found=names.length?await db.get(names.map(Feeds.copyKey)):{};
+    return Object.fromEntries(names.map(n=>[n,found[Feeds.copyKey(n)]]));
+  }
+  async function earlierCopy(checks,name) {
+    const entry=Object.hasOwn(checks.earlier,name)?checks.earlier[name]:undefined, text=entry && (await db.get(Feeds.copyKey(name)))[Feeds.copyKey(name)];
+    if(typeof text!=='string') throw Error('There is no earlier copy of this list');
+    return {...entry,text};
+  }
   // Runs with these, and saves them when they changed.
   async function judged(work) {
     writable();
@@ -1092,21 +1108,47 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     return {HaGeZi:domains?.version || Dnr.trustedDomains(await read('light.txt')).version,
       malware:hosts?.updated || Feeds.readMalware(await read('malware.txt')).updated};
   });
+  // The domain or malware list in use, to keep when another takes its place.
+  async function domainCopy(name) {
+    const domains=name==='HaGeZi', list=domains?pack:danger, key=domains?'list':'malware', version=domains?list.version:list.updated;
+    const text=list.source==='downloaded'?(await db.get(key))[key]:await read(domains?'light.txt':'malware.txt');
+    return {text,version,date:Feeds.published(version)};
+  }
+  const notLeft=({earlier},name,version)=>{
+    if(earlier[name]?.undo && earlier[name].version===version) throw Error('The publisher still has the copy you went back from');
+  };
+  const backDomains=name=>changing(()=>judged(async checks=>{
+    if(updating) throw Error('Update in progress');
+    updating=true;
+    try {
+      const {text,undo}=await earlierCopy(checks,name), was=await domainCopy(name), built=await shipped();
+      const t=name==='HaGeZi'?Engine.list(text):Feeds.readMalware(text), next={count:t.set.size,source:'downloaded',set:t.set};
+      checks.over[name]=Feeds.surpassed(built[name],Object.values(built));delete checks.refused[name];
+      if(name==='HaGeZi') await swap('pack',{version:t.version,...next},{list:text},checks,{HaGeZi:was},{undo:!undo});
+      else await swap('danger',{updated:t.updated,...next},{malware:text},checks,{malware:was},{undo:!undo});
+      await sync();announce('config');return info();
+    } finally {updating=false;}
+  }));
   async function refreshMalware(checks) {
     const text=await Feeds.downloadMalware(), next=Feeds.readMalware(text), built=await shipped();
     if(next.updated===danger.updated) {delete checks.refused.malware;return;}
+    notLeft(checks,'malware',next.updated);
     if(!Feeds.takes('malware',next.updated,danger.updated,Object.values(built),checks.refused)) return;
+    const was=await domainCopy('malware');
     checks.over.malware=Feeds.surpassed(built.malware,Object.values(built));
-    await swap('danger',{updated:next.updated,count:next.set.size,source:'downloaded',set:next.set},{malware:text,checks});
+    await swap('danger',{updated:next.updated,count:next.set.size,source:'downloaded',set:next.set},{malware:text},checks,{malware:was});
   }
   // Uses another domain or malware list, saved together with the record.
-  async function swap(which,next,extra) {
+  // replaced: the copy that was in use, to go back to.
+  async function swap(which,next,extra,checks,replaced,options) {
     const before=which==='pack'?pack:danger;
     const put=list=>{if(which==='pack') pack=list; else danger=list;};
     put(next);
     await unsettle();
-    try {await remember(extra);}
-    catch(e) {put(before);throw e;}
+    try {
+      if(replaced) await Feeds.keep(db,checks,x=>remember({...extra,...x}),replaced,options);
+      else await remember(extra);
+    } catch(e) {put(before);throw e;}
     compile();
   }
   // only: just these two lists or one of them. failed gets the names of those
@@ -1122,8 +1164,8 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       if(reset) {
         const t=Dnr.trustedDomains(await read('light.txt'));
         await swap('pack',{version:t.version,count:t.set.size,source:'built in',set:t.set});
-        await db.remove(['list']);
-        delete checks.over.HaGeZi;delete checks.refused.HaGeZi;
+        await db.remove(['list',Feeds.copyKey('HaGeZi')]);
+        for(const map of Object.values(checks)) delete map.HaGeZi;
       }
       else {
         const note=name=>e=>{if(e.download) failed.push(name);throw e;};
@@ -1132,9 +1174,11 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
           const candidate=Engine.list(raw);
           if(candidate.version===pack.version) {delete checks.refused.HaGeZi;return;}
           const built=await shipped();
+          notLeft(checks,'HaGeZi',candidate.version);
           if(!Feeds.takes('HaGeZi',candidate.version,pack.version,Object.values(built),checks.refused)) throw Error('Older list rejected');
+          const was=await domainCopy('HaGeZi');
           checks.over.HaGeZi=Feeds.surpassed(built.HaGeZi,Object.values(built));
-          await swap('pack',{version:candidate.version,count:candidate.set.size,source:'downloaded',set:candidate.set},{list:raw,checks});
+          await swap('pack',{version:candidate.version,count:candidate.set.size,source:'downloaded',set:candidate.set},{list:raw},checks,{HaGeZi:was});
         })().catch(note('HaGeZi'));
         const malware=config.malware && only.includes('malware')?refreshMalware(checks).catch(note('malware')).catch(e=>{console.warn('Malware list unchanged',e.message);unchanged=e.message;}):null;
         const [result]=await Promise.allSettled([domains,malware]);
@@ -1161,7 +1205,8 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   // saved. If either fails, the lists and rules from before come back.
   const commit=(...change)=>changing(()=>apply(...change));
   // extra: what is saved in the same call. Settings in it (config) are used too.
-  async function apply(next,change,counted,extra={}) {
+  // copies: the ones this change replaces or drops, for Feeds.keep.
+  async function apply(next,change,counted,{copies,...extra}={}) {
     const before={saved,rules,facts,failures,base,filed,config};
     const back=()=>{({saved,rules,facts,failures,base,filed,config}=before);compile();};
     const light=!holdsTexts(next);
@@ -1175,7 +1220,8 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     const store=async()=>{
       const all=change.facts || light;
       if(all) filed=Dnr.hashText(next.custom);
-      return remember({...extra,...(all?{filters:await kept()}:{})});
+      const data={...extra,...(all?{filters:await kept()}:{})};
+      return copies?Feeds.keep(db,await loadChecks(),x=>remember({...data,...x}),copies.replaced,copies.options):remember(data);
     };
     let quick=false;
     try {
@@ -1224,8 +1270,10 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
         if(alone) {await commit(alone.next,alone.change,alone.stats);return await report();}
       }
       const texts=await whole();
-      const {index,next,unchanged}=await judged(({refused})=>Feeds.edit(texts,m,{failures},refused));
-      if(!unchanged) await commit(next,await changed(next,index),index.stats);
+      const checks=await loadChecks(), copy=m.action==='goBack'?await earlierCopy(checks,m.name):undefined;
+      const {index,next,unchanged,replaced}=await judged(async({refused})=>Feeds.edit(texts,{...m,copy},{failures},refused,await leftCopies(checks)));
+      if(!unchanged) await commit(next,await changed(next,index),index.stats,
+        {copies:{replaced,options:{gone:['drop','removeLink'].includes(m.action)?[m.name]:[],...(copy?{undo:!copy.undo}:{})}}});
       return await report();
     } finally {writing=false;}
   }
@@ -1241,10 +1289,10 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     writing=true;
     try {
       const texts=await whole();
-      const {index,next,errors,failed,updated}=await judged(({refused})=>
-        Feeds.refresh(texts,{failures},undefined,scheduled?()=>!config.auto:undefined,{refused,only}));
+      const {index,next,errors,failed,updated,replaced}=await judged(async checks=>
+        Feeds.refresh(texts,{failures},undefined,scheduled?()=>!config.auto:undefined,{refused:checks.refused,only,left:await leftCopies(checks)}));
       if(updated.length) {
-        try {await commit(next,await changed(next,index),index.stats);}
+        try {await commit(next,await changed(next,index),index.stats,{copies:{replaced}});}
         catch(e) {
           // Too many rules for Chrome, or not saved: keep the copies in use.
           for(const name of updated) errors[name]=e.message.replace(/\.$/,'');
@@ -1270,14 +1318,14 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     await plan(failed,retry);
   }));
   const info=()=>({version:pack.version || 'Unavailable',count:pack.count || 0,config,platform:'chromium',code:CODE,
-    malware:{count:danger.count || 0,updated:danger.updated,source:danger.source},scams:facts.scams,rules:dnrInfo,recovery:unreadable});
+    malware:{count:danger.count || 0,updated:danger.updated,source:danger.source},scams:facts.scams,rules:dnrInfo,recovery:unreadable,earlier});
   async function report() {
-    await counts().catch(()=>{});
+    await Promise.all([counts(),loadChecks()]).catch(()=>{});
     // Only lists that are on have rules in use.
     const on=new Set([...(saved.custom?['Personal']:[]),...facts.used.map(([name])=>name)]);
     const r=Feeds.report(saved,{stats:Object.fromEntries(Object.entries(stats).filter(([name])=>on.has(name))),failures},facts);
     for(const [name,s] of Object.entries(r.stats)) if(dnrInfo.lists[name]!==undefined) r.stats[name]={...s,chrome:dnrInfo.lists[name]};
-    return {...r,platform:'chromium',canAddLinks:true,maxLinks:Feeds.MAX_LINKS,rules:dnrInfo};
+    return {...r,platform:'chromium',canAddLinks:true,maxLinks:Feeds.MAX_LINKS,rules:dnrInfo,earlier};
   }
   // Settings change only once Chrome has taken their rules and they are
   // saved. If either fails, the previous settings and rules come back.
@@ -1356,7 +1404,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
         const next=normalize(Backup.merge(structuredClone(config),file)), extra=file.language?{language:file.language}:{};
         for(const key of flagKeys) if(typeof m.flags?.[key]==='boolean') next[key]=m.flags[key];
         setDomains(next,block,allow);
-        if(lists) await commit(lists.next,change,lists.index.stats,{config:next,...extra});
+        if(lists) await commit(lists.next,change,lists.index.stats,{config:next,...extra,copies:{options:{gone:lists.gone}}});
         else await save(next,extra);
         return {...info(),failed:Object.entries(lists?.errors||{}).map(([name,why])=>({name:Feeds.about(saved,name).label,why}))};
       });
@@ -1393,7 +1441,8 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       }
       return {ok:true};
     }
-    if(internal && ['rules','fetchList','drop','enable','addLink','removeLink'].includes(m.action)) return changeLists(m);
+    if(internal && m.action==='goBack' && ['HaGeZi','malware'].includes(m.name)) return backDomains(m.name);
+    if(internal && ['rules','fetchList','goBack','drop','enable','addLink','removeLink'].includes(m.action)) return changeLists(m);
     if(internal && m.action==='refreshLists') return refreshLists();
     if(internal && m.action==='import') return importFile(m);
     const next=['styles','info','read','explain','update','rollback','idle'].includes(m.action)?null:normalize(structuredClone(config));
@@ -1511,7 +1560,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   }
   api.runtime.onMessage.addListener((m,sender)=>{
     const run=()=>handle(m,sender).catch(e=>({error:e.message}));
-    if(['read','explain','styles','info','idle','update','rollback','filters','import','fetchList','drop','enable','rules','refreshLists','pass','addLink','removeLink'].includes(m?.action)) return run();
+    if(['read','explain','styles','info','idle','update','rollback','filters','import','goBack','fetchList','drop','enable','rules','refreshLists','pass','addLink','removeLink'].includes(m?.action)) return run();
     return inTurn(run);
   });
   api.runtime.onInstalled.addListener(()=>whenReady(()=>changing(()=>sync()).catch(e=>console.error('Rules not updated',e))));
