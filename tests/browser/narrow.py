@@ -68,7 +68,7 @@ with Fox(pages, storage=storage, prefs={'dom.min_background_timeout_value': 10, 
                 found = fox.page(host, 'const look=()=>{%s};%s%s return look();' % (CUT, VIEW, js), timeout=20)
                 if found:
                     cut.setdefault(page, {}).setdefault(code, []).extend(x for x in found if x not in cut[page].get(code, []))
-            fox.page(host, FRAME % (width, 'settings.html', "view.document.querySelectorAll('#sources .list').length>5 && !view.document.getElementById('save').disabled"), timeout=20)
+            fox.page(host, FRAME % (width, 'settings.html#lists', "view.document.querySelectorAll('#sources .list').length>5 && !view.document.getElementById('save').disabled"), timeout=20)
             for pane in PANES:
                 look('Settings', 'view.location.hash="%s";view.document.querySelectorAll(\'details\').forEach(d=>{d.open=true;});await new Promise(done=>setTimeout(done,60));' % pane + MORE.get(pane, ''))
             fox.page(host, FRAME % (width, 'popup.html', "!view.document.getElementById('sitePanel').hidden"), timeout=20)

@@ -7,7 +7,7 @@ from kit import Chrome, check, finish
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'tests' / 'shared'))
 from settings_file import judge, judge_bad
 
-READY = "!document.getElementById('save').disabled && document.querySelectorAll('#sources .list').length>5"
+READY = "!document.getElementById('save').disabled && last?.catalog.length>5"
 BREAK = "const area=chrome.storage.local;globalThis.realSet??=area.set.bind(area);area.set=%s;"
 
 for test in (judge, judge_bad):

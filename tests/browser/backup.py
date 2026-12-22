@@ -7,7 +7,7 @@ from kit import Fox, check, finish
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'shared'))
 from settings_file import judge, judge_bad
 
-READY = "return !document.getElementById('save').disabled && document.querySelectorAll('#sources .list').length>5"
+READY = "return !document.getElementById('save').disabled && last?.catalog.length>5"
 BREAK = "const area=browser.storage.local;globalThis.realSet??=area.set.bind(area);area.set=%s;"
 
 for test in (judge, judge_bad):

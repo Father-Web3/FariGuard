@@ -151,7 +151,9 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, ThreadingHTTPServ
     throw Error('Settings did not reach the expected state');
   };
   const id=k=>document.getElementById(k);
-  // Every catalog list, Fari List included, grouped.
+  // Every catalog list, Fari List included, grouped. A section is drawn when it
+  // is open.
+  location.hash='#lists';
   await until(()=>document.querySelectorAll('#sources [data-list]').length>=26 &&
     document.querySelectorAll('#sources .group').length===6);
   const logo=document.querySelector('header img'), toolbar=new Image();
@@ -200,6 +202,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, ThreadingHTTPServ
     '127.0.0.1#@$#.keep { display:none !important; }',
     '127.0.0.1#$##legitimate { color:red; display:none !important; }'
   ].join('\n');
+  location.hash='#filters';
   id('saveRules').click();
   await until(()=>id('report').textContent.includes('27 active') && id('report').textContent.includes('2 skipped'));
   // Fix this site, for a page in another tab: the filter behind each block.
@@ -213,6 +216,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, ThreadingHTTPServ
   if(by!=='Fari Guard’s ad addresses ,My filters /campaign-[0-9]+\\.js$/$script,My filters /fixture-tracker.js$script,important') throw Error('Fix this site shows '+by);
   await browser.tabs.remove(page.id);
   // A list added by link in Settings, and one that would leave HTTPS.
+  location.hash='#lists';
   id('linkUrl').value=listURL+'list.txt';id('addLink').click();
   await until(()=>document.querySelector('[data-list=Link1]')?.textContent.includes('Fixture list'));
   const added=await browser.runtime.sendMessage({action:'filters'});
