@@ -76,6 +76,22 @@ const Filters = (() => {
     }
     return {yes,no};
   }
+  // A bracket or quote that never closes would take every rule after it in the
+  // stylesheet along. CSS.supports accepts some of those, because the end of the
+  // text closes them, and the worker that prepares the lists can't ask it.
+  function selectorShape(s) {
+    const open=[];let quote='';
+    for(let i=0;i<s.length;i++) {
+      const c=s[i];
+      if(c==='\\') {i++;continue;}
+      if(quote) {if(c===quote) quote='';continue;}
+      if(c==='"' || c==="'") {if(!open.length) return false;quote=c;continue;}
+      if(c==='[' || c==='(') open.push(c);
+      else if(c===']' || c===')') {if(open.pop()!==(c===']'?'[':'(')) return false;}
+    }
+    if(quote || open.length) return false;
+    return !/\[\s*[\w-]+\s*[*^$|~]?=\s*[^\s"'\]]+\s+(?![is]\s*\])[^\]]/i.test(s);
+  }
   // Only native selectors enter the stylesheet. Text checks and ping removal
   // are separate, fixed local operations.
   function validSelector(s) {
@@ -89,6 +105,7 @@ const Filters = (() => {
     if(/[;@]|url\(/i.test(unquoted) || !/^[.#[:a-zA-Z_*]/.test(s) ||
        /(?:^|,)\s*(?:\*|body|html|:root)\s*(?:,|$)/i.test(unquoted)) return false;
     if(/\[-(?:ext|abp)-/i.test(s)) return false;
+    if(!selectorShape(s)) return false;
     if(typeof CSS!=='undefined') {
       if(CSS.supports('selector('+s+')')) return true;
       if(!s.includes(',') || typeof document==='undefined') return false;
