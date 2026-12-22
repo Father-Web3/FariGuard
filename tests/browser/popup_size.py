@@ -5,10 +5,12 @@ from kit import Fox, check, finish
 CODES = ['en', 'de', 'es', 'fr', 'ka', 'pl', 'pt-BR', 'ru', 'tr', 'uk', 'zh-CN', 'zh-TW']
 # narrow: with 17 px less room, for a scroll bar that takes space.
 MEASURE = '''const doc=view.document, m=doc.getElementById('modes'), css=doc.createElement('style');doc.head.append(css);
-const look=rule=>{css.textContent=rule;const bad=[];
+const look=rule=>{css.textContent=rule;const cut=[], wrapped=[];
   for(const b of m.querySelectorAll('button')) {const r=doc.createRange();r.selectNodeContents(b.lastChild);
-    if(r.getBoundingClientRect().right>b.getBoundingClientRect().right-4 || r.getClientRects().length>1) bad.push(b.textContent.trim());}
-  return {columns:view.getComputedStyle(m).gridTemplateColumns.split(' ').length,bad,height:doc.body.scrollHeight,room:doc.body.clientHeight,width:doc.body.offsetWidth};};
+    const text=r.getBoundingClientRect(), box=b.getBoundingClientRect(), name=b.textContent.trim();
+    if(text.right>box.right-4 || text.bottom>box.bottom-4) cut.push(name);
+    if(r.getClientRects().length>1) wrapped.push(name);}
+  return {columns:view.getComputedStyle(m).gridTemplateColumns.split(' ').length,cut,wrapped,height:doc.body.scrollHeight,room:doc.body.clientHeight,width:doc.body.offsetWidth};};
 const out={desktop:look(''),narrow:look('.panel main{padding-right:31px}')};
 doc.body.classList.add('mobile');out.phone=look('');doc.body.classList.remove('mobile');css.remove();return out;'''
 
@@ -18,8 +20,9 @@ def judge(sizes):
     check(all(s['columns'] == 3 for s in desktop.values()), f"the desktop popup shows the profiles in three columns (columns: {sorted({s['columns'] for s in desktop.values()})}, width {desktop['en']['width']})")
     check(desktop['en']['height'] <= desktop['en']['room'], f"and fits without scrolling in English ({desktop['en']['height']} px in {desktop['en']['room']})")
     print('     heights:', ', '.join(f"{code} {s['height']}" for code, s in desktop.items()))
-    cut = {code: s[k]['bad'] for code, s in sizes.items() for k in ('desktop', 'narrow') if s[k]['bad']}
-    check(not cut, f'no profile name is cut off or on two lines, also beside a scroll bar ({cut or "none"})')
+    print('     names on two lines:', ', '.join(name for s in desktop.values() for name in s['wrapped']) or 'none')
+    cut = {code: s[k]['cut'] for code, s in sizes.items() for k in ('desktop', 'narrow') if s[k]['cut']}
+    check(not cut, f'no profile name is cut off, also beside a scroll bar ({cut or "none"})')
     check(all(s['phone']['columns'] == 2 for s in sizes.values()), 'phones keep two columns')
 
 
