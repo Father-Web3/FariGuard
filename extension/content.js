@@ -223,8 +223,26 @@
     window.addEventListener('pageshow',event=>{if(event.persisted) start();});
     start();
   }
+  // In a new tab that Fari Guard follows, for a moment, in case it goes on to
+  // an ad site by itself. After a click or a key, also in a frame, it no longer
+  // does.
+  function attend() {
+    const types=['pointerdown','keydown','blur'];
+    function note(e) {
+      if(!e.isTrusted) return;
+      // The frame that took the focus is known a moment later.
+      if(e.type==='blur') setTimeout(()=>{if(document.activeElement?.localName==='iframe') tell();});
+      else tell();
+    }
+    function tell() {
+      for(const type of types) window.removeEventListener(type,note,true);
+      send({action:'touched'}).catch(()=>{});
+    }
+    for(const type of types) window.addEventListener(type,note,true);
+  }
   send({action:'styles'}).then(p=>{
     if(!p || p.error) return;
+    if(p.followed) attend();
     fallback(p.fallback);
     if(p.ads && p.tasks?.length) watch(p.tasks,p.marker);
   }).catch(()=>{});
@@ -333,5 +351,8 @@
     const handlers=[['mousemove',move],['click',click],['keydown',key],['pagehide',stop],['scroll',scroll]];
     for(const [type,fn] of handlers) window.addEventListener(type,fn,true);
   }
-  browser.runtime.onMessage.addListener(m=>{if(m.action==='pick') {pick(m.words);return Promise.resolve(true);}});
+  browser.runtime.onMessage.addListener(m=>{
+    if(m.action==='followed') attend();
+    if(m.action==='pick') {pick(m.words);return Promise.resolve(true);}
+  });
 })();

@@ -17,7 +17,9 @@ const index=Filters.compile({List:[
   '@@||nogeneric.test^$generichide'
 ].join('\n')});
 const css=(site,ads=true)=>Cosmetics.build({extra:ads?index.styles(site):{hide:[],show:[]},ads,hidden:[],marker:''});
-const has=(sheet,selector)=>sheet.split('\n').includes(selector+'{display:none!important}');
+// Selectors that are always valid share a rule, up to 500 of them. The others have one each.
+const has=(sheet,selector)=>sheet.split('\n').some(line=>line===selector+'{display:none!important}' ||
+  /^[.#]\w[\w-]*$/.test(selector) && line.slice(0,line.indexOf('{')).split(',').includes(selector));
 
 test('the generic stylesheet has the same text on every site',()=>{
   assert.equal(index.styles('a.test').generic,index.styles('b.test').generic);
@@ -50,4 +52,14 @@ test('a site exception for a generic selector gets its own generic copy',()=>{
 test('generichide and turned-off element hiding skip the generic sheet',()=>{
   assert.equal(css('nogeneric.test').generic,'');
   assert.deepEqual(css('a.test',false),{generic:'',specific:''});
+});
+
+test('rules are shared only by selectors that no browser refuses',()=>{
+  const many=Array.from({length:1200},(_,i)=>'##.box-'+i), other=['.x:not(.y)','.p, .q','[data-ad]','.md\\:ad','.-dash'];
+  const sheet=Cosmetics.build({extra:Filters.compile({A:[...many,...other.map(s=>'##'+s)].join('\n')}).styles('a.test'),ads:true,hidden:[]}).generic, lines=sheet.split('\n');
+  for(const s of other) assert.ok(lines.includes(s+'{display:none!important}'),s);
+  const shared=lines.filter(l=>l.includes(',') && !l.startsWith('.p')).map(l=>l.slice(0,l.indexOf('{')).split(','));
+  assert.ok(shared.every(row=>row.length<=500 && row.every(s=>/^[.#][a-z_][\w-]*$/i.test(s))));
+  assert.equal(shared.flat().filter(s=>s.startsWith('.box-')).length,1200);
+  assert.equal(new Set(shared.flat()).size,shared.flat().length);
 });

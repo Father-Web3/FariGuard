@@ -5,6 +5,7 @@ from threading import Thread
 from urllib.parse import unquote
 import base64
 import json
+import os
 import ssl
 import subprocess
 import zipfile
@@ -86,6 +87,8 @@ addon_id = '{cf7140b7-59ab-4586-b3d5-f633bf9f31cb}'
 options = Options()
 options.add_argument('-headless')
 options.accept_insecure_certs = True
+if os.getenv('FARI_FIREFOX'):
+    options.binary_location = os.environ['FARI_FIREFOX']
 with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, ThreadingHTTPServer(('127.0.0.1', 0), Lists) as lists, \
         tempfile.TemporaryDirectory() as td:
     Thread(target=server.serve_forever, daemon=True).start()
@@ -346,6 +349,8 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, ThreadingHTTPServ
     # Private browsing: every window in this profile is private. The unmodified
     # release must block requests and hide elements there too.
     private = Options()
+    if os.getenv('FARI_FIREFOX'):
+        private.binary_location = os.environ['FARI_FIREFOX']
     private.add_argument('-headless')
     private.set_preference('browser.privatebrowsing.autostart', True)
     with webdriver.Firefox(options=private) as driver:

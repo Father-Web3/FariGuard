@@ -142,7 +142,7 @@ class Fox:
             def reply(self, status, kind, body, extra=()):
                 data = body if isinstance(body, bytes) else body.encode()
                 self.send_response(status)
-                for name, value in (('Content-Type', kind), ('Content-Length', str(len(data))), ('Cache-Control', 'no-store'), *extra):
+                for name, value in (('Content-Type', kind), ('Content-Length', str(len(data))), *({'Cache-Control': 'no-store'} | dict(extra)).items()):
                     self.send_header(name, value)
                 self.end_headers()
                 if self.command != 'HEAD':
@@ -165,7 +165,8 @@ class Fox:
                     kind = TYPES.get(request.path.rsplit('.', 1)[-1], 'text/html')
                     found = (kind, found)
                 if len(found) == 3:  # status, headers, body
-                    return self.reply(found[0], found[1].pop('Content-Type', 'text/plain'), found[2], found[1].items())
+                    headers = dict(found[1])
+                    return self.reply(found[0], headers.pop('Content-Type', 'text/plain'), found[2], headers.items())
                 kind, data = found
                 self.reply(200, kind + ('; charset=utf-8' if kind.startswith('text/') else ''), data)
             do_POST = do_HEAD = do_GET

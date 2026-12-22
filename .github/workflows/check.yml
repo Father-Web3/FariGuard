@@ -1,6 +1,6 @@
 name: Firefox checks
-# Unit tests, the build, and the package in the current Firefox: installed for
-# real, on local pages, with and without Fari Guard.
+# Unit tests, the build, and the package in the current Firefox and the oldest
+# supported one: installed for real, on local pages, with and without Fari Guard.
 on:
   # Pull requests run their own checks, so branch pushes would only repeat them.
   push:
@@ -18,7 +18,7 @@ jobs:
   # A repository rule requires this check by its name.
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -37,6 +37,21 @@ jobs:
           .venv/bin/python tests/firefox.py
       - name: Small tests, each in its own Firefox
         run: .venv/bin/python tests/browser/run.py --jobs 2
+      - name: The same checks in the oldest supported Firefox
+        # The release manifest.json names as its minimum, from Mozilla's archive.
+        run: |
+          oldest=$(python3 -c "import json;print(json.load(open('extension/manifest.json'))['browser_specific_settings']['gecko']['strict_min_version'])")
+          test "$oldest" = "$FIREFOX_OLDEST"
+          curl --proto '=https' -fsSL --retry 2 -o "$RUNNER_TEMP/firefox.tar.xz" \
+            "https://archive.mozilla.org/pub/firefox/releases/$FIREFOX_OLDEST/linux-x86_64/en-US/firefox-$FIREFOX_OLDEST.tar.xz"
+          echo "$FIREFOX_SHA256  $RUNNER_TEMP/firefox.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/firefox.tar.xz" -C "$RUNNER_TEMP"
+          export FARI_FIREFOX="$RUNNER_TEMP/firefox/firefox"
+          .venv/bin/python tests/firefox.py
+          .venv/bin/python tests/browser/run.py --jobs 2
+        env:
+          FIREFOX_OLDEST: '140.0'
+          FIREFOX_SHA256: ca3469774734743b878bca2cfb7efb7b8a8eb4a3c15c2f1f427fbc0472ad3f6e
       - name: Time startup, next to main for a pull request
         run: |
           if [[ "${{ github.event_name }}" == pull_request ]]; then
