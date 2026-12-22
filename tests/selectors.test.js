@@ -15,6 +15,7 @@ const right=['.q\\(b','.q[data-n="c)"]','.q[data-n="a[b"]','.q[data-n=\'"\']','.
 
 // How a browser reads a stylesheet: which rules are left. A rule ends at the
 // first { } outside every bracket and quote; an open string ends with its line.
+const shared=/^[.#][\w-]+(?:,[.#][\w-]+)+$/;
 function rules(css) {
   const out=[], open=[], pair={'[':']','(':')','{':'}'};
   let quote='',from=0;
@@ -26,7 +27,7 @@ function rules(css) {
     else if(pair[c]) open.push(pair[c]);
     else if(c===open.at(-1)) {
       open.pop();
-      if(c==='}' && !open.length) {out.push(css.slice(from,css.indexOf('{',from)).trim());from=i+1;}
+      if(c==='}' && !open.length) {const s=css.slice(from,css.indexOf('{',from)).trim();out.push(...shared.test(s)?s.split(','):[s]);from=i+1;}
     }
   }
   return out;

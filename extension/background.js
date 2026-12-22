@@ -148,7 +148,7 @@
     },120));
   }
   function begin(id,site) {
-    const p={site,blocked:0,cleaned:0,popups:0,rows:new Map()};
+    const p={site,blocked:0,cleaned:0,popups:0,rows:new Map(),framed:new Set()};
     pages.set(id,p);
     badge(id);return p;
   }
@@ -202,15 +202,37 @@
     record(id,p,h,type,hit);
     return true;
   }
-  // The first request of a new tab that a page opened. Answers only if it is a
-  // blocked pop-up, so no other tab waits for anything.
-  function firstRequest(d,h,opener) {
+  // A new tab that opens on a page of the same site is followed: some of those
+  // pages go on to an ad site by themselves. For 5 seconds from when it shows
+  // (OPENING: if it ever does), and only until the person does something there.
+  const OPENING=15000, FOLLOW=5000;
+  const related=(h,site)=>party(h)===party(site);
+  function follow(id,opener) {
+    targets.set(id,{id:opener.id,page:opener.page,until:Date.now()+OPENING,own:true});
+    // Its page may have asked for its styles already.
+    api.tabs.sendMessage(id,{action:'followed'},{frameId:0}).catch(()=>{});
+  }
+  // The person clicked or typed in the tab, so where it goes is up to them.
+  function touched(id) {
+    const opener=targets.get(id);
+    if(opener?.own && !opener.closing) targets.delete(id);
+  }
+  // A request for the page in a new tab that a page opened: the first one, or
+  // any while it is followed. Answers only if it may be a blocked pop-up, so no
+  // other tab waits for anything.
+  function popupRequest(d,h,opener) {
     const id=d.tabId;
     if(opener.closing) return {cancel:true};
     const hit=()=>config.popups && opener.page===pages.get(opener.id) && mode(h)!=='off' && popupHit(opener.page,d.url,opener.id,'popup');
-    if(!opener.host) {
+    if(opener.own) {
+      // Without an originUrl the person typed the address.
+      if(opener.until<=Date.now() || !d.originUrl) targets.delete(id);
+      if(!targets.has(id) || related(h,opener.page.site)) return;
+    } else if(!opener.host) {
       targets.delete(id);
-      if(opener.until<=Date.now() || !hit()) return;
+      if(opener.until<=Date.now()) return;
+      if(d.originUrl && related(h,opener.page.site)) follow(id,opener);
+      if(!hit()) return;
       // Without an originUrl the person typed the address, so their tab stays.
       if(d.originUrl) {
         opener.closing=true;targets.set(id,opener);
@@ -220,10 +242,15 @@
     }
     // Opened straight to a blocked site. Firefox reports the tab before it asks
     // about this request, so the site is never asked. A pinned tab loads it.
-    if(opener.host!==h) return;
+    else if(opener.host!==h) return;
     opener.closing=true;
     return api.tabs.get(id).then(tab=>{
-      if(tab.pinned || !hit()) {targets.delete(id);return filter(d);}
+      if(tab.pinned || !hit()) {
+        // A normal site may redirect to an ad site before it shows anything.
+        opener.closing=false;
+        if(tab.pinned || !opener.own) targets.delete(id);
+        return filter(d,true);
+      }
       api.tabs.remove(id).catch(()=>targets.delete(id));
       return {cancel:true};
     },()=>({cancel:true}));
@@ -251,7 +278,8 @@
     if(filled.incognito===undefined) filled.incognito=tabPrivacy.get(d.tabId)??true;
     return filled;
   }
-  function filter(d) {
+  // asked: popupRequest has let this one through.
+  function filter(d,asked) {
     if(d.tabId<0) return {};
     const id=d.tabId, h=Engine.host(d.url);
     if(!h) return {};
@@ -261,7 +289,7 @@
       redirects.delete(id);
       if(config.redirects && hop && hop.id===d.requestId && hop.to===h && hop.until>Date.now()
         && d.method==='GET' && mode(h)!=='off' && popupHit(p,d.url,id,'redirect')) return {cancel:true};
-      const opener=targets.get(id), answer=opener && firstRequest(d,h,opener);
+      const opener=targets.get(id), answer=opener && !asked && popupRequest(d,h,opener);
       if(answer) return answer;
       if(cleaned.get(id)?.requestId!==d.requestId) cleaned.delete(id);
     }
@@ -466,7 +494,7 @@
   api.tabs.onRemoved.addListener(id=>{
     cleaned.delete(id);targets.delete(id);redirects.delete(id);
     for(const [key,t] of targets) if(t.id===id) targets.delete(key);
-    pages.delete(id);tests.delete(id);tried.delete(id);passes.delete(id);fixes.gone(id);markers.delete(id);tabPrivacy.delete(id);clearTimeout(timers.get(id));timers.delete(id);
+    pages.delete(id);tests.delete(id);tried.delete(id);passes.delete(id);returned.delete(id);fixes.gone(id);markers.delete(id);tabPrivacy.delete(id);clearTimeout(timers.get(id));timers.delete(id);
   });
   // One random marker per tab. A cached injection from the previous
   // document and the fresh one inserted at commit must always agree, even
@@ -478,10 +506,10 @@
     if(!markers.has(id)) markers.set(id,'data-'+crypto.getRandomValues(new Uint32Array(2)).join('-'));
     return markers.get(id);
   }
-  async function insert(id,code) {
+  async function insert(id,code,frameId=0) {
     if(!code) return '';
     try {
-      await api.tabs.insertCSS(id,{code,cssOrigin:'user',frameId:0,runAt:'document_start'});
+      await api.tabs.insertCSS(id,{code,cssOrigin:'user',frameId,matchAboutBlank:!!frameId,runAt:'document_start'});
       return '';
     } catch {return code;}
   }
@@ -497,12 +525,101 @@
       .then(failed=>({ads,tasks:ads?extra.tasks:undefined,marker,fallback:failed.filter(Boolean).join('\n')}));
     return page.injection;
   }
+  // What hides ads on a site, for its frames. The same few sites are framed
+  // again and again.
+  const looks=new Map();
+  let looksOf;
+  function look(site) {
+    if(looksOf!==rules) {looks.clear();looksOf=rules;}
+    let css=looks.get(site);
+    if(!css) {
+      if(looks.size>=50) looks.delete(looks.keys().next().value);
+      looks.set(site,css=Cosmetics.build({extra:rules.styles(site),ads:true,hidden:[]}));
+    }
+    return css;
+  }
+  // A frame without an address of its own belongs to the page around it.
+  async function frameSite(d,page) {
+    for(let f=d;f;f=await api.webNavigation.getFrame({tabId:d.tabId,frameId:f.parentFrameId}).catch(()=>null)) {
+      const site=Engine.host(f.url);
+      if(site || !/^(?:about|javascript):/.test(f.url)) return site;
+      if(f.parentFrameId===0) return page.site;
+    }
+    return '';
+  }
+  // The general styles take a browser 1 to 3 ms and 2 to 3 MB in every frame,
+  // however they are inserted: it shares nothing between documents. So only this
+  // many frames of a page get them at a time. The styles for the frame's own
+  // site cost next to nothing, and every frame gets those.
+  const FRAMES=20;
+  const frameIds=id=>api.webNavigation.getAllFrames({tabId:id}).then(list=>list.map(f=>f.frameId).filter(Boolean));
+  async function roomFor(page,id,frameId) {
+    if(page.framed.has(frameId)) return true;
+    // Full: frames that are gone make room again, checked once a second at most.
+    if(page.framed.size>=FRAMES) {
+      const now=Date.now();
+      if(!(page.counted>now-1000)) {
+        page.counted=now;
+        page.counting=frameIds(id).then(live=>{for(const f of page.framed) if(!live.includes(f)) page.framed.delete(f);},()=>{});
+      }
+      await page.counting;
+    }
+    if(page.framed.size>=FRAMES) return false;
+    page.framed.add(frameId);return true;
+  }
+  // On the way back to a page, Firefox reports its frames before the page. They
+  // still have their styles, and a second copy would cost as much again.
+  // owners: for each frame with general styles, its page's list of them. returned: the frames
+  // that are back, per tab, until their page is too.
+  const owners=new Map(), returned=new Map();
+  function isBack(id,page,frameId) {
+    const owner=owners.get(frameId);
+    if(!owner || owner===page.framed) return false;
+    if(!returned.has(id)) returned.set(id,[]);
+    returned.get(id).push(frameId);return true;
+  }
+  function pageBack(id,page) {
+    for(const f of returned.get(id)||[]) {page.framed.add(f);owners.set(f,page.framed);}
+    returned.delete(id);
+  }
+  // The site in the address bar decides whether anything is hidden, and the
+  // frame's own site decides what. Firefox lets nobody into a frame from a data:
+  // or blob: address, or into a sandboxed one without an address.
+  async function injectFrame(d) {
+    await ready;
+    const page=pages.get(d.tabId);
+    if(!page || !await early && isBack(d.tabId,page,d.frameId)) return;
+    if(!config.cosmetic || mode(page.site)==='off') return;
+    // Frames without general styles come back too.
+    const top=await api.webNavigation.getFrame({tabId:d.tabId,frameId:0}).catch(()=>null);
+    if(Engine.host(top?.url)!==page.site) return;
+    const site=await frameSite(d,page);
+    if(!site) return;
+    const css=look(site);
+    insert(d.tabId,css.specific,d.frameId);
+    if(!css.generic || !await roomFor(page,d.tabId,d.frameId)) return;
+    owners.delete(d.frameId);owners.set(d.frameId,page.framed);
+    if(owners.size>1000) owners.delete(owners.keys().next().value);
+    insert(d.tabId,css.generic,d.frameId);
+  }
+  // Before version 153, Firefox reports a frame's document as committed while the
+  // one before it is still there. Its next event comes when it has been read.
+  const early=(async()=>parseInt((await api.runtime.getBrowserInfo()).version)<153)().catch(()=>false);
+  api.webNavigation.onDOMContentLoaded?.addListener(async d=>{
+    if(d.frameId!==0 && d.tabId>=0 && await early) injectFrame(d);
+  });
   api.webNavigation.onCommitted.addListener(d=>{
-    if(d.frameId!==0 || d.tabId<0) return;
-    const s=Engine.host(d.url);
+    if(d.tabId<0) return;
+    if(d.frameId!==0) {early.then(e=>e || injectFrame(d));return;}
+    const s=Engine.host(d.url), opener=targets.get(d.tabId);
+    if(s && opener?.own && !opener.closing) {
+      if(!related(s,opener.page.site)) targets.delete(d.tabId);
+      else if(!opener.shown) {opener.shown=true;opener.until=Date.now()+FOLLOW;}
+    }
     if(!s) {pages.delete(d.tabId);tests.delete(d.tabId);badge(d.tabId);}
     else {
       const page=begin(d.tabId,s);
+      pageBack(d.tabId,page);
       if(cleaned.get(d.tabId)?.site===s) page.cleaned=1;
       ready.then(()=>{if(pages.get(d.tabId)===page) inject(d.tabId,page);});
     }
@@ -517,10 +634,14 @@
     if(!d.url || /^(?:about:blank(?:[?#]|$)|javascript:)/.test(d.url)) {
       targets.set(d.tabId,{id:d.sourceTabId,page:p,until:Date.now()+2500});return;
     }
-    if(!h || h===p.site || mode(h)==='off') return;
-    const hit=decide({url:d.url,type:'popup',thirdParty:true},p.site,'balanced');
-    if(!hit?.cancel || currentTest(d.sourceTabId,p.site)?.key===h+'|popup') return;
-    // Usually the request comes next and firstRequest closes the tab. If the
+    if(!h || mode(h)==='off') return;
+    const hit=h!==p.site && decide({url:d.url,type:'popup',thirdParty:true},p.site,'balanced');
+    if(!hit?.cancel) {
+      if(related(h,p.site)) follow(d.tabId,{id:d.sourceTabId,page:p});
+      return;
+    }
+    if(currentTest(d.sourceTabId,p.site)?.key===h+'|popup') return;
+    // Usually the request comes next and popupRequest closes the tab. If the
     // request came before this report, or there is none, it closes here.
     const target={id:d.sourceTabId,page:p,host:h};
     targets.set(d.tabId,target);
@@ -814,9 +935,8 @@
       throw Error('Changes can’t be saved from a private window. Open this site in a normal window to change its settings.');
     if(!internal && m.action==='again') return fixes.again(id,site,scriptsFor(site));
     if(!internal && m.action==='styles') {
-      const page=pages.get(id);
-      if(page?.site===site) return inject(id,page);
-      return inject(id,{site});
+      const page=pages.get(id), styles=await inject(id,page?.site===site?page:{site});
+      return targets.get(id)?.own?{...styles,followed:true}:styles;
     }
     if(!internal && m.action==='hide') {
       if(typeof m.selector!=='string' || !m.selector || m.selector.length>800 || /[{}@;\\]|\/\*|\*\//.test(m.selector)) throw Error('This item can’t be hidden');
@@ -866,6 +986,7 @@
     await save(next);return {ok:true};
   }
   api.runtime.onMessage.addListener((m,sender)=>{
+    if(m.action==='touched') {if(sender.frameId===0) touched(sender.tab?.id);return;}
     const run=()=>handle(m,sender).catch(e=>({error:e.message}));
     if(['read','styles','again','info','update','rollback','filters','import','goBack','fetchList','drop','enable','rules','refreshLists','pass','addLink','removeLink'].includes(m.action)) return run();
     return inTurn(run);

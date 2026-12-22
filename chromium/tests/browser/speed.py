@@ -104,7 +104,8 @@ with Chrome(pages) as chrome:
     def popup():
         page = chrome.tab('https://news.test/blocked')
         start = time.time()
-        page.evaluate('u=>{window.open(u);}', 'https://ads.adnxs.com/pop?' + QUERY)
+        # Not at once: Chrome 145 may never answer when its page loses the front meanwhile.
+        page.evaluate('u=>{setTimeout(()=>window.open(u));}', 'https://ads.adnxs.com/pop?' + QUERY)
         closed = chrome.until(lambda: chrome.ask(tab + "return (await ask('read')).popups"), 20, .02)
         took = (time.time() - start) * 1000
         page.close()
