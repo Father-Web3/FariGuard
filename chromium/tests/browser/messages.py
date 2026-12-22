@@ -28,7 +28,9 @@ SAME = re.compile(r'Fari (?:Guard|List)|HaGeZi Light|EasyList|EasyPrivacy|HTTPS|
 
 
 def translated(said, step):
-    english = re.findall('[A-Za-z]{3,}', SAME.sub('', said or ''))
+    # What the browser says itself comes after a sentence of ours.
+    ours = re.sub(r': (?:An unexpected error occurred|IO error: disk full)\.$', '', said or '')
+    english = re.findall('[A-Za-z]{3,}', SAME.sub('', ours))
     check(said and not english, f'{step} is answered in Georgian (says: “{said}”)')
 
 

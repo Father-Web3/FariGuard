@@ -379,5 +379,19 @@
 "The browser can’t allow this service on its own": "Le navigateur ne peut pas autoriser ce service seul",
 "Fari Guard doesn’t warn about this site": "Fari Guard n’avertit pas pour ce site",
 "A filter list": "Une liste de filtres",
-"Filter list, or another extension": "Liste de filtres ou autre extension"
+"Filter list, or another extension": "Liste de filtres ou autre extension",
+"Couldn’t reach the list’s site. Check your connection and try again": "Le site de la liste est injoignable. Vérifiez la connexion et réessayez",
+"The list’s site took too long to answer. Try again later": "Le site de la liste a mis trop de temps à répondre. Réessayez plus tard",
+"The download was damaged, or it isn’t text": "Le téléchargement est endommagé ou n’est pas du texte",
+"The browser couldn’t save this: {why}": "Le navigateur n’a pas pu enregistrer ceci : {why}",
+"Something went wrong: {why}": "Un problème est survenu : {why}",
+"Fari Guard can’t read its saved settings right now, so nothing was changed. Protection stays on": "Fari Guard ne peut pas lire ses paramètres enregistrés pour le moment, donc rien n’a été modifié. La protection reste active",
+"This item can’t be hidden": "Cet élément ne peut pas être masqué",
+"That list is no longer in Fari Guard": "Cette liste n’est plus dans Fari Guard",
+"Too many !#if lines inside one another": "Trop de lignes !#if imbriquées",
+"An !#else line is in the wrong place. It goes between !#if and !#endif": "Une ligne !#else est mal placée. Elle va entre !#if et !#endif",
+"An !#endif line has no !#if before it": "Une ligne !#endif n’a pas de !#if avant elle",
+"Fari Guard can’t read !#elif lines. Use !#else and another !#if": "Fari Guard ne peut pas lire les lignes !#elif. Utilisez !#else et un autre !#if",
+"An !#if line has no !#endif after it": "Une ligne !#if n’a pas de !#endif après elle",
+"The malware list wasn’t updated: {why}.": "La liste de sites malveillants n’a pas été mise à jour : {why}."
 }

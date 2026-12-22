@@ -97,7 +97,9 @@ test('a chosen language is saved, used by the next page and can be changed back'
   assert.equal(Lang.said('Unexpected list format for Turkish'),'Неожиданный формат списка: Турецкий.');
   assert.equal(Lang.said('Up to 10 lists can be added by link. Remove one first'),'По ссылке можно добавить не больше 10 списков. Сначала удалите один.');
   assert.match(Lang.said('Downloaded lists, My filters and saved sites need 31,000 rules, and the browser has room for 28,500. Turn off a list first.'),/31,000.*28,500/);
-  assert.equal(Lang.said('Something only the browser says'),'Something only the browser says.');
+  // The browser's own words come after a sentence of ours.
+  assert.equal(Lang.said('Something only the browser says'),'Что-то пошло не так: Something only the browser says.');
+  assert.equal(Lang.said('The browser couldn’t save this: IO error: disk full'),'Браузер не смог это сохранить: IO error: disk full.');
   await Lang.use('en');
   assert.equal(Lang.t('Remove'),'Remove');
 });

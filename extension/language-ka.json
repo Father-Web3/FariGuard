@@ -367,5 +367,19 @@
 "The browser can’t allow this service on its own": "ბრაუზერს მხოლოდ ამ სერვისის დაშვება არ შეუძლია",
 "Fari Guard doesn’t warn about this site": "ამ საიტზე Fari Guard არ აფრთხილებს",
 "A filter list": "ფილტრების სია",
-"Filter list, or another extension": "ფილტრების სია ან სხვა გაფართოება"
+"Filter list, or another extension": "ფილტრების სია ან სხვა გაფართოება",
+"Couldn’t reach the list’s site. Check your connection and try again": "სიის საიტს ვერ დავუკავშირდით. შეამოწმეთ ინტერნეტი და კვლავ სცადეთ",
+"The list’s site took too long to answer. Try again later": "სიის საიტმა დროულად არ უპასუხა. სცადეთ მოგვიანებით",
+"The download was damaged, or it isn’t text": "ჩამოტვირთული ფაილი დაზიანებულია ან ტექსტი არ არის",
+"The browser couldn’t save this: {why}": "ბრაუზერმა ეს ვერ შეინახა: {why}",
+"Something went wrong: {why}": "რაღაც შეფერხდა: {why}",
+"Fari Guard can’t read its saved settings right now, so nothing was changed. Protection stays on": "Fari Guard ახლა შენახულ პარამეტრებს ვერ კითხულობს, ამიტომ არაფერი შეცვლილა. დაცვა ჩართული რჩება",
+"This item can’t be hidden": "ამ ელემენტის დამალვა შეუძლებელია",
+"That list is no longer in Fari Guard": "ეს სია Fari Guard-ში აღარ არის",
+"Too many !#if lines inside one another": "ერთმანეთში ჩასმული !#if ხაზები ზედმეტად ბევრია",
+"An !#else line is in the wrong place. It goes between !#if and !#endif": "ხაზი !#else არასწორ ადგილასაა. ის !#if-სა და !#endif-ს შორის უნდა იყოს",
+"An !#endif line has no !#if before it": "ხაზს !#endif წინ არ უძღვის !#if",
+"Fari Guard can’t read !#elif lines. Use !#else and another !#if": "Fari Guard ვერ კითხულობს !#elif ხაზებს. გამოიყენეთ !#else და კიდევ ერთი !#if",
+"An !#if line has no !#endif after it": "ხაზს !#if არ მოსდევს !#endif",
+"The malware list wasn’t updated: {why}.": "მავნე საიტების სია არ განახლდა: {why}."
 }

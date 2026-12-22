@@ -367,5 +367,19 @@
 "The browser can’t allow this service on its own": "Tarayıcı bu hizmete tek başına izin veremiyor",
 "Fari Guard doesn’t warn about this site": "Fari Guard bu site için uyarmıyor",
 "A filter list": "Bir filtre listesi",
-"Filter list, or another extension": "Filtre listesi veya başka bir uzantı"
+"Filter list, or another extension": "Filtre listesi veya başka bir uzantı",
+"Couldn’t reach the list’s site. Check your connection and try again": "Listenin sitesine ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin",
+"The list’s site took too long to answer. Try again later": "Listenin sitesi çok geç yanıt verdi. Daha sonra yeniden deneyin",
+"The download was damaged, or it isn’t text": "İndirilen dosya bozuk veya metin değil",
+"The browser couldn’t save this: {why}": "Tarayıcı bunu kaydedemedi: {why}",
+"Something went wrong: {why}": "Bir sorun oluştu: {why}",
+"Fari Guard can’t read its saved settings right now, so nothing was changed. Protection stays on": "Fari Guard şu anda kayıtlı ayarları okuyamıyor, bu yüzden hiçbir şey değiştirilmedi. Koruma açık kalır",
+"This item can’t be hidden": "Bu öğe gizlenemez",
+"That list is no longer in Fari Guard": "Bu liste artık Fari Guard’da değil",
+"Too many !#if lines inside one another": "İç içe çok fazla !#if satırı var",
+"An !#else line is in the wrong place. It goes between !#if and !#endif": "Bir !#else satırı yanlış yerde. !#if ile !#endif arasında olmalı",
+"An !#endif line has no !#if before it": "Bir !#endif satırından önce !#if yok",
+"Fari Guard can’t read !#elif lines. Use !#else and another !#if": "Fari Guard !#elif satırlarını okuyamaz. !#else ve bir !#if daha kullanın",
+"An !#if line has no !#endif after it": "Bir !#if satırından sonra !#endif yok",
+"The malware list wasn’t updated: {why}.": "Kötü amaçlı site listesi güncellenmedi: {why}."
 }

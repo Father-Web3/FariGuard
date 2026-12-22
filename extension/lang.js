@@ -47,7 +47,8 @@ const Lang=(()=>{
     'Up to {n} lists can be added by link. Remove one first',
     'Downloaded lists, My filters and saved sites need {n} rules, and the browser has room for {max}. Turn off a list first',
     'Downloaded lists, My filters and saved sites need {n} redirect rules, and the browser allows {max}. Turn off a list first',
-    'Downloaded lists, My filters and saved sites need {n} regular-expression rules, and the browser allows {max}. Turn off a list first'];
+    'Downloaded lists, My filters and saved sites need {n} regular-expression rules, and the browser allows {max}. Turn off a list first',
+    'The browser couldn’t save this: {why}','Something went wrong: {why}'];
   let matchers;
   function why(message) {
     const text=String(message).replace(/\.$/,'');
@@ -59,7 +60,7 @@ const Lang=(()=>{
       const groups=match.exec(text)?.groups;
       if(groups) return t(pattern,groups.name?{...groups,name:name(groups.name)}:groups);
     }
-    return text;
+    return t('Something went wrong: {why}',{why:text});
   }
   const said=message=>{const text=why(message);return /[.!?…。！？]$/.test(text)?text:text+(code.startsWith('zh')?'。':'.');};
   // Sentences one after another. Chinese has no space between them.

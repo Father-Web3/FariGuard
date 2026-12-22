@@ -387,5 +387,19 @@
 "The browser can’t allow this service on its own": "Браузер не може дозволити лише цей сервіс",
 "Fari Guard doesn’t warn about this site": "Fari Guard не попереджає про цей сайт",
 "A filter list": "Список фільтрів",
-"Filter list, or another extension": "Список фільтрів або інше розширення"
+"Filter list, or another extension": "Список фільтрів або інше розширення",
+"Couldn’t reach the list’s site. Check your connection and try again": "Не вдалося зв’язатися із сайтом списку. Перевірте з’єднання й спробуйте знову",
+"The list’s site took too long to answer. Try again later": "Сайт списку надто довго не відповідав. Спробуйте пізніше",
+"The download was damaged, or it isn’t text": "Завантажений файл пошкоджено або це не текст",
+"The browser couldn’t save this: {why}": "Браузер не зміг це зберегти: {why}",
+"Something went wrong: {why}": "Щось пішло не так: {why}",
+"Fari Guard can’t read its saved settings right now, so nothing was changed. Protection stays on": "Зараз Fari Guard не може прочитати збережені налаштування, тому нічого не змінено. Захист працює",
+"This item can’t be hidden": "Цей елемент не можна сховати",
+"That list is no longer in Fari Guard": "Цього списку вже немає у Fari Guard",
+"Too many !#if lines inside one another": "Забагато вкладених рядків !#if",
+"An !#else line is in the wrong place. It goes between !#if and !#endif": "Рядок !#else стоїть не на місці. Він має бути між !#if і !#endif",
+"An !#endif line has no !#if before it": "Перед рядком !#endif немає !#if",
+"Fari Guard can’t read !#elif lines. Use !#else and another !#if": "Fari Guard не читає рядки !#elif. Використайте !#else і ще одне !#if",
+"An !#if line has no !#endif after it": "Після рядка !#if немає !#endif",
+"The malware list wasn’t updated: {why}.": "Список шкідливих сайтів не оновлено: {why}."
 }

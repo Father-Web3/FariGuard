@@ -367,5 +367,19 @@
 "The browser can’t allow this service on its own": "瀏覽器無法單獨允許此服務",
 "Fari Guard doesn’t warn about this site": "Fari Guard 不會對此網站發出警告",
 "A filter list": "過濾清單",
-"Filter list, or another extension": "過濾清單或其他擴充功能"
+"Filter list, or another extension": "過濾清單或其他擴充功能",
+"Couldn’t reach the list’s site. Check your connection and try again": "無法連線到清單的網站。請檢查網路連線後再試一次",
+"The list’s site took too long to answer. Try again later": "清單的網站回應時間過長。請稍後再試",
+"The download was damaged, or it isn’t text": "下載的檔案已損壞，或不是文字",
+"The browser couldn’t save this: {why}": "瀏覽器無法儲存：{why}",
+"Something went wrong: {why}": "發生問題：{why}",
+"Fari Guard can’t read its saved settings right now, so nothing was changed. Protection stays on": "Fari Guard 目前無法讀取已儲存的設定，因此未做任何變更。保護仍然開啟",
+"This item can’t be hidden": "無法隱藏此元素",
+"That list is no longer in Fari Guard": "該清單已不在 Fari Guard 中",
+"Too many !#if lines inside one another": "!#if 行巢狀過多",
+"An !#else line is in the wrong place. It goes between !#if and !#endif": "!#else 行的位置不對。它應在 !#if 和 !#endif 之間",
+"An !#endif line has no !#if before it": "!#endif 行前面沒有 !#if",
+"Fari Guard can’t read !#elif lines. Use !#else and another !#if": "Fari Guard 無法讀取 !#elif 行。請使用 !#else 和另一個 !#if",
+"An !#if line has no !#endif after it": "!#if 行後面沒有 !#endif",
+"The malware list wasn’t updated: {why}.": "惡意網站清單未更新：{why}。"
 }

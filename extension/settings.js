@@ -106,7 +106,8 @@ async function run(action,extras={}) {
   }
   if(key) waiting[key]--;
   apply(r,action);
-  if(action!=='info') note(t({update:'Domain list checked.',rollback:'Built-in domain list restored.',forget:'Site reset.',flag:'Saved.'}[action]||'Settings saved.'));
+  if(action==='update' && r.unchanged) note(Lang.join(t('Domain list checked.'),t('The malware list wasn’t updated: {why}.',{why:Lang.why(r.unchanged)})));
+  else if(action!=='info') note(t({update:'Domain list checked.',rollback:'Built-in domain list restored.',forget:'Site reset.',flag:'Saved.'}[action]||'Settings saved.'));
 }
 // Another Settings tab, or the toolbar button, changed something: show it.
 async function follow(changed) {
@@ -353,7 +354,8 @@ $('rulesFile').onchange=async()=>{
   if(!f) return;
   $('rulesFile').value='';
   if(f.size>800000) return note(t('File too large.'));
-  const text=await f.text();
+  let text;
+  try {text=await f.text();} catch(e) {return note(Lang.said(e.message));}
   if(text.length>200000) return note(t('Limit 200,000 characters.'));
   $('customRules').value=text;note(t('Review your text and select Apply filters to save it.'));
 };

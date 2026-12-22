@@ -260,6 +260,8 @@
   let unreadable=true;
   const UNREADABLE='Fari Guard can’t read its saved settings right now, so nothing was changed. Protection stays on.';
   const writable=()=>{if(unreadable) throw Error(UNREADABLE);};
+  // The reason comes from the browser, in English.
+  const unsaved=e=>{throw Error('The browser couldn’t save this: '+e.message);};
   async function readStored(waits,keys=['config','list','malware','prepared','checks']) {
     for(const wait of waits) {
       if(wait) await new Promise(done=>setTimeout(done,wait));
@@ -488,10 +490,12 @@
   // only: just these two lists or one of them. failed gets the names of those
   // that couldn't be downloaded.
   const update=(reset,only,failed)=>judged(refused=>updateDomains(refused,reset,only,failed));
+  // The reply says why the malware list wasn't updated, when it wasn't.
   async function updateDomains(refused,reset=false,only=['HaGeZi','malware'],failed=[]) {
     writable();
     if(updating) throw Error('Update in progress');
     updating=true;
+    let unchanged;
     try {
       // Use built-in list restores the domain list only. The malware list
       // keeps its newer download.
@@ -507,13 +511,13 @@
           if(candidate.version===pack.version) {delete refused.HaGeZi;return;}
           if(!Feeds.takes('HaGeZi',candidate.version,pack.version,known(),refused)) throw Error('Older list rejected');
           checks.over.HaGeZi=Feeds.surpassed(domainVersion(builtInList),known());
-          await db.set({list:raw,checks});pack=candidate;
+          await db.set({list:raw,checks}).catch(unsaved);pack=candidate;
         })().catch(note('HaGeZi'));
-        const malware=config.malware && only.includes('malware')?refreshMalware(refused).catch(note('malware')).catch(e=>console.warn('Malware list unchanged',e.message)):null;
+        const malware=config.malware && only.includes('malware')?refreshMalware(refused).catch(note('malware')).catch(e=>{console.warn('Malware list unchanged',e.message);unchanged=e.message;}):null;
         const [result]=await Promise.allSettled([domains,malware]);
         if(result.status==='rejected') {compile();throw result.reason;}
       }
-      compile();announce('config');return info();
+      compile();announce('config');return {...info(),unchanged};
     } finally {updating=false;}
   }
   async function changeLists(m) {
@@ -528,7 +532,7 @@
       const texts=await whole();
       const {index,next,unchanged}=await judged(refused=>Feeds.edit(texts,m,rules,refused));
       if(unchanged) return report();
-      await db.set({filters:next,prepared:null});
+      await db.set({filters:next,prepared:null}).catch(unsaved);
       saved=next;rules=index;facts=Feeds.facts(next);compile();prepareSoon();
       for(const page of pages.values()) delete page.injection;
       announce('filters');
@@ -567,7 +571,7 @@
   async function save(next) {
     writable();
     const previous=config.auto;
-    await db.set({config:next});config=next;compile();
+    await db.set({config:next}).catch(unsaved);config=next;compile();
     if(!config.cname) Aliases.clear();
     if(config.auto!==previous) await schedule();
     for(const id of pages.keys()) badge(id);
@@ -652,7 +656,7 @@
       return inject(id,{site});
     }
     if(!internal && m.action==='hide') {
-      if(typeof m.selector!=='string' || !m.selector || m.selector.length>800 || /[{}@;\\]|\/\*|\*\//.test(m.selector)) throw Error('Invalid selector');
+      if(typeof m.selector!=='string' || !m.selector || m.selector.length>800 || /[{}@;\\]|\/\*|\*\//.test(m.selector)) throw Error('This item can’t be hidden');
       const saved=next.hidden[site]||[];
       if(saved.length>=100) throw Error('100 hidden items reached');
       next.hidden[site]=[...new Set([...saved,m.selector])];
