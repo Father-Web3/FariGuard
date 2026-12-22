@@ -23,7 +23,7 @@ const stored=v=>Array.isArray(v)?v.map(stored):v && typeof v==='object'?Object.f
 // clears storage.session and the session rules.
 function profile() {
   const p={db:{},kept:{},files:[],reads:[],calls:[],dynamic:new Map(),session:new Map(),rulesets:new Set(['core','easylist','easyprivacy','georgian','hagezi','malware']),
-    url:'https://news.test/',alarms:[],downloads:[],failRead:()=>false,failWrite:()=>false,writes:[]};
+    url:'https://news.test/',alarms:[],downloads:[],failRead:()=>false,failWrite:()=>false,writes:[],removed:[]};
   p.quit=()=>{p.kept={};p.session.clear();};
   p.start=()=>{
     const listeners={};p.files=[];p.reads=[];p.calls=[];
@@ -56,7 +56,7 @@ function profile() {
       action:{setBadgeText:async()=>{},setBadgeBackgroundColor:async()=>{}},
       webRequest:{onErrorOccurred:event('error'),onBeforeRedirect:event('redirect')},
       webNavigation:{onCommitted:event('commit'),onCreatedNavigationTarget:event('new'),onBeforeNavigate:event('before')},
-      tabs:{onCreated:event('created'),onRemoved:event('closed'),get:async id=>({id,active:true,url:p.url})},
+      tabs:{onCreated:event('created'),onRemoved:event('closed'),get:async id=>({id,active:true,url:p.url}),remove:async id=>{p.removed.push(id);}},
       scripting:{insertCSS:async()=>{}}
     };
     const context=vm.createContext({chrome,console:{...console,error(){},warn(){}},structuredClone,setTimeout,clearTimeout,URL,TextEncoder,TextDecoder,atob,
@@ -414,6 +414,51 @@ test('once the browser stopped the worker, only filters for a whole host are sti
   const fresh=reports(again,1,page,'doc2');
   fresh.commit();fresh.block('https://cdn.plain.test/a/widget-7.js','script');await again.settled();
   assert.deepEqual(named(await again.visit('explain',page))['cdn.plain.test|script'],[['linked','Linked','/widget-*.js$third-party',true]]);
+});
+
+// The order of events in Chrome 145, 159 and 161 for window.open('about:blank')
+// with an address set later: the new tab, a navigation to about:blank, then
+// the one to the address.
+const popups=async()=>{
+  const p=profile(), w=p.start();
+  const start=()=>w.listeners.commit({tabId:1,frameId:0,url:'https://news.test/',documentId:'news'});
+  await w.send('info');start();await w.settled();
+  const go=async(url,worker=w)=>{
+    p.url=url==='about:blank'?undefined:url;
+    worker.listeners.before({tabId:9,frameId:0,url});worker.listeners.commit({tabId:9,frameId:0,url,documentId:url});await worker.settled();
+  };
+  const open=async(url='about:blank')=>{w.listeners.new({tabId:9,sourceTabId:1,url});await w.settled();await go('about:blank');};
+  return {p,w,go,open};
+};
+test('a pop-up that opens blank and then goes to an ad site closes',async()=>{
+  for(const first of ['about:blank','']) {
+    const {p,w,go,open}=await popups();
+    await open(first);
+    assert.deepEqual(p.removed,[],'blank so far');
+    await go('https://doubleclick.net/');
+    assert.deepEqual(p.removed,[9]);
+    const {popups:count,rows}=await w.read('https://news.test/');
+    assert.equal(count,1);assert.deepEqual(rows.map(r=>r.key),['doubleclick.net|popup']);
+  }
+});
+test('it closes too when Chrome stopped the worker while it was blank',async()=>{
+  const {p,go,open}=await popups();
+  await open();
+  await new Promise(done=>setTimeout(done,350));
+  const next=p.start();
+  await go('https://doubleclick.net/',next);
+  assert.deepEqual(p.removed,[9]);
+});
+test('a blank pop-up stays when it goes to a normal site, also when that leaves for an ad site later',async()=>{
+  const {p,go,open}=await popups();
+  await open();await go('https://shop.test/');await go('https://doubleclick.net/');
+  assert.deepEqual(p.removed,[]);
+});
+test('a blank pop-up stays when the page that opened it is gone',async()=>{
+  const {p,w,go,open}=await popups();
+  await open();w.listeners.commit({tabId:1,frameId:0,url:'https://news.test/next',documentId:'next'});await w.settled();
+  await go('https://doubleclick.net/');
+  assert.deepEqual(p.removed,[]);
 });
 
 test('a profile shows as the cause only when no list matches, and a trial that didn’t help is remembered',async()=>{
