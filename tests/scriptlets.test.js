@@ -95,7 +95,7 @@ for(const folder of folders) {
   });
 
   test(folder+': limits for one site, in one list and in all',()=>{
-    const many=n=>Array.from({length:n},(_,i)=>'news.test##+js(set-cookie, a'+i+', 1)').join('\n');
+    const many=n=>Array.from({length:n},(_,i)=>'news.test##+js(set-cookie, a'+i+'x, 1)').join('\n');
     assert.equal(of(many(100)).site.length,40);
     const {stats}=Filters.compile({Personal:many(100)});
     assert.equal(stats.Personal.limited,60);
