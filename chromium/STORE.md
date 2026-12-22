@@ -24,6 +24,7 @@ Text and answers to paste when submitting `FariGuard-chromium.zip`. The same ZIP
 > • 23 more lists one switch away, for cookie notices, social buttons, annoyances and 11 regions, or add any list by its link.
 > • Lists update once a day from their publishers. Turn that off and every list stays at the copy it has, with no one contacted.
 > • In 12 languages: English, German, Spanish, French, Georgian, Polish, Portuguese (Brazil), Turkish, Russian, Ukrainian and Chinese (Simplified and Traditional).
+> • Optional cookie lists hide cookie notices, and on some sites answer them by saving a cookie or a note there. Some answers refuse, some accept. You turn these lists on yourself.
 > • Hide any element by hand, block or allow whole domains, and write your own filters.
 >
 > Free and open source under GPLv3: https://github.com/Father-Web3/FariGuard
@@ -48,10 +49,10 @@ Text and answers to paste when submitting `FariGuard-chromium.zip`. The same ZIP
 | alarms | Runs the daily filter list check and ends Fix this site trials on time. |
 | webNavigation | Knows when a page starts in a tab, to apply that site's profile and element hiding, and to close pop-ups that open blocked sites. |
 | webRequest | Observes which requests the rules blocked, for the blocked count and the Fix this site list, and where a pop-up that opened blank or on a page of the same site goes, to close it if that is a blocked site. It doesn't block or change requests. |
-| scripting | Inserts the stylesheet that hides ad containers and elements the user hid. |
+| scripting | Inserts the stylesheet that hides ad containers and elements the user hid, and starts small functions from the package on pages that a filter names, for example to answer a cookie notice or stop a script that looks for ad blockers. |
 | Host permission (all sites) | Blocking, element hiding and Fix this site work on every site, and filter lists download from their publishers and from links the user adds. |
 
-**Remote code:** No. Fari Guard runs only code in its package. Filter lists are data, read by its own parser.
+**Remote code:** No. Fari Guard runs only code in its package. Filter lists are data, read by its own parser. A filter can pick one of the fixed functions in `page-fixes.js` by name and give it a few values of a strict form (`scriptlets.js`). All logic is in the package. See [REVIEW.md](REVIEW.md#scriptlets).
 
 **Data usage:** Collects none of the listed data types. Report a problem opens a filled-in GitHub issue in a new tab after a click. The user sees the whole text first, and the site is named only if they tick a box. Confirm all three certifications: no selling, no use unrelated to the single purpose, no use for credit decisions.
 

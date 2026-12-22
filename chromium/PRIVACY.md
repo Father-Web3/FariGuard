@@ -20,9 +20,13 @@ The domain list, EasyList, EasyPrivacy, Fari List and the malware list come insi
 - **Daily list checks** are on by default. About once a day Fari Guard downloads the lists that are on from their publishers: easylist.to (EasyList, EasyPrivacy), raw.githubusercontent.com (HaGeZi, Fari List and AdGuard's lists, including AdGuard's copies of Peter Lowe's and Fanboy's lists), secure.fanboy.co.nz (EasyList Cookie List) and malware-filter.gitlab.io (the malware list, unless malware protection is off). Turn off **Check daily for list updates** in Settings to contact no one. Lists already downloaded stay in use at the copy they have, and the rest use the built-in one. **Check for updates** and **Update all lists** then run only when you press them.
 - **Lists added by link** download from the address you enter, when you add them, when you press Update and with the daily check. Only HTTPS addresses are accepted.
 - These downloads carry no cookies, no referrer, no page addresses, no browsing history and no settings. The list host sees normal connection details, such as your IP address.
-- Filter lists are data. Fari Guard reads them with its own parser, skips rules that would run code on a page, and never installs code from them.
+- Filter lists are data. Fari Guard reads them with its own parser and never installs or runs code from them. A list can only pick one of the small functions inside Fari Guard and give it checked values.
 
 The Support link in Settings opens fatherlab.dev/donate in a new tab only when you click it. Fari Guard sends nothing there.
+
+## What is saved on websites
+
+**Page fixes.** Filter lists can ask for small functions inside Fari Guard on the sites they name. Some of them save an answer on the site: a cookie, which goes when the browser closes, or a note in the site's own storage, which stays until you clear the site's data. Each is a plain word such as `true` or `rejected`, or a small number, the same for everyone, and says nothing about you. The site can read it, as it could if you had answered its notice yourself. The lists that do this most are AdGuard Cookie Notices and Fanboy's Annoyances, for cookie notices. About a third of these answers refuse or allow only what is needed. The others save a word such as `true` or `1`, which on some sites means that you saw the notice and on others that you accept. Fari Guard doesn't confirm your age or agree to terms of use. EasyPrivacy, on by default, saves such a word on seven sites. No function reads what a site has saved for anyone, or sends anything. In a private window the answers go with the window. To stop them, turn the list off, or set the site to **Off**, and clear the site's data.
 
 ## Reports
 

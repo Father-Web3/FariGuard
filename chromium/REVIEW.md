@@ -28,6 +28,7 @@ done
 | File in `chromium/src/` | Compared with Firefox |
 | --- | --- |
 | `background.js` | Rewritten as a service worker. Start here. |
+| `fixes.js` | Its own in each build. Starts the functions a scriptlet names: `scripting.executeScript` here, `contentScripts.register` in Firefox. |
 | `dnr.js` | New. Turns filters and settings into declarativeNetRequest rules. |
 | `compat.js` | New. `browser.*` from `chrome.*`, including promise replies from `runtime.onMessage`. |
 | `explain.js` | New. Finds the filter behind a blocked request, for Fix this site. |
@@ -38,7 +39,7 @@ done
 | `popup.*`, `style.css` | Best matches, inherited profiles and their one style, the shim script tag. |
 | `engine.js`, `syntax.js`, `blocked.*` | Small changes: an export, `env_chromium`, prepared suffixes, how the warning page reads the address. |
 | `manifest.json` | Manifest V3. |
-| `backup.js`, `causes.js`, `content.js`, `cosmetics.js`, `lang.js`, `layout.js`, `report.js`, `restore.js`, `welcome.js`, `language-*.json`, lists | Identical to Firefox. `dns.js` isn't included. |
+| `backup.js`, `causes.js`, `content.js`, `cosmetics.js`, `lang.js`, `layout.js`, `page-fixes.js`, `report.js`, `restore.js`, `scriptlets.js`, `welcome.js`, `language-*.json`, lists | Identical to Firefox. `dns.js` isn't included. |
 
 ## How blocking works
 
@@ -69,7 +70,7 @@ The service worker handles what rules can't: element hiding, on the page and in 
 
 1. **`sync()` in `background.js`.** Slot bookkeeping, the budget check, falling back to packaged EasyList or EasyPrivacy when downloads don't fit, reconciling with Chrome's live rules, and the order of the rule-set switch-over. `save()` and `commit()` bring back the previous settings and rules when Chrome refuses them or they can't be saved. `sync()` records what it is about to change as unknown before it touches Chrome's rules, and trusts a recorded list only while Chrome holds as many of its rules as were put in.
 2. **Rule conversion in `dnr.js` (`fromFilter`).** urlFilter is the filter's own pattern, with `||*` and `|*` trimmed. Plain `||domain^` filters merge into one rule per option set. A `*` in a host goes to Chrome as it is written. Skipped: sites under any ending (`domain=name.*`), pop-up-only filters (the worker handles those). `$all` becomes one subresource rule plus one page rule.
-3. **Lists added by link (`feeds.js`: `linkAddress`, `readLink`, `edit` → `addLink`).** HTTPS only, no credentials in the URL, the address after any redirects must still be HTTPS, 8 MB cap, up to 10 lists. A download must look like an Adblock-style list (`[Adblock` header or `! Title:` style lines), or be at least 90% hosts or domain lines. Those become `||domain^`. A web page or loose text is refused, because single words would otherwise become match-anywhere URL patterns. The lists are data only: scriptlets and JavaScript are never run.
+3. **Lists added by link (`feeds.js`: `linkAddress`, `readLink`, `edit` → `addLink`).** HTTPS only, no credentials in the URL, the address after any redirects must still be HTTPS, 8 MB cap, up to 10 lists. A download must look like an Adblock-style list (`[Adblock` header or `! Title:` style lines), or be at least 90% hosts or domain lines. Those become `||domain^`. A web page or loose text is refused, because single words would otherwise become match-anywhere URL patterns. The lists are data only. Scriptlets in them are skipped, and JavaScript is never run.
 4. **`compat.js`.** Listener wrapping, `this` binding, and errors returned as `{error}`.
 5. **Permissions.** `declarativeNetRequest`, `storage`, `unlimitedStorage`, `alarms`, `webNavigation`, `webRequest` (observe only), `scripting`, host access to all sites. No `tabs` (host access covers `tab.url`), no `declarativeNetRequestFeedback`. Justifications are in `chromium/STORE.md`.
 
@@ -89,6 +90,7 @@ Differences in what happens to a request are listed in [`tests/shared/decisions.
 - Link cleaning removes a fixed list of parameters, every common `utm_` name included. Firefox matches any `utm_` parameter.
 - `$badfilter` in My filters cancels rules in downloaded and linked lists, not in the packaged rule sets. Use an `@@` exception for those.
 - Under Strict, Maximum, Streaming and Custom, a blocked tag script isn't swapped for its stand-in. Firefox swaps it. The stand-ins sit below `@@` exceptions so that a user's exception always wins.
+- Scriptlets start a few milliseconds after the page. Firefox runs them before any script of the page. See [Scriptlets](#scriptlets).
 - Continue anyway allows every request to that host in that tab. On Firefox, filters still apply to that host's own requests.
 
 ## Build and test
@@ -289,5 +291,38 @@ Speed: waking takes 47 ms (47 before) and adding a filter 20 ms (20). The popup 
 **The first language** (`welcome.js`, `first()` in `lang.js`). When Fari Guard is installed and nothing is saved yet, the worker sets `offer`. Until someone answers or chooses a language, the popup and Settings show one question in the browser's language and in English. An answer is an ordinary language choice, so it needs no record of its own, and later opens load nothing more. Installs from before 0.7.0 have no `offer` and aren't asked.
 
 **Report a problem** (`report.js`). `Report.make()` is a pure function: what the popup knows goes in, the text and the address of a new GitHub issue come out. `namesSite()` decides whether a host or a filter has the site's name in it: its address, any name in it other than the ending, also written with other hyphens. Those are replaced as a whole. The person's own filters and the titles of lists they added are never in it. The text sits in a code block without backticks, line breaks or text direction marks from outside, so nothing in it can address someone on GitHub. The address stays under 7,000 characters, and rows that don't fit are counted. `tabs.create` runs only on the click on Open on GitHub.
+
+### Scriptlets
+
+A filter such as `news.example##+js(set-cookie, cookie_consent, rejected)` asks for one of 21 functions. All of them are in `page-fixes.js`, in the package, and are original code.
+
+**The store rule.** [Additional Requirements for Manifest V3](https://developer.chrome.com/docs/webstore/program-policies/mv3-requirements) lets an extension load data from outside, "but these external resources must not contain any logic". It names as violations running a fetched string, and "building an interpreter to run complex commands fetched from a remote source". It allows "a remote configuration file for [...] determining enabled features, where all logic for the functionality is contained within the extension package". Mozilla's [add-on policies](https://extensionworkshop.com/documentation/publish/add-on-policies/) say that add-ons "must be self-contained and not load remote code for execution". So a line picks one function by name and gives it a few values. Lines can't be combined, ordered or made to depend on each other, no function takes code, and no regular expression is made from a list.
+
+**The way of a filter.** `parse()` in `rules.js` sees `+js(` and asks `Scriptlets.parse()`. That finds the function by name and hands it the values. Each function has its own reader, which gives plain data back, or `undefined` for anything it doesn't know. `Filters.scripts(site)` gives what is left for a site after exceptions. `inject()` in `background.js` passes it to `fixes.run()` when a page commits, before anything else. That calls `scripting.executeScript` with `func` from the package and the values as `args`, for that `documentId`. Cookies, storage and `remove-node-text` run in the isolated world, where the page can't reach them, and the rest in the main world. `remove-class` and `remove-attr` are the operations `content.js` had before.
+
+**What a harmful list could do**, on any site, a bank's too:
+
+| Function | The worst it can do |
+| --- | --- |
+| Cookies, storage | Save a harmless word under a name the list chooses: accept a cookie notice, change a preference. Not sign someone out or set a token: such names are refused, and a value the site saved stays. |
+| `set-constant` | Switch a flag of the page's own scripts, or make one of their functions do nothing. That can break the page or skip a check it makes in the browser, which a server has to repeat anyway. Not the browser's own functions, and not names like `sanitize` or `csrf`. |
+| `abort-*`, `remove-node-text`, timers, listeners | Stop scripts, like a request filter that blocks them. A page can break. |
+| `adjust-*` | Make a timer run up to 1,000 times sooner, so that a page asks its server more often. |
+| `prevent-fetch`, `no-xhr-if` | Make the page believe that reading something gave an empty answer. Not for POST, so a payment is never shown as sent when it wasn't. |
+| `no-window-open-if` | Stop a sign-in window from opening. |
+| `json-prune` | Leave out a part of data on the page, as a hiding filter can. |
+| `remove-class`, `remove-attr` | Show or disable something. Not attributes that protect a page, such as `sandbox`, `integrity`, `nonce` or `rel`. |
+
+None of them reads a value out, sends anything, opens an address or runs text. Lists added by link can't use them at all.
+
+**The page.** The functions leave no global name, no attribute and no address of the extension behind. Wrapped functions are proxies, so they read as native code. The values are in a closure.
+
+**Order.** In Chrome the functions start about 4 ms after the document. In 520 test pages with Chrome 161 and 145 that was before the first script from a file in all but one, and never before an inline script in the first part of the page. Packaged scripts registered for a site would be earlier, but can't be given values.
+
+**Loading again.** `set-cookie-reload` asks the worker, which reloads a page once for each site and tab, only when a filter for the site asks for it, and never one that came from a form.
+
+**Speed.** A page without scriptlets costs one more look at the filters for its host. With AdGuard Base, AdGuard Cookie Notices and Fanboy's Annoyances on, pages load as fast as before, with and without scriptlets. The packaged index grows by 13 KB.
+
+**Where to look hardest for scriptlets.** The readers in `scriptlets.js`, above all `answer`, `guarded`, `personal` and `needle()`, then `place()` and `reach()` in `page-fixes.js`.
 
 **Where to look hardest.** `read()` in `backup.js`, `keep()` and `adopt()` in `feeds.js`, `apply()`, `injectFrame()` and `popupGoes()` in `background.js` and `namesSite()` in `report.js`.
