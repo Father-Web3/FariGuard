@@ -220,17 +220,30 @@ const Feeds=(()=>{
       return index;
     }
   }
-  function report(saved,index) {
+  // What the worker needs to know about the lists in use, so that waking up
+  // doesn't mean reading their text: which are on, a fingerprint of each,
+  // whether it is the packaged copy, and its $badfilter lines. My filters is
+  // left out, because its text is always at hand. describe(body) returns the
+  // fingerprint and the $badfilter lines.
+  function facts(saved,describe) {
     const builtIn={};
     for(const name of Object.keys(bundled)) {
       if(!packaged[name]) continue;
       const text=current(saved,name);
       builtIn[name]={version:String(version(packaged[name])),inUse:!!text && text===packaged[name]};
     }
-    return {custom:saved.custom,ge:saved.ge,enabled:active(saved),builtIn,
+    const {Personal,...input}=sources(saved);
+    return {enabled:active(saved),builtIn,used:Object.entries(input).map(([name,body])=>
+      [name,{...describe(body),packaged:body===(name==='Georgian'?georgian:packaged[name])}])};
+  }
+  function report(saved,index,{enabled,builtIn}) {
+    return {custom:saved.custom,ge:saved.ge,enabled,builtIn,
       available:Object.keys(catalog),stats:index.stats,dates:saved.dates,failures:index.failures||{},
       links:Object.entries(saved.links||{}).map(([name,l])=>({name,label:l.title,url:l.url})),
       catalog:Object.entries(catalog).map(([name,c])=>({name,group:c.group,label:c.label,home:c.home}))};
+  }
+  function checkPersonal(custom) {
+    if(typeof custom!=='string' || custom.length>200000) throw Error('Personal filters exceed 200,000 characters');
   }
   async function edit(saved,m,before) {
     const next={...saved,lists:{...saved.lists},dates:{...saved.dates},off:{...saved.off},links:{...saved.links}};
@@ -248,7 +261,7 @@ const Feeds=(()=>{
       if(!linked(saved,m.name)) throw Error('Unknown list');
       delete next.links[m.name];delete next.lists[m.name];delete next.dates[m.name];
     } else if(m.action==='rules') {
-      if(typeof m.custom!=='string' || m.custom.length>200000) throw Error('Personal filters exceed 200,000 characters');
+      checkPersonal(m.custom);
       next.custom=m.custom;
     } else if(m.action==='georgian') {
       next.ge=m.ge===true;
@@ -339,7 +352,7 @@ const Feeds=(()=>{
     const updated=fresh.filter(n=>!weak.includes(n));
     return {index,next,errors,updated};
   }
-  return {build,restore,report,edit,refresh,readBase,install,active,readMalware,downloadMalware,upgrade,
+  return {build,restore,facts,checkPersonal,report,edit,refresh,readBase,install,active,readMalware,downloadMalware,upgrade,
     sources,current,useCompiler,followRedirects,readLink,linkAddress,bundled:Object.freeze({...bundled}),MAX_LINKS};
 })();
 if(typeof module!=='undefined') module.exports=Feeds;

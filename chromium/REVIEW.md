@@ -1,10 +1,10 @@
-# Fari Guard for Chromium 0.4.2: review guide
+# Fari Guard for Chromium 0.4.3: review guide
 
 The Chromium (Manifest V3) build of Fari Guard, for Chrome, Edge, Brave, Opera and Vivaldi 130+.
 
 - First pull request: https://github.com/Father-Web3/FariGuard/pull/27
 - Browse the code: https://github.com/Father-Web3/FariGuard/tree/main/chromium
-- What changed after the review of 0.4.1: see [the last section](#changes-after-the-review-of-041).
+- What changed after the review of 0.4.1: see [its section](#changes-after-the-review-of-041). The speed work in 0.4.3 is in [the last section](#speed-in-043).
 - Get it locally:
 
 ```sh
@@ -13,7 +13,7 @@ cd FariGuard
 node chromium/build.js     # Node 18+, no dependencies
 ```
 
-The build writes `chromium/dist/unpacked/`. To install it, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and pick that folder. The build is deterministic. With 0.4.2, the store package `chromium/dist/FariGuard-chromium.zip` has SHA-256 `fc56d16b375c4b95ebf810a777584dd08bef2bb396e0a24eccbf8d29915f3f6f`. The source files check out with LF line endings on every system, so a Windows checkout gives the same bytes.
+The build writes `chromium/dist/unpacked/`. To install it, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and pick that folder. The build is deterministic. With 0.4.3, the store package `chromium/dist/FariGuard-chromium.zip` has SHA-256 `9b8967af23f381ee91b459d2fc273aa6a711d34d7ce60712b654eb993646c243`. The source files check out with LF line endings on every system, so a Windows checkout gives the same bytes.
 
 ## Scope
 
@@ -43,7 +43,7 @@ done
 Chromium extensions can't cancel requests from JavaScript. Chrome blocks from rules in three layers:
 
 1. **Packaged rule sets** (`build.js` → `rules/*.json`), 13,089 rules on by default: `core` (Fari Guard's built-in ad domains, ad-path regex, 6 stand-in redirects), `easylist` 3,740, `easyprivacy` 9,325, `georgian` 14, `hagezi` (one rule, 91,545 domains), `malware` (one rule, 2,309 hosts). `easylist-documents` and `easyprivacy-documents` hold `$document` rules and are off unless page-visit blocking is on.
-2. **Dynamic rules**, written by `sync()` in `background.js`. Slot 0 holds the rules made from settings (`Dnr.settings`). Every list that runs as dynamic rules gets its own slot of 100,000 IDs: My filters, optional lists, lists added by link, and newer downloads of EasyList, EasyPrivacy, HaGeZi and the malware list. Each list compiles on its own, with the `$badfilter` lines of the others, so no list's rules depend on which lists come before it. A newer download replaces its packaged set, and new rules go in before the old set turns off. Removals come from the rules Chrome actually holds (`getDynamicRules`), and every regular expression is checked with `isRegexSupported` before it is added. The budget is 28,500 rules (Chrome allows 30,000; 1,500 stay free), 5,000 redirects and 1,000 regexes.
+2. **Dynamic rules**, written by `sync()` in `background.js`. Slot 0 holds the rules made from settings (`Dnr.settings`). Every list that runs as dynamic rules gets its own slot of 100,000 IDs: My filters, optional lists, lists added by link, and newer downloads of EasyList, EasyPrivacy, HaGeZi and the malware list. Each list compiles on its own, with the `$badfilter` lines of the others, so no list's rules depend on which lists come before it. A newer download replaces its packaged set, and new rules go in before the old set turns off. In a full check, removals come from the rules Chrome actually holds (`getDynamicRules`), and every regular expression is checked with `isRegexSupported` before it is added. The budget is 28,500 rules (Chrome allows 30,000; 1,500 stay free), 5,000 redirects and 1,000 regexes.
 3. **Session rules** for one tab: Fix this site trials and Continue anyway on the malware page. One more session rule upgrades Fari Guard's own `http://` requests to HTTPS, so a list link that redirects through plain http never sends anything in the clear.
 
 Priorities in `dnr.js` follow the order of decisions in Firefox's `engine.js`. At equal priority Chrome ranks allow above block above redirect.
@@ -61,7 +61,7 @@ Priorities in `dnr.js` follow the order of decisions in Firefox's `engine.js`. A
 | Local stand-in scripts | 1001 | redirect: beats a plain block, loses to any `@@` exception |
 | Link cleaning | 100 / 101 | redirect / allow signed links |
 
-The service worker handles what rules can't: element hiding (`scripting.insertCSS`, user origin), closing pop-ups (`webNavigation`), the blocked count and the Fix this site list (`webRequest.onErrorOccurred` with `ERR_BLOCKED_BY_CLIENT`, read only). Per-tab state goes to `storage.session`, so it survives Chrome stopping the worker. On wake the worker compiles only the element-hiding and `$popup` lines, about 120 ms instead of 440 ms, because network rules already live in Chrome.
+The service worker handles what rules can't: element hiding (`scripting.insertCSS`, user origin), closing pop-ups (`webNavigation`), the blocked count and the Fix this site list (`webRequest.onErrorOccurred` with `ERR_BLOCKED_BY_CLIENT`, read only). Per-tab state goes to `storage.session`, so it survives Chrome stopping the worker. On wake the worker reads a prepared index of the element-hiding and `$popup` lines instead of compiling them, because network rules already live in Chrome. See [Speed in 0.4.3](#speed-in-043).
 
 ## Where to look hardest
 
@@ -87,12 +87,12 @@ The service worker handles what rules can't: element hiding (`scripting.insertCS
 ## Build and test
 
 ```sh
-node --test chromium/tests/*.test.js          # 38 unit tests
+node --test chromium/tests/*.test.js          # 45 unit tests
 node chromium/build.js                         # chromium/dist/unpacked/, ZIP, SHA256SUMS
 python3 -m venv .venv && .venv/bin/pip install playwright==1.66.1
 .venv/bin/python -m playwright install chromium
 sudo sysctl -w net.ipv4.ip_unprivileged_port_start=0   # the test serves on 80 and 443
-.venv/bin/python chromium/tests/chrome.py      # 88 checks in a real Chromium
+.venv/bin/python chromium/tests/chrome.py      # 96 checks in a real Chromium
 ```
 
 `chrome.py` checks:
@@ -106,10 +106,11 @@ sudo sysctl -w net.ipv4.ip_unprivileged_port_start=0   # the test serves on 80 a
 - My filters;
 - refusing a list over the rule limit with nothing changed;
 - a newer EasyList replacing the packaged set;
-- the worker being stopped and woken;
+- the worker being stopped and woken, also right after a filter was saved;
+- text filters on a page that keeps loading;
 - two Settings tabs, a save that fails, profiles inherited by subdomains, exact-host exceptions, page visits, the age notice, and the popup in a window without a website.
 
-All 88 pass in Chromium 159, also with `topDomains` turned off to act like Chrome 130 to 144. The Chromium workflow runs them in Playwright's current Chromium and in Chrome 130, the oldest version the manifest allows.
+All 96 pass in Chromium 159, also with `topDomains` turned off to act like Chrome 130 to 144. The Chromium workflow runs them in Playwright's current Chromium and in Chrome 130, the oldest version the manifest allows.
 
 To try it by hand, load `chromium/dist/unpacked/` as above. The worker's console is under **Inspect views: service worker** on the extension's card.
 
@@ -157,4 +158,38 @@ Each finding was reproduced first: 15 of the new checks in `chrome.py` fail on t
 | P2. Rule count and list counts go stale. Every unexplained block is called a filter list. | Counts follow each reply and drop removed lists. The reason reads "Filter list, or another extension". | `chrome.py`, `worker.test.js`. |
 | Release. | `.github/publish-release.sh` tells a missing release or tag (404) from an API error, resolves annotated tags, and checks the tag after publishing. The build checks the malware list with the extension's own reader. | |
 
-Not changed: a worker wake still takes about a quarter of a second, and a personal filter about a third. The review's speed ideas are for a later version.
+The review's speed ideas are in 0.4.3, below.
+
+## Speed in 0.4.3
+
+Measured in Chromium 159 on a two-core Linux machine, 0.4.2 and 0.4.3 taking turns, from a message in Settings to its answer. Medians:
+
+| | 0.4.2 | 0.4.3 |
+| --- | --- | --- |
+| Wake, fresh install | 228 ms | 39 ms |
+| Wake, after a daily update | 313 ms | 37 ms |
+| Add a filter, fresh install | 426 ms | 17 ms |
+| Add a filter, after a daily update | 816 ms | 20 ms |
+| The same with the worker asleep | 1,367 ms | 76 ms |
+
+After one daily update the downloaded lists run as about 13,000 dynamic rules that hold 190,000 domains. Reading them back took Chrome 240 ms on every wake and every save, and rewriting them 440 ms on every save. Compiling was the smaller part.
+
+**What changed.**
+
+1. **A prepared index** (`Filters.prepare` and `Filters.load` in `rules.js`). The compiled element-hiding and pop-up rules as text: where each filter is looked up, and its original line, which is parsed again the first time something asks for it. The build writes one for the packaged lists (`prepared/`). The worker saves its own when lists change.
+2. **A record for waking up** (`wake` in `storage.local`): the lists in use with a fingerprint of each, their `$badfilter` lines, versions and counts, and My filters. It is written in the same storage call as what it describes. List texts, HaGeZi and the malware hosts load when something needs them.
+3. **My filters compile alone** and go in front of the index of the other lists (`Filters.join`). A `$badfilter` line in the old or new text takes the full path, because it reaches into other lists.
+4. **Chrome's rules are read back once per browser session**, not on every wake. `settled` in `storage.session` says that Chrome and storage agree. It is removed before anything changes in either, and set when no change is under way, so a worker that was stopped in the middle is followed by a full check.
+5. **Added filters work as session rules first** when downloaded lists are among the dynamic rules, and move to the dynamic rules in the background. Only when every earlier line is still there; anything else waits for Chrome.
+6. **Page checks** (`matcher` in `content.js`) search the added and changed parts of a page, and the whole page when a selector looks at siblings, contents or state.
+
+**Where to look hardest.** `changing()`, `unsettle()` and the end of `sync()`: when `settled` goes and comes back. `goAhead()`: when a session rule may stand in for a dynamic one. `recall()`, `rebuild()` and `verify()`: when the record may be used.
+
+**How it was compared with 0.4.2.** No difference was found in:
+
+- 514,348 requests made from every filter in the built-in lists, and the page styles of the 10,902 sites they name;
+- random sequences of edits, toggles, downloads, updates, linked lists, profiles, worker stops and browser restarts, comparing Chrome's rules, page styles, closed pop-ups and Settings after each step;
+- the same with the worker stopped at a random storage or browser call in the middle of a change, comparing what the next worker ends up with;
+- 11,700 checks of randomly changing pages, comparing the page's HTML.
+
+Not the same on purpose: rules that Chrome lost for some other reason come back at the next browser start instead of the next wake, and when a filter of yours is also in a built-in list, Settings counts it in both.

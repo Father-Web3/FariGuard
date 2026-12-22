@@ -360,6 +360,33 @@ const Dnr=(()=>{
     }
     return {set,version};
   }
+  const hashText=text=>{
+    let h=0x811c9dc5;
+    for(let i=0;i<text.length;i++) {h^=text.charCodeAt(i);h=Math.imul(h,0x01000193);}
+    return (h>>>0).toString(36)+':'+text.length;
+  };
+  // What the worker keeps about a list instead of its text: a fingerprint,
+  // its active $badfilter lines, and how much it adds to the limits that
+  // cover all lists together. Regular expressions are counted generously,
+  // conditions and duplicates included.
+  function describe(body,syntax,filters) {
+    let lines=0,regexes=0;
+    for(let start=0;start<body.length;) {
+      const end=body.indexOf('\n',start), stop=end<0?body.length:end;
+      lines++;
+      // /expression/ or /expression/$options, with or without @@.
+      const c=body.charCodeAt(start)===64?start+2:start;
+      if(body.charCodeAt(c)===47 && /^(?:@@)?\/.+\/(?:\$[^/]*)?$/.test(body.slice(start,stop).trim()) &&
+        filters.parse(body.slice(start,stop).trim())?.compiled) regexes++;
+      start=stop+1;
+    }
+    return {hash:hashText(body),bad:badfilters(body,syntax),lines,regexes};
+  }
+  // The prepared index a set of lists needs: their fingerprints, in order,
+  // and the $badfilter lines of My filters.
+  const indexKey=(used,bad)=>hashText(JSON.stringify([used.map(([name,f])=>[name,f.hash]),bad]));
+  const slimSources=(input,bad)=>({...(bad?{Personal:bad}:{}),
+    ...Object.fromEntries(Object.entries(input).map(([name,body])=>[name,slimList(body)]))});
   // Active $badfilter lines only: respects !#if / !#else / !#endif so a
   // cancellation inside an inactive branch never disables rules in another list.
   function badfilters(body,syntax) {
@@ -376,10 +403,12 @@ const Dnr=(()=>{
     return out.join('\n');
   }
   const number=(rules,base=0)=>rules.map((r,i)=>({id:base+i+1,...r}));
+  // The numbers number() gives to that many rules.
+  const ids=(base,length)=>Array.from({length},(_,i)=>base+i+1);
   // How many dynamic rules a slot uses and which are unsafe (redirects).
   const unsafe=rules=>rules.filter(r=>!['block','allow','allowAllRequests'].includes(r.action.type)).length;
 
   return {P,SLOT,ALL,fromFilter,group,compileLists,resourceFiles,domainRule,adPaths,settings,trial,pass,number,unsafe,
-    cleanRule,signedRules,trackingParams,isDomain,isHost,isSite,names,governing,entityRegex,wildcardRegex,slimLine,slimList,trustedDomains,badfilters};
+    cleanRule,signedRules,trackingParams,isDomain,isHost,isSite,names,governing,entityRegex,wildcardRegex,slimLine,slimList,trustedDomains,badfilters,ids,hashText,describe,indexKey,slimSources};
 })();
 if(typeof module!=='undefined') module.exports=Dnr;

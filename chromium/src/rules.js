@@ -522,7 +522,9 @@ const Filters = (() => {
       if(!partial.size || !rule.sites || rule.selector) return false;
       const removed=partial.get(domainKey(line,rule));
       if(!removed) return false;
+      const all=rule.sites.yes.length;
       rule.sites.yes=rule.sites.yes.filter(site=>!removed.has(site));
+      if(rule.sites.yes.length<all) rule.trimmed=true;
       return rule.sites.yes.length===0;
     }
     return {directives,disabled};
@@ -535,7 +537,8 @@ const Filters = (() => {
   // onRule, when given, receives each network rule that is in use, after
   // duplicates and cancellations: the list name, the line and the parsed rule.
   // The Chromium build turns these into declarativeNetRequest rules.
-  function compile(lists,onSkip,onRule) {
+  // onKeep receives every rule that is in use, element hiding included.
+  function build(lists,onSkip,onRule,onKeep) {
     let totalLines=0;
     for(const body of Object.values(lists)) {
       if(body) totalLines++;
@@ -590,6 +593,7 @@ const Filters = (() => {
         if(previous) count.conflicts++;
         seen.set(key,previous|bit);
         r.name=name;
+        onKeep?.(name,s,r);
         if(r.cosmeticException) {
           count.cosmetic++;
           if(r.kind!=='specifichide') genericExceptions.add(r.cosmeticException);
@@ -620,9 +624,9 @@ const Filters = (() => {
     // those in one frozen list, so every page gets an identical stylesheet
     // built once. Exceptions without sites remove a selector here; site
     // exceptions are applied per page.
-    const generic=[];
+    const generic=[],everywhere=new Set();
     if(cosmetics.has('')) {
-      const hide=new Set(),everywhere=new Set(),rest=[];
+      const hide=new Set(),rest=[];
       for(const r of cosmetics.get('')) {
         if(r.kind==='##' && !r.sites && !r.task) {
           (r.allow?everywhere:hide).add(r.selector);
@@ -634,8 +638,19 @@ const Filters = (() => {
       cosmetics.set('',rest);
     }
     Object.freeze(generic);
+    return {hosts,entities,entityPrefixes,tokens,cosmetics,generic,everywhere,genericExceptions,specificExceptions,
+      stats,lines:totalLines,regexes:regexCount};
+  }
+  const compile=(lists,onSkip,onRule)=>view([build(lists,onSkip,onRule)]);
+
+  // One index over one or more compiled parts, looked up in the order a
+  // single compile of all their lists would use: same results, same ties.
+  function view(parts) {
+    const network=parts.filter(p=>p.hosts.size || p.tokens.size || p.entities.size);
+    const tokened=network.filter(p=>p.tokens.size), named=network.filter(p=>p.entities.size);
+    const generic=parts.length===1?parts[0].generic:joinGeneric(parts);
     function match(d,site,host) {
-      if(!hosts.size && !tokens.size && !entities.size) return null;
+      if(!network.length) return null;
       const url=d.url;
       const ctx={site,host,type:d.type==='beacon'?'ping':d.type,third:d.thirdParty,url,lower:url.toLowerCase()};
       let result=null;
@@ -651,48 +666,59 @@ const Filters = (() => {
       };
       let candidate=false;
       for(let start=0;start<host.length;) {
-        const bucket=hosts.get(host.slice(start));
-        if(bucket && check(bucket)) return result;
-        if(entityPrefixes && entityPrefixes[prefixKey(host,start)]) candidate=true;
+        const name=host.slice(start);
+        for(const p of network) {
+          const bucket=p.hosts.get(name);
+          if(bucket && check(bucket)) return result;
+        }
+        for(const p of named) if(p.entityPrefixes[prefixKey(host,start)]) candidate=true;
         const dot=host.indexOf('.',start);
         if(dot===-1) break;
         start=dot+1;
       }
       if(candidate) {
-        for(const key of suffixes(syntax.entity(host))) {
-          const bucket=entities.get(key);
+        for(const key of suffixes(syntax.entity(host))) for(const p of named) {
+          const bucket=p.entities.get(key);
           if(bucket && check(bucket)) return result;
         }
       }
-      if(!tokens.size) return result;
-      const fallback=tokens.get('');
-      if(fallback && check(fallback)) return result;
+      if(!tokened.length) return result;
+      for(const p of tokened) {
+        const fallback=p.tokens.get('');
+        if(fallback && check(fallback)) return result;
+      }
       let first,used;
       for(let i=0;i+2<ctx.lower.length;i++) {
         const k=trigram(ctx.lower,i);
-        const bucket=tokens.get(k);
-        if(!bucket) continue;
-        if(first===undefined) first=k;
-        else {
-          if(k===first) continue;
-          used ??= new Set();
-          if(used.has(k)) continue;
-          used.add(k);
+        let seen=false;
+        for(const p of tokened) {
+          const bucket=p.tokens.get(k);
+          if(!bucket) continue;
+          if(!seen) {
+            seen=true;
+            if(first===undefined) first=k;
+            else {
+              if(k===first) break;
+              used ??= new Set();
+              if(used.has(k)) break;
+              used.add(k);
+            }
+          }
+          if(check(bucket)) return result;
         }
-        if(check(bucket)) break;
       }
       return result;
     }
     function styles(site) {
       const hide=new Set(),show=new Set();
       const domains=[...suffixes(site)];
-      const skipGeneric=domains.some(domain=>genericExceptions.has(domain));
-      const skipSpecific=domains.some(domain=>specificExceptions.has(domain));
+      const skipGeneric=domains.some(domain=>parts.some(p=>p.genericExceptions.has(domain)));
+      const skipSpecific=domains.some(domain=>parts.some(p=>p.specificExceptions.has(domain)));
       domains.push(...suffixes(syntax.entity(site)));
       if(!skipGeneric) domains.unshift('');
       const extra=new Map(),tasks=new Map(),except=new Set();
-      for(const domain of domains) {
-        for(const r of cosmetics.get(domain)||[]) {
+      for(const domain of domains) for(const p of parts) {
+        for(const r of p.cosmetics.get(domain)||[]) {
           // Keep scoped exceptions even when site-specific hiding is off.
           if((domain && skipSpecific && !r.allow) || !applies(site,r.sites)) continue;
           if(r.task) {
@@ -723,8 +749,121 @@ const Filters = (() => {
       if(tasks.size) result.tasks=[...tasks.values()].slice(0,24);
       return result;
     }
-    return {match,styles,stats};
+    return {match,styles,stats:Object.assign({},...parts.map(p=>p.stats)),parts};
   }
-  return {compile,parse,substitutes};
+  // Selectors that hide on every site, from all parts, in order and once
+  // each. An exception without sites in one part removes them from the others.
+  function joinGeneric(parts) {
+    const adding=parts.filter(p=>p.generic.length), shown=parts.filter(p=>p.everywhere.size);
+    // Usually only the prepared lists have any. Pages then share one stylesheet.
+    if(adding.length<2 && !shown.some(p=>p!==adding[0])) return adding[0]?.generic||Object.freeze([]);
+    const all=new Set(adding.flatMap(p=>p.generic));
+    for(const p of shown) for(const s of p.everywhere) all.delete(s);
+    return Object.freeze([...all]);
+  }
+  // Puts one index in front of another, as if their lists had been compiled
+  // together, and refuses what a joint compile would refuse.
+  function join(...indexes) {
+    const parts=indexes.flatMap(i=>i.parts);
+    if(parts.reduce((n,p)=>n+p.lines,0)>1000000) throw Error('Too many filter lines');
+    if(parts.reduce((n,p)=>n+p.regexes,0)>256) throw Error('Too many regular expression filters');
+    return view(parts);
+  }
+
+  // ---------- Prepared lists ----------
+  // A compiled index as text, made when lists change and read back when
+  // Fari Guard starts. It keeps the original filter lines and where each one
+  // is looked up; a line is parsed again the first time something asks for
+  // it. Reading 90,000 filters back this way takes a few milliseconds.
+  const FORMAT=1;
+  // Lookup keys hold no spaces. '' (any site, any address) is written as '*'.
+  const keyText=k=>k===''?'*':typeof k==='number'?String(k):'"'+k;
+  const textKey=(t,numeric)=>t==='*'?'':t[0]==='"'?t.slice(1):numeric?Number(t):t;
+  function prepare(lists) {
+    const lines=[],names=[],trimmed={},numbers=new Map(),kept=new Map();
+    const part=build(lists,undefined,undefined,(name,s,r)=>{kept.set(r,s);});
+    const simple=[],codes=new Map();
+    const code=r=>{
+      if(!r.simple) return numbers.get(r);
+      if(!codes.has(r)) {codes.set(r,-1-simple.length);simple.push([r.name,r.priority,r.party===undefined?null:r.party,[]]);}
+      return codes.get(r);
+    };
+    // Which rules have to be looked up, numbered in list order.
+    const wanted=new Set();
+    for(const map of [part.hosts,part.entities,part.tokens,part.cosmetics])
+      for(const bucket of map.values()) for(const r of Array.isArray(bucket)?bucket:[bucket]) if(!r.simple) wanted.add(r);
+    for(const [r,s] of kept) {
+      if(!wanted.has(r)) continue;
+      if(names.at(-1)?.[0]!==r.name) names.push([r.name,lines.length]);
+      if(r.trimmed) trimmed[lines.length]=r.sites.yes;
+      numbers.set(r,lines.length);lines.push(s);
+    }
+    const table=map=>{
+      const keys=[],values=[];
+      for(const [key,bucket] of map) {
+        const list=Array.isArray(bucket)?bucket:[bucket];
+        if(!list.length) continue;
+        if(list.length===1 && list[0].simple && map===part.hosts) {simple[-1-code(list[0])][3].push(key);continue;}
+        keys.push(keyText(key));values.push(list.map(code).join());
+      }
+      return [keys.join(' '),values.join(' ')];
+    };
+    const data={format:FORMAT,hosts:table(part.hosts),entities:table(part.entities),tokens:table(part.tokens),
+      cosmetics:table(part.cosmetics)};
+    return JSON.stringify({...data,simple:simple.map(([name,priority,party,hosts])=>[name,priority,party,hosts.join(' ')]),
+      names,trimmed,lines:lines.join('\n'),generic:part.generic.join('\n'),everywhere:[...part.everywhere],
+      genericExceptions:[...part.genericExceptions],specificExceptions:[...part.specificExceptions],
+      stats:part.stats,counted:[part.lines,part.regexes]});
+  }
+  function load(text) {
+    const d=typeof text==='string'?JSON.parse(text):text;
+    if(d?.format!==FORMAT) throw Error('Prepared lists in another format');
+    const lines=d.lines?d.lines.split('\n'):[],made=new Array(lines.length);
+    const simple=d.simple.map(([name,priority,party])=>Object.freeze({simple:true,name,priority,
+      party:party===null?undefined:party,allow:priority%2===1}));
+    function rule(n) {
+      if(n<0) return simple[-1-n];
+      if(made[n]===undefined) {
+        const r=parse(lines[n]);
+        if(r) {
+          let i=d.names.length-1;
+          while(d.names[i][1]>n) i--;
+          r.name=d.names[i][0];
+          if(Object.hasOwn(d.trimmed,n)) r.sites.yes=d.trimmed[n];
+        }
+        made[n]=r||null;
+      }
+      return made[n];
+    }
+    // Buckets stay text until something looks them up.
+    function table([keys,values],numeric) {
+      const map=new Map();
+      if(keys) {
+        const v=values.split(' ');
+        keys.split(' ').forEach((k,i)=>{map.set(textKey(k,numeric),v[i]);});
+      }
+      return map;
+    }
+    const lazy=map=>({size:map.size,get(key) {
+      let bucket=map.get(key);
+      if(typeof bucket==='string') {
+        bucket=bucket.split(',').map(n=>rule(Number(n))).filter(Boolean);
+        map.set(key,bucket);
+      }
+      return bucket;
+    },keys:()=>map.keys()});
+    const hosts=table(d.hosts),entities=table(d.entities);
+    d.simple.forEach((s,i)=>{if(s[3]) for(const h of s[3].split(' ')) hosts.set(h,simple[i]);});
+    let entityPrefixes;
+    if(entities.size) {
+      entityPrefixes=new Uint8Array(16384);
+      for(const host of entities.keys()) entityPrefixes[prefixKey(host,host.lastIndexOf('.',host.length-3)+1)]=1;
+    }
+    return view([{hosts:lazy(hosts),entities:lazy(entities),entityPrefixes,tokens:lazy(table(d.tokens,true)),
+      cosmetics:lazy(table(d.cosmetics)),generic:Object.freeze(d.generic?d.generic.split('\n'):[]),
+      everywhere:new Set(d.everywhere),genericExceptions:new Set(d.genericExceptions),
+      specificExceptions:new Set(d.specificExceptions),stats:d.stats,lines:d.counted[0],regexes:d.counted[1]}]);
+  }
+  return {compile,join,prepare,load,parse,substitutes};
 })();
 if(typeof module!=='undefined') module.exports=Filters;

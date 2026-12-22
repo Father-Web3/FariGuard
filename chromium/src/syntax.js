@@ -189,6 +189,14 @@ const FilterSyntax = (() => {
     if(!rules.has('com') || !rules.has('co.uk') || !rules.has('github.io')) throw Error('Missing suffix data');
     suffixRules=rules;
   }
+  // The same rules as installSuffixes made them, one per line, written when
+  // the package is built. Reading them back skips the checks.
+  function installPrepared(body) {
+    const rules=new Set(body.split('\n'));
+    if(!rules.has('com') || !rules.has('co.uk') || !rules.has('github.io')) throw Error('Missing suffix data');
+    suffixRules=rules;
+  }
+  const prepared=()=>[...suffixRules].join('\n');
   function entity(host) {
     if(!suffixRules || !host || /[:]|^\d+(?:\.\d+)*$/.test(host)) return '';
     let start=0,previous=-1;
@@ -215,6 +223,6 @@ const FilterSyntax = (() => {
   }
   // Whether a name is itself a public suffix, such as com or co.uk.
   const known=host=>!!suffixRules?.has(host);
-  return {branches,condition,pattern,installSuffixes,entity,registrable,known,get ready(){return !!suffixRules;}};
+  return {branches,condition,pattern,installSuffixes,installPrepared,prepared,entity,registrable,known,get ready(){return !!suffixRules;}};
 })();
 if (typeof module!=='undefined') module.exports=FilterSyntax;

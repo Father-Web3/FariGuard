@@ -39,7 +39,7 @@ if(trusted.version!==light.version || trusted.set.size!==light.set.size || [...l
   throw Error('light.txt needs the full check: Dnr.trustedDomains differs from Engine.list');
 // The same check as a downloaded copy gets in the extension.
 global.Engine=Engine;global.Filters=Filters;
-const malware=[...need('feeds.js').readMalware(text('malware.txt')).set];
+const Feeds=need('feeds.js'), hostList=Feeds.readMalware(text('malware.txt')), malware=[...hostList.set];
 
 // Local stand-ins replace blocked tag scripts that pages call into.
 const standIns=StandIns.keys().map(key=>{
@@ -87,8 +87,21 @@ for(const [name,s] of Object.entries({...main.index.stats,...georgian.index.stat
   stats[name]={...s,chromeBuiltIn:sets[id].length};
 }
 put('rules/stats.json',JSON.stringify(stats));
-// Element hiding and pop-up lines of the packaged lists, for a waking worker.
-for(const name of ['easylist','easyprivacy','georgian']) put('cosmetic/'+name+'.txt',Dnr.slimList(text(name+'.txt')));
+// What a waking worker needs of the packaged lists, prepared in advance: the
+// index of their element hiding and pop-up rules, a description of each list,
+// and the public suffixes one per line. The worker compiles the same texts
+// with the same code when it has to, and gets the same index.
+Feeds.install({EasyList:text('easylist.txt'),EasyPrivacy:text('easyprivacy.txt'),Georgian:text('georgian.txt')});
+const defaults={lists:{},custom:'',ge:true,dates:{},off:{},links:{}};
+const facts=Feeds.facts(defaults,body=>Dnr.describe(body,FilterSyntax,Filters));
+if(facts.used.length!==3 || facts.used.some(([,f])=>!f.packaged)) throw Error('Unexpected default lists');
+const {Personal,...sources}=Feeds.sources(defaults);
+const index=Filters.prepare(Dnr.slimSources(sources,''));
+if(Filters.load(index).styles('news.example').generic.length<1000) throw Error('The prepared index looks incomplete');
+put('prepared/index.json',index);
+put('prepared/lists.json',JSON.stringify({key:Dnr.indexKey(facts.used,''),facts,
+  domains:{version:light.version,count:light.set.size},hosts:{updated:hostList.updated,count:malware.length}}));
+put('prepared/suffixes.txt',FilterSyntax.prepared());
 // Every file the manifest names must be in the package.
 const named=[...Object.values(manifest.icons),...Object.values(manifest.action.default_icon),manifest.action.default_popup,
   manifest.options_ui.page,manifest.background.service_worker,...manifest.content_scripts.flatMap(c=>c.js),...declared.map(r=>r.path)];
