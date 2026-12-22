@@ -41,7 +41,7 @@ python3 -m venv .venv && .venv/bin/pip install playwright==1.66.1 && .venv/bin/p
 .venv/bin/python chromium/tests/chrome.py
 ```
 
-`chrome.py` binds ports 80 and 443 on 127.0.0.1. On Linux, run `sudo sysctl -w net.ipv4.ip_unprivileged_port_start=0` first, or run it as root. Branded Chrome 137 and later ignores `--load-extension`, so the test uses Playwright's Chromium, or Chrome for Testing with `FARI_CHROME=/path/to/chrome`. The workflows run it twice: in Playwright's current Chromium, and in Chrome 145, the oldest version the manifest allows. When you raise `minimum_chrome_version`, raise `CHROME_OLDEST` in `chromium.yml` and `release.yml` too.
+`chrome.py` serves its made-up sites on free ports of 127.0.0.1. Branded Chrome 137 and later ignores `--load-extension`, so the test uses Playwright's Chromium, or Chrome for Testing with `FARI_CHROME=/path/to/chrome`. The workflows run it twice: in Playwright's current Chromium, and in Chrome 145, the oldest version the manifest allows. When you raise `minimum_chrome_version`, raise `CHROME_OLDEST` in `chromium.yml` and `release.yml` too.
 
 [Chromium checks](../.github/workflows/chromium.yml) runs all of this on every pull request that touches `chromium/` or the shared cases.
 

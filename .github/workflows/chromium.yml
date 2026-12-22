@@ -43,10 +43,7 @@ jobs:
           .venv/bin/pip install -q playwright==1.66.1
           .venv/bin/python -m playwright install --with-deps chromium
       - name: Block, hide, fix, Off, malware page, stand-ins and lists by link in Chromium
-        run: |
-          # The test serves made-up sites on ports 80 and 443 of 127.0.0.1.
-          sudo sysctl -w net.ipv4.ip_unprivileged_port_start=0
-          .venv/bin/python chromium/tests/chrome.py
+        run: .venv/bin/python chromium/tests/chrome.py
       - name: The same checks in the oldest supported Chrome
         # Chrome for Testing in the version manifest.json names as its minimum.
         run: |

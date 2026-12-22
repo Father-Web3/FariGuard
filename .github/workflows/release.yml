@@ -74,7 +74,6 @@ jobs:
           python3 -m venv .venv
           .venv/bin/pip install -q playwright==1.66.1
           .venv/bin/python -m playwright install --with-deps chromium
-          sudo sysctl -w net.ipv4.ip_unprivileged_port_start=0
           .venv/bin/python chromium/tests/chrome.py
       - name: Test the package in the oldest supported Chrome
         # Chrome for Testing in the version manifest.json names as its minimum.

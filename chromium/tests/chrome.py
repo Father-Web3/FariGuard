@@ -32,7 +32,8 @@ Run node chromium/build.js first. Needs Playwright for Python and a
 Chromium that still loads unpacked extensions from the command line: Chrome
 for Testing or Playwright's Chromium (branded Chrome 137+ ignores the flag).
 Set FARI_CHROME to its path, or leave it unset for Playwright's Chromium.
-Binds ports 80 and 443 on 127.0.0.1, so it runs as root in CI containers.
+Chrome sends every made-up site to free ports on 127.0.0.1, so it needs no
+admin rights and several runs can go side by side.
 """
 import functools
 import json
@@ -61,7 +62,7 @@ def check(ok, label):
 
 
 def site(tmp):
-    """Local pages. Every hostname resolves to 127.0.0.1."""
+    """Local pages, over http and https. Chrome maps every hostname to them."""
     www = tmp / 'www'
     (www / 'tag' / 'js').mkdir(parents=True)
     (www / 'ok.js').write_text('window.okLoaded=1;')
@@ -135,9 +136,9 @@ add(0,30);</script>''')
 
     handler = functools.partial(Quiet, directory=str(www))
     servers = []
-    for port in (80, 443):
-        server = Server(('127.0.0.1', port), handler)
-        if port == 443:
+    for secure in (False, True):
+        server = Server(('127.0.0.1', 0), handler)
+        if secure:
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             context.minimum_version = ssl.TLSVersion.TLSv1_2
             context.load_cert_chain(cert, key)
@@ -555,11 +556,13 @@ def main():
         sys.exit('Run node chromium/build.js first')
     tmp = Path(tempfile.mkdtemp())
     servers = site(tmp)
+    http, https = (server.server_port for server in servers)
     with sync_playwright() as p:
         headed = os.environ.get('FARI_HEADED') == '1'
         options = dict(headless=not headed, args=[
             f'--disable-extensions-except={EXT}', f'--load-extension={EXT}', '--no-proxy-server',
-            '--host-resolver-rules=MAP * 127.0.0.1', '--ignore-certificate-errors', '--no-first-run'])
+            f'--host-resolver-rules=MAP *:80 127.0.0.1:{http},MAP *:443 127.0.0.1:{https},MAP * 127.0.0.1',
+            '--ignore-certificate-errors', '--no-first-run'])
         if os.environ.get('FARI_CHROME'):
             options['executable_path'] = os.environ['FARI_CHROME']
             # Older versions load extensions only in the new headless mode,

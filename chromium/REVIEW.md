@@ -98,7 +98,6 @@ node --test chromium/tests/*.test.js          # 78 unit tests
 node chromium/build.js                         # chromium/dist/unpacked/, ZIP, SHA256SUMS
 python3 -m venv .venv && .venv/bin/pip install playwright==1.66.1
 .venv/bin/python -m playwright install chromium
-sudo sysctl -w net.ipv4.ip_unprivileged_port_start=0   # the test serves on 80 and 443
 .venv/bin/python chromium/tests/chrome.py      # 101 checks in a real Chromium
 ```
 
