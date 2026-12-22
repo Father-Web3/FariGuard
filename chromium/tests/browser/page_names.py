@@ -35,6 +35,7 @@ window.look=()=>{
 """
 TAGS = ['https://www.google-analytics.com/analytics.js', 'https://www.googletagmanager.com/gtag/js?id=G-1',
         'https://www.googletagmanager.com/gtm.js?id=GTM-1', 'https://securepubads.g.doubleclick.net/tag/js/gpt.js']
+WAYS = ['async', 'defer', 'crossorigin']
 HEAD = '<!doctype html><meta charset=utf-8><title>News</title><script>' + LOOK + '</script>'
 PAGES = {
     'plain.test/': HEAD + '<h1>News</h1><p>Text</p>',
@@ -42,6 +43,7 @@ PAGES = {
       ga('create','UA-1','auto');ga('send',{hitCallback:function() {visit('hitCallback',arguments);}});
       dataLayer.push({event:'x',eventCallback:function() {visit('eventCallback',arguments);}});
       googletag.cmd.push(function() {visit('googletag.cmd',arguments);});</script>""",
+    **{f'{way}.test/': f'<!doctype html><title>{way}</title><script {way} src="{TAGS[2]}"></script><script {way} src="{TAGS[2]}"></script>' for way in WAYS},
     'bare.test/': '<!doctype html><title>Bare</title>',
     'label.test/': HEAD + '<p class=label>Sponsored</p>',
 }

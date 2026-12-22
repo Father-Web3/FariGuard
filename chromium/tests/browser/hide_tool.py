@@ -18,26 +18,29 @@ def place(button, width, height):
     return round(12 + each / 2 + PLACES[button] * (each + 8)), round(height - 40)
 
 
-with Chrome({f'{name}.test/': PAGE for name in ['mouse', *TOUCH]}) as chrome:
-    def pick(name, touch):
-        page = chrome.tab(f'https://{name}.test/')
-        if touch:
-            chrome.context.new_cdp_session(page).send('Emulation.setEmulatedMedia', {'features': [{'name': 'hover', 'value': 'none'}]})
-        check(page.evaluate(f'()=>{{{HOVER}}}') == touch, f'{name}: {"a touch screen" if touch else "a mouse"}')
-        chrome.ask(f"const [tab]=await chrome.tabs.query({{url:'https://{name}.test/*'}});return chrome.tabs.sendMessage(tab.id,{{action:'pick',words:{{}}}})")
-        page.mouse.click(200, 150)
-        return page
+def run(touch, names, args=()):
+    with Chrome({f'{name}.test/': PAGE for name in names}, args=args) as chrome:
+        for name in names:
+            page = chrome.tab(f'https://{name}.test/')
 
-    def after(page, label, wanted):
-        look = lambda: page.evaluate(f'()=>{{{LOOK}}}')
-        chrome.until(lambda: look() == wanted, 3)
-        check(look() == wanted, f'{label} ({look()})')
+            def after(label, wanted):
+                look = lambda: page.evaluate(f'()=>{{{LOOK}}}')
+                chrome.until(lambda: look() == wanted, 3)
+                check(look() == wanted, f'{label} ({look()})')
 
-    after(pick('mouse', False), 'a click hides the element', 'shown,hidden 0')
-    for name, (buttons, wanted) in TOUCH.items():
-        page = pick(name, True)
-        after(page, f'{name}: a tap only selects', 'shown,shown 2')
-        for button in buttons:
-            page.mouse.click(*place(button, *page.evaluate('[innerWidth,innerHeight]')))
-        after(page, f'{name}: then {", ".join(buttons)}', wanted)
+            check(page.evaluate(f'()=>{{{HOVER}}}') == touch, f'{name}: {"a touch screen" if touch else "a mouse"}')
+            chrome.ask(f"const [tab]=await chrome.tabs.query({{url:'https://{name}.test/*'}});return chrome.tabs.sendMessage(tab.id,{{action:'pick',words:{{}}}})")
+            page.mouse.click(200, 150)
+            if not touch:
+                after('a click hides the element', 'shown,hidden 0')
+                continue
+            buttons, wanted = TOUCH[name]
+            after(f'{name}: a tap only selects', 'shown,shown 2')
+            for button in buttons:
+                page.mouse.click(*place(button, *page.evaluate('[innerWidth,innerHeight]')))
+            after(f'{name}: then {", ".join(buttons)}', wanted)
+
+
+run(False, ['mouse'])
+run(True, [*TOUCH], ['--blink-settings=primaryHoverType=1,availableHoverTypes=1'])
 finish()
