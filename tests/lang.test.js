@@ -41,6 +41,12 @@ test('every language translates every text, with the same values in it',()=>{
   }
 });
 
+test('French keeps its punctuation marks with the word before them',()=>{
+  // An ordinary space would let a line break put the mark on a line of its own.
+  // In !#if and the like, the ! belongs to a filter.
+  for(const [text,entry] of Object.entries(words('fr'))) for(const form of forms(entry)) assert.doesNotMatch(form,/ (?:[:;?»]|!(?!#))|« /,text);
+});
+
 test('both builds have the same translations, and the menu lists every language by its own name',()=>{
   for(const code of codes) assert.ok(fs.readFileSync('extension/language-'+code+'.json').equals(fs.readFileSync('chromium/src/language-'+code+'.json')),code);
   assert.equal(fs.readFileSync('extension/lang.js','utf8'),fs.readFileSync('chromium/src/lang.js','utf8'));

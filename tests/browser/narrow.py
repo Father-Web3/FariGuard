@@ -43,6 +43,10 @@ while(walk.nextNode()) {
 if(doc.documentElement.scrollWidth>doc.documentElement.clientWidth+1) found.add('the page scrolls sideways');
 return [...found];'''
 
+# Where the heading of each section is.
+TOPS = """[...view.document.querySelectorAll('.pane')].map(p=>{view.location.hash=p.dataset.pane;view.show();
+  return Math.round(p.querySelector('h1').getBoundingClientRect().top+view.scrollY);})"""
+
 
 def judge(width, page, cut):
     check(not cut, f'{page} at {width} px: nothing is cut off in any language' + ''.join(f'\n     {code}: {"; ".join(what)}' for code, what in cut.items()))
@@ -69,6 +73,9 @@ with Fox(pages, storage=storage, prefs={'dom.min_background_timeout_value': 10, 
                 if found:
                     cut.setdefault(page, {}).setdefault(code, []).extend(x for x in found if x not in cut[page].get(code, []))
             fox.page(host, FRAME % (width, 'settings.html#lists', "view.document.querySelectorAll('#sources .list').length>5 && !view.document.getElementById('save').disabled"), timeout=20)
+            if code == 'en':
+                tops = fox.page(host, VIEW + 'return %s;' % TOPS)
+                check(len(set(tops)) == 1, f'the sections of Settings start at the same height at {width} px ({tops})')
             for pane in PANES:
                 look('Settings', 'view.location.hash="%s";view.document.querySelectorAll(\'details\').forEach(d=>{d.open=true;});await new Promise(done=>setTimeout(done,60));' % pane + MORE.get(pane, ''))
             fox.page(host, FRAME % (width, 'popup.html', "!view.document.getElementById('sitePanel').hidden"), timeout=20)

@@ -9,7 +9,7 @@ const pages=['popup','settings','blocked'];
 const entities={'&amp;':'&','&lt;':'<','&gt;':'>','&#10;':'\n'};
 const decode=text=>text.replace(/&(?:amp|lt|gt|#10);/g,entity=>entities[entity]);
 // Names, addresses and samples that are the same in every language.
-const same=new Set(['Fari Guard','GitHub','…','.','EasyList','EasyPrivacy','Fari List','https://example.org/filters.txt',
+const same=new Set(['Fari Guard','GitHub','…','EasyList','EasyPrivacy','Fari List','https://example.org/filters.txt',
   '||ads.example.org^$script,third-party\nexample.org##.sponsor-box','ads.example.org','video.example.org',
   'WebSockets','WebTransport','HaGeZi Light','AdGuard Mobile Ads']);
 // The pages have no scripts of their own in them, only links to files.
