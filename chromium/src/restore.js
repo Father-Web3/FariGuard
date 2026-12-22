@@ -51,14 +51,16 @@ function review() {
   };
   for(const k of flags) if(preview.has(k) && $(k).checked!==saved[k])
     (k==='malware' && !$(k).checked?first:rest).push([t($(k).checked?'Turns on: {name}':'Turns off: {name}',{name:title(k)}),k==='malware' && !$(k).checked]);
+  const lists=last?.enabled.filter(n=>!last.links.some(l=>l.name===n))||[], links=last?.links.map(l=>l.url)||[];
+  if(next.lists) for(const name of lists) if(Object.hasOwn(last.builtIn,name) && !next.lists.includes(name)) first.push([t('Turns off: {name}',{name:called(name)}),true]);
   if(file.warned.length && (saved.malware || $('malware').checked)) first.push(numbered('Opens without a warning ({n}): {names}',file.warned));
   const off=c=>new Set([...Object.entries(c.sites),...Object.entries(c.families)].filter(([,p])=>p.mode==='off').map(([name])=>name));
   const config={...now,...Object.fromEntries(['sites','families','hidden'].filter(k=>next[k]).map(k=>[k,next[k]]))}, wasOff=off(now), nowOff=[...off(config)].filter(x=>!wasOff.has(x));
   if(nowOff.length) first.push(numbered('Protection off ({n}): {names}',nowOff));
-  const lists=last?.enabled.filter(n=>!last.links.some(l=>l.name===n))||[], links=last?.links.map(l=>l.url)||[];
   for(const l of next.links||[]) if(!links.includes(l.url)) first.push([t('Adds a list by link: {address}',{address:cut(l.url,200)}),true]);
   const filters=next.custom===undefined?null:difference(lineList(last?.custom||''),lineList(next.custom));
-  const through=filters?.added.filter(l=>l.startsWith('@@') || /#@/.test(l))||[];
+  // $badfilter takes a filter out of the lists, as an exception does.
+  const through=filters?.added.filter(l=>/^@@|#@|[$,]badfilter(?:,|$)/.test(l))||[];
   if(through.length) first.push([t('New exceptions in My filters: {n}',{n:Lang.number(through.length)}),true,through]);
   compare('Block',file.block);compare('Allow',file.allow);
   for(const [kind,name] of [['profiles','Saved sites'],['exceptions','Saved exceptions'],['hidden','Hidden items']]) compare(name,difference(kinds[kind](now),kinds[kind](config)));

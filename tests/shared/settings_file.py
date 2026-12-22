@@ -16,7 +16,7 @@ FILE = {
               'quiet.example.org': {'mode': 'off', 'types': [], 'clean': False, 'rules': {}}},
     'families': {'example.com': {'mode': 'strict', 'types': [], 'clean': False}},
     'hidden': {'news.example.org': ['#side', 'body > div:nth-of-type(2) > p:nth-of-type(1)'], 'other.example.org': ['#top']},
-    'filters': '||mine.example.org^\n@@||fine.example.org^$document\n! ქართული\nexample.org##.box',
+    'filters': '||mine.example.org^\n@@||fine.example.org^$document\n||ads.example.net^$third-party,badfilter\n! ქართული\nexample.org##.box',
     'lists': ['EasyList', 'Georgian', 'German'], 'links': [{'url': LINK, 'title': 'Mine'}]}
 PARTS = ['sites', 'families', 'hidden', 'filters', 'lists', 'links', 'language', 'block', 'allow', 'clean', 'badge', 'format']
 
@@ -53,17 +53,21 @@ def judge(check, run, stored, web, hits, break_storage, again):
     before, asked = settings(), len(hits)
     found = opened(FILE)
     print('    ', *found['lines'], sep='\n       ')
-    wanted = ['Protection off (1): quiet.example.org', 'Adds a list by link: ' + LINK, 'New exceptions in My filters: 1', 'Turns on: Clean tracking parameters from links',
+    wanted = ['Turns off: EasyPrivacy', 'Protection off (1): quiet.example.org', 'Adds a list by link: ' + LINK, 'New exceptions in My filters: 2', 'Turns on: Clean tracking parameters from links',
               'Turns off: Show blocked count on the toolbar', 'Block: 2 added, 0 removed', 'Allow: 1 added, 0 removed', 'Saved sites: 3 added, 0 removed',
-              'Saved exceptions: 2 added, 0 removed', 'Hidden items: 3 added, 0 removed', 'My filters: 4 added, 0 removed', 'Filter lists: 1 added, 1 removed',
+              'Saved exceptions: 2 added, 0 removed', 'Hidden items: 3 added, 0 removed', 'My filters: 5 added, 0 removed', 'Filter lists: 1 added, 1 removed',
               'Added by link: 1 added, 0 removed', 'Language: ქართული']
     missing = [w for w in wanted if w not in found['lines']]
     check(not missing, 'the review shows every part of the file' + (f' (not {missing})' if missing else ''))
-    check(found['red'] == 3 and found['lines'][:3] == wanted[:3], 'what takes away protection, and new addresses, come first')
+    check(found['red'] == 4 and found['lines'][:4] == wanted[:4], 'what takes away protection, and new addresses, come first')
     check(all(x in found['more'] for x in ('+ ads.example.org', 'example.com', 'cdn.example.net · script', '#side', '+ @@||fine.example.org^$document', '+ German', '− EasyPrivacy')), 'every single change can be opened')
     check(settings() == before and len(hits) == asked, 'nothing is saved or downloaded before Save settings')
     press(1)
     check(settings() == before and run("return document.getElementById('block').value") == '', 'Discard leaves everything as it was')
+
+    lines = opened({'block': '', 'allow': '', 'lists': []})['lines']
+    check(lines[:3] == ['Turns off: EasyList', 'Turns off: EasyPrivacy', 'Turns off: Georgian · Fari List'] and lines[3].startswith('Opens without a warning ('), f'a file without lists: which ones it turns off, and the sites that lose their warning, come first ({lines[:4]})')
+    press(1)
 
     # ---------- All or nothing ----------
     opened(FILE)
