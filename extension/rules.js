@@ -91,6 +91,7 @@ const Filters = (() => {
   // A bracket or quote that never closes would take every rule after it in the
   // stylesheet along. CSS.supports accepts some of those, because the end of the
   // text closes them, and the worker that prepares the lists can't ask it.
+  const single=/^[.#][a-z_][\w-]*$/i;
   function selectorShape(s) {
     // open: the brackets that wait for their end, innermost last.
     const open=[];let quote=0;
@@ -110,7 +111,7 @@ const Filters = (() => {
   // are separate, fixed local operations.
   function validSelector(s) {
     // One class or ID is all most have.
-    if(/^[.#][a-z_][\w-]*$/i.test(s) && s.length<=640) return true;
+    if(single.test(s) && s.length<=640) return true;
     if(!s || s.length>640 || /[{}\x00-\x1f]|\/\*|\*\/|\+js\(|:style\(|:has-text\(|:matches-|:-abp-|:xpath\(|:contains\(|:remove\(/i.test(s)) return false;
     // Style attribute values frequently contain semicolons. Outside quoted
     // attribute values they must never enter a generated stylesheet.
@@ -211,7 +212,15 @@ const Filters = (() => {
     }
     const allow=raw.startsWith('@@');
     if(allow) raw=raw.slice(2);
-    const hash=raw.includes('#');
+    const at=raw.indexOf('#'), hash=at>=0;
+    // site##.class and ##.class, more than half of all hiding filters.
+    if(hash && !allow && raw.charCodeAt(at+1)===35 && !(at && '%?'.includes(raw[at-1]))) {
+      const selector=raw.slice(at+2);
+      if(selector.length<=640 && single.test(selector)) {
+        const sites=at?scope(raw.slice(0,at),','):null;
+        return sites===undefined?undefined:{selector,sites,kind:'##',allow};
+      }
+    }
     if(hash && !allow && raw.includes('%#')) return pingTask(raw)||attributeTask(raw);
     const cosmetic=hash && raw.match(/^([^#]*?)(#@?[$?]?#)(.+)$/);
     if(hash && !allow && raw.includes('$?#')) {
@@ -597,7 +606,9 @@ const Filters = (() => {
       if(r.allow) return true;
       const names=r.sites?.yes.length?r.sites.yes:noSite, cost=r.task?undefined:demands(r.selector);
       const counts=!!r.sites || r.kind!=='##', max=names===noSite?most.everywhere:most.site;
-      if(counts && names.some(name=>selectors.get(name)>=max.count)) return false;
+      // Nearly every filter is like this one.
+      if(!cost && names.length===1) return !counts || counted(selectors,names[0],max.count);
+      if(counts) for(const name of names) if(selectors.get(name)>=max.count) return false;
       if(cost) {
         for(const name of names) {
           const n=costs.get(name);
