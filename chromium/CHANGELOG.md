@@ -9,7 +9,7 @@ The Firefox changelog is in [CHANGELOG.md](../CHANGELOG.md) at the top of the re
 - **Your exceptions open sites with a warning.** `@@||example.com^$document` in My filters opens a site that Fari List or the malware list names, and `@@||example.com^` lets its files load on other pages. The warning page is for single sites, never for a whole ending such as com.ge or a very well-known site.
 - **Filters with a `*` in the site name** work as written: `||site.com*/file` in every folder, and `||name.*/path` with any ending and port. 68 built-in filters that did nothing now work.
 - **Pop-ups to addresses that end in a lone `?`** are matched as they are, so filters that end in `?` or `|` decide the same in both builds.
-- **Long lists stay fast.** Filters without a clear part to look for are matched much faster, and there is now a limit on how many slow ones a list can have, far above what real lists use. My filters come first.
+- **Long lists stay fast.** Filters without a clear part to look for are matched much faster, and there is now a limit on how many slow ones a list can have, far above what real lists use. Each list is counted on its own.
 - **Pop-ups that open blank and then go to an ad site** now close.
 - **After replacing the files of an unpacked copy**, Settings says when the browser still runs the version from before, with a button to restart Fari Guard.
 - **The review of a settings file names everything it changes**, malware and scam warnings first, and what isn't taken from the file.

@@ -48,13 +48,6 @@ const Filters = (() => {
     }
     return best;
   }
-  const within=(h,base)=>{
-    if(base.charCodeAt(base.length-1)===42) {
-      if(!h.includes(base.slice(0,-1))) return false;
-      h=syntax.entity(h);
-    }
-    return h===base || h.endsWith('.'+base);
-  };
   function normalize(host) {
     if(validDomain(host)) return host;
     if(host.endsWith('.*') && syntax.ready && validDomain(host.slice(0,-2)) &&
@@ -65,8 +58,26 @@ const Filters = (() => {
       if(validDomain(ascii)) return ascii;
     } catch {}
   }
-  const applies=(site,scope)=>!scope || ((!scope.yes.length || scope.yes.some(d=>within(site,d))) &&
-    !scope.no.some(d=>within(site,d)));
+  // The names a filter can use for a host: the host, every name above it, and
+  // the same with name.* for any ending. Requests of a page ask for one site.
+  let namesFor, latest;
+  function namesOf(host) {
+    if(host===namesFor && latest.ready===syntax.ready) return latest;
+    const out=[];
+    for(const name of [host,syntax.entity(host)])
+      for(let h=name;h;h=h.includes('.')?h.slice(h.indexOf('.')+1):'') out.push(h);
+    namesFor=host;out.ready=syntax.ready;
+    return latest=out;
+  }
+  // Long lists of sites are looked up instead of read through.
+  const sets=new WeakMap();
+  function lists(sites,names) {
+    if(sites.length<9) return sites.some(d=>names.includes(d));
+    let set=sets.get(sites);
+    if(!set) sets.set(sites,set=new Set(sites));
+    return names.some(d=>set.has(d));
+  }
+  const applies=(names,scope)=>!scope || ((!scope.yes.length || lists(scope.yes,names)) && !lists(scope.no,names));
   function scope(raw,sep) {
     const yes=[],no=[];
     for(const v of raw.toLowerCase().split(sep)) {
@@ -92,6 +103,7 @@ const Filters = (() => {
     if(quote || open.length) return false;
     return !/\[\s*[\w-]+\s*[*^$|~]?=\s*[^\s"'\]]+\s+(?![is]\s*\])[^\]]/i.test(s);
   }
+  let asking=true;
   // Only native selectors enter the stylesheet. Text checks and ping removal
   // are separate, fixed local operations.
   function validSelector(s) {
@@ -106,7 +118,7 @@ const Filters = (() => {
        /(?:^|,)\s*(?:\*|body|html|:root)\s*(?:,|$)/i.test(unquoted)) return false;
     if(/\[-(?:ext|abp)-/i.test(s)) return false;
     if(/["'()[\]]/.test(s) && !selectorShape(s)) return false;
-    if(typeof CSS!=='undefined') {
+    if(asking && typeof CSS!=='undefined') {
       if(CSS.supports('selector('+s+')')) return true;
       if(!s.includes(',') || typeof document==='undefined') return false;
       try {document.createDocumentFragment().querySelector(s);return true;} catch {return false;}
@@ -171,6 +183,11 @@ const Filters = (() => {
     if(!sites?.yes.length || !sites.yes.every(host=>host.includes('.'))) return;
     return {selector:'a[ping]',kind:'#%#',sites,allow:!!match[2],task:{removePing:true}};
   }
+  // A line as the worker reads it, without asking Firefox about its selector.
+  function unasked(line) {
+    asking=false;
+    try {return parse(line);} finally {asking=true;}
+  }
   const effects=new Map([
     ['display:none','hide'],['visibility:hidden','invisible'],
     ['background:none','clearBackground'],['background-image:none','clearImage'],
@@ -184,9 +201,10 @@ const Filters = (() => {
   function parse(raw) {
     const allow=raw.startsWith('@@');
     if(allow) raw=raw.slice(2);
-    if(!allow && raw.includes('%#')) return pingTask(raw)||attributeTask(raw);
-    const cosmetic=raw.match(/^([^#]*?)(#@?[$?]?#)(.+)$/);
-    if(!allow && raw.includes('$?#')) {
+    const hash=raw.includes('#');
+    if(hash && !allow && raw.includes('%#')) return pingTask(raw)||attributeTask(raw);
+    const cosmetic=hash && raw.match(/^([^#]*?)(#@?[$?]?#)(.+)$/);
+    if(hash && !allow && raw.includes('$?#')) {
       const removal=raw.match(/^([^#]+)#(@?)\$\?#([^{}]+)\{\s*remove\s*:\s*true\s*;?\s*\}$/);
       if(!removal) return;
       const sites=scope(removal[1],','),selector=removal[3].trim();
@@ -328,37 +346,70 @@ const Filters = (() => {
       start,end,matchCase,parts,allow,
       priority:(important?2:0)+(allow?1:0),token:host?'':literal};
   }
-  function findPart(url,part,offset,start,end) {
+  // A text to search, and a copy in which ^ stands for every separator, plus
+  // one at the end: ^ also matches the end of an address.
+  const other=/[^a-z0-9_.%-]/gi;
+  function searchable(ctx,kind,lower) {
+    if(!kind) return {text:lower?ctx.lower:ctx.url};
+    const tail=ctx.tail??=afterHost(ctx.url);
+    return {text:(kind===4?ctx.host:'')+(lower?tail.toLowerCase():tail)};
+  }
+  // Letters, digits, _ . % and -: what ^ doesn't stand for.
+  const nameCode=c=>c>=97 && c<=122 || c>=48 && c<=57 || c>=65 && c<=90 || c===45 || c===46 || c===95 || c===37;
+  const plain=t=>t.plain??=t.text.replace(other,'^')+'^';
+  // A piece of a pattern the same way, and where it asks for one certain
+  // separator, such as / or ?.
+  const pieces=new Map();
+  function piece(part) {
+    let p=pieces.get(part);
+    if(p) return p;
+    p={plain:part.replace(other,'^'),exact:[]};
+    for(let i=0;i<part.length;i++) if(p.plain[i]==='^' && part[i]!=='^') p.exact.push(i);
+    if(pieces.size>=20000) pieces.clear();
+    pieces.set(part,p);
+    return p;
+  }
+  // Where a piece ends in the text when it first stands at offset or after it,
+  // or -1. start: only at offset. end: only where the text ends.
+  function findPart(target,part,offset,start,end) {
+    const {text}=target, length=part.length, stop=i=>Math.min(i+length,text.length);
     const sep=part.indexOf('^');
-    if(sep===-1) {
-      const i=end ? url.length-part.length : url.indexOf(part,offset);
-      return i>=offset && (!start || i===offset) && (!end || url.endsWith(part)) ? i+part.length : -1;
+    if(sep<0) {
+      if(end) return text.length-length>=offset && (!start || text.length-length===offset) && text.endsWith(part)?text.length:-1;
+      if(start) return text.startsWith(part,offset)?offset+length:-1;
+      const i=text.indexOf(part,offset);
+      return i<0?-1:i+length;
     }
-    const prefix=part.slice(0,sep);
-    for(let i=offset;i<=url.length;i++) {
-      if(prefix) {
-        i=url.indexOf(prefix,i);
-        if(i===-1 || (start && i!==offset)) return -1;
+    // The usual kind: one ^ after some text.
+    if(sep===length-1 && sep && !end) {
+      const first=part.slice(0,sep);
+      for(let i=start?offset:text.indexOf(first,offset);i>=0;i=text.indexOf(first,i+1)) {
+        if((!start || text.startsWith(first,i)) && !nameCode(text.charCodeAt(i+sep))) return stop(i);
+        if(start) break;
       }
-      let j=0,k=i;
-      for(;j<part.length;j++) {
-        if(part[j]==='^') {
-          if(k===url.length && j===part.length-1) continue;
-          if(k===url.length || /[a-z0-9_.%-]/i.test(url[k])) break;
-        } else if(url[k]!==part[j]) break;
-        k++;
-      }
-      if(j===part.length && (!end || k===url.length)) return k;
-      if(start) break;
+      return -1;
     }
+    const {plain:wanted,exact}=piece(part);
+    const all=plain(target);
+    const stands=i=>all.startsWith(wanted,i) && exact.every(n=>text[i+n]===part[n]);
+    if(end) {
+      // The last ^ may stand for the end itself.
+      for(const i of [text.length-length,text.length-length+1])
+        if(i>=offset && (!start || i===offset) && stands(i)) return text.length;
+      return -1;
+    }
+    if(start) return stands(offset)?stop(offset):-1;
+    for(let i=all.indexOf(wanted,offset);i>=0;i=all.indexOf(wanted,i+1))
+      if(!exact.length || exact.every(n=>text[i+n]===part[n])) return stop(i);
     return -1;
   }
+  const plainHost=r=>!r.all && !r.substitute && !r.end && !r.sites && !r.targets && !r.yes.length && !r.no.length &&
+    (r.parts===separator || !r.parts.length);
   // A plain host match only depends on the suffix lookup and the party.
   // Share immutable decisions within each list, preserving list attribution.
   function indexHost(hosts,shared,r) {
     let value=r;
-    if(!r.all && !r.substitute && !r.end && !r.sites && !r.targets && !r.yes.length && !r.no.length &&
-       (r.parts===separator || !r.parts.length)) {
+    if(plainHost(r)) {
       const key=r.priority+(r.party===undefined?0:r.party?4:8);
       value=shared[key] ??= Object.freeze({simple:true,name:r.name,priority:r.priority,
         party:r.party,allow:r.allow});
@@ -388,13 +439,18 @@ const Filters = (() => {
     const path=url[end]==='/'?url.slice(end):'/'+url.slice(end);
     return port<0 || port>=end?path:url.slice(port,end)+path;
   }
+  // A request as matches() reads it. What several filters need is worked out
+  // once, when the first one asks.
+  const asked=({url,type,thirdParty},site,host)=>({site,host,url,lower:url.toLowerCase(),
+    type:type==='beacon'?'ping':type,third:thirdParty,texts:[]});
   function matches(rule,ctx) {
     if(ctx.type==='main_frame' && !rule.all && (rule.simple || !rule.yes.includes('main_frame'))) return false;
     if(rule.simple) return ctx.type!=='popup' && (rule.party===undefined || rule.party===ctx.third);
     if(ctx.type==='popup' && !rule.all && !rule.yes.includes('popup')) return false;
     if(rule.party!==undefined && rule.party!==ctx.third) return false;
     if((rule.yes.length && !rule.yes.includes(ctx.type)) || rule.no.includes(ctx.type)) return false;
-    if(!applies(ctx.site,rule.sites) || !applies(ctx.host,rule.targets)) return false;
+    if(rule.sites && !applies(ctx.sites??=namesOf(ctx.site),rule.sites) ||
+       rule.targets && !applies(ctx.hosts??=namesOf(ctx.host),rule.targets)) return false;
     if(rule.compiled) return ctx.lower.includes(rule.compiled.literal) && rule.compiled.test(ctx.url);
     if(rule.host && !rule.parts.length) return !rule.end;
     // Canonical HTTP and WS URLs always have a separator after the hostname.
@@ -405,30 +461,19 @@ const Filters = (() => {
       if(from<0) return false;
       from+=rule.stem.length;
     }
-    if((rule.host || rule.stem) && ctx.tail===undefined) {
-      ctx.tail=afterHost(ctx.url);
-      ctx.tailLower=ctx.tail.toLowerCase();
-    }
-    const tail=rule.matchCase?ctx.tail:ctx.tailLower;
-    const url=rule.stem?ctx.host.slice(from)+tail:rule.host?tail:rule.matchCase?ctx.url:ctx.lower;
-    let offset=0;
+    // The whole address, what follows the host, or the host and what follows.
+    const kind=rule.stem?4:rule.host?2:0;
+    const target=ctx.texts[rule.matchCase?kind:kind+1]??=searchable(ctx,kind,!rule.matchCase);
+    let offset=from;
     for(let i=0;i<rule.parts.length;i++) {
-      offset=findPart(url,rule.parts[i],offset,i===0 && rule.start,i===rule.parts.length-1 && rule.end);
+      offset=findPart(target,rule.parts[i],offset,i===0 && rule.start,i===rule.parts.length-1 && rule.end);
       if(offset===-1) return false;
     }
     return true;
   }
   function add(map,key,rule) {
-    if(!map.has(key)) map.set(key,[]);
-    map.get(key).push(rule);
-  }
-  function* suffixes(host) {
-    while(host) {
-      yield host;
-      const i=host.indexOf('.');
-      if(i<0) break;
-      host=host.slice(i+1);
-    }
+    const bucket=map.get(key);
+    if(bucket) bucket.push(rule); else map.set(key,[rule]);
   }
   // Every matching URL must contain every trigram of this literal. Choose
   // a small bucket and steer clear of common scheme, path and suffix tokens.
@@ -450,14 +495,130 @@ const Filters = (() => {
     }
     return best;
   }
+  // ---------- Limits ----------
+  // How many filters one list may have of each kind that costs time on every
+  // page or request. Behind each: the most any of the 26 lists in Settings had
+  // in December 2026, and all of them together.
+  // Every list is counted on its own, by its own lines in order. So a list never
+  // costs another one a filter, and it loses the same ones wherever it is
+  // compiled: with other lists, alone, in the worker or as a waking worker's
+  // few lines ($popup and $all are counted apart for that).
+  const most={
+    weak:300,        // looked at for nearly every address (35, 118)
+    same:2000,       // looked up by the same host or three letters (235, 363)
+    everywhere:{count:1500,bare:1500,has:30,sibling:20,heavy:5}, // (274, 429, 2, 7, 1; 495, 2053, 3, 30, 1)
+    site:{count:1000,bare:300,has:200,sibling:25,heavy:8}        // (174, 81, 70, 8, 5; 277, 120, 72, 11, 6)
+  };
+  const popups=/[$,](?:popup|all)\b/;
+  const forPopups=(r,line)=>(r.all || r.yes.includes('popup')) && popups.test(line);
+  // What a selector asks of the browser. bare: the element it hides needs no
+  // class or ID, so every element is tried. has: more for a longer path in
+  // :has(). sibling: ~ looks at every element before. heavy: ~ together with
+  // :has() or a position, which can take a millisecond for each element.
+  const attribute=/\[(?:"[^"]*"|'[^']*'|[^\]"'])*\]/g, bareOnly=Object.freeze({bare:1,has:0,sibling:0,heavy:0});
+  function demands(selector) {
+    if(/^[.#][\w-]+$/.test(selector)) return;
+    const s=/[\[\\]/.test(selector)?selector.replace(/\\./g,'x').replace(attribute,'[]'):selector;
+    // Most have neither ~ nor :has(). Only the last step matters then.
+    if(!/[~:(,]/.test(s)) return /[.#][^\s>+]*$/.test(s)?undefined:bareOnly;
+    let depth=0, inside=-1, steps=0, last='', bare=false;
+    for(let i=0;i<s.length;i++) {
+      const c=s[i];
+      if(c==='(') {
+        if(inside<0 && s.endsWith(':has',i)) inside=depth;
+        depth++;
+      } else if(c===')') {if(--depth===inside) inside=-1;}
+      else if(inside>=0) {
+        if(/[>~+]/.test(c) || c===' ' && /[^\s>~+,(]/.test(s[i-1]) && /[^\s>~+,)]/.test(s[i+1])) steps++;
+      } else if(!depth) {
+        if(c===',') {bare||=!/[.#]/.test(last);last='';}
+        else if(/[\s>~+]/.test(c)) last='';
+        else last+=c;
+      }
+    }
+    const has=s.includes(':has('), sibling=s.includes('~');
+    return {bare:bare || !/[.#]/.test(last)?1:0,has:has?1+Math.floor(steps/4):0,sibling:sibling?1:0,
+      heavy:sibling && (has || /:(?:nth|only|last|first)-/.test(s))?1:0};
+  }
+  const everywhere=[''];
+  // Says for each filter of one list, in order, whether it still fits.
+  function limiter() {
+    const network=new Map(), selectors=new Map(), costs=new Map();
+    function counted(map,key,max) {
+      const n=map.get(key)||0;
+      if(n>=max) return false;
+      map.set(key,n+1);
+      return true;
+    }
+    function request(r,line) {
+      if(r.compiled) return true;
+      const kind=(forPopups(r,line)?2:0)+(r.allow?1:0);
+      if(!network.has(kind)) network.set(kind,new Map());
+      const map=network.get(kind);
+      if(r.host) return plainHost(r) || counted(map,r.host,most.same);
+      let best='', least=Infinity;
+      for(let i=0;i+2<r.token.length && least;i++) {
+        const key=trigram(r.token,i);
+        if(common.has(key)) continue;
+        const n=map.get(key)||0;
+        if(n<least) {best=key;least=n;}
+      }
+      return best===''?counted(map,'',most.weak):counted(map,best,most.same);
+    }
+    function hiding(r) {
+      // An exception adds nothing to a page.
+      if(r.allow) return true;
+      const names=r.sites?.yes.length?r.sites.yes:everywhere, cost=r.task?undefined:demands(r.selector);
+      const listed=!!r.sites || r.kind!=='##', max=names===everywhere?most.everywhere:most.site;
+      // Nearly every filter is like this one.
+      if(!cost && names.length===1) return !listed || counted(selectors,names[0],max.count);
+      for(const name of names) {
+        if(listed && selectors.get(name)>=max.count) return false;
+        const n=cost && costs.get(name);
+        if(n && (cost.bare && n.bare>=max.bare || cost.has && n.has+cost.has>max.has || cost.sibling && n.sibling>=max.sibling ||
+          cost.heavy && n.heavy>=max.heavy)) return false;
+      }
+      for(const name of names) {
+        if(listed) selectors.set(name,(selectors.get(name)||0)+1);
+        if(!cost) continue;
+        const n=costs.get(name);
+        if(n) for(const k in cost) n[k]+=cost[k];
+        else costs.set(name,{...cost});
+      }
+      return true;
+    }
+    return (r,line)=>r.cosmeticException?true:r.selector?hiding(r):request(r,line);
+  }
+  // Without some of its exceptions a list could block what its author wanted
+  // to load. When they don't all fit, its blocking filters of that kind are
+  // left out too: 1 for requests, 2 for pop-ups, 3 for both.
+  const server=/@@\|\|[a-z0-9.-]+[\^/]/iy;
+  function exposed(body) {
+    // Nearly every list has too few to be over a limit.
+    let named=0, open=0;
+    for(let i=body.indexOf('@@');i>=0 && named<=most.same && open<=most.weak;i=body.indexOf('@@',i+2)) {
+      server.lastIndex=i;
+      if(server.test(body)) named++; else open++;
+    }
+    if(named<=most.same && open<=most.weak) return 0;
+    const takes=limiter();
+    let kinds=0;
+    for(const {s,eligible} of linesOf(body)) if(eligible && s.startsWith('@@')) {
+      const r=parse(s);
+      if(r && !takes(r,s)) kinds|=forPopups(r,s)?2:1;
+    }
+    return kinds;
+  }
   function* linesOf(body) {
     const branches=syntax.branches();
     for(let start=0;start<body.length;) {
       const end=body.indexOf('\n',start);
       const s=body.slice(start,end<0?body.length:end).trim();
       start=end<0?body.length:end+1;
-      if(s.startsWith('!#')) branches.directive(s);
-      if(!s || s.startsWith('!') || s.startsWith('[') || s.startsWith('# ')) continue;
+      const c=s.charCodeAt(0);
+      if(c===33 && s[1]==='#') branches.directive(s);
+      // Empty lines, comments, [headers] and "# " comments.
+      if(!s || c===33 || c===91 || c===35 && s[1]===' ') continue;
       // A long domain list may precede a normal-sized cosmetic payload.
       const hash=s.length>1200 && s.length<=8192 ? s.indexOf('#') : -1;
       const bounded=s.length<=1200 || (hash>0 && s.length-hash<=1200 && s.slice(0,hash).includes(','));
@@ -534,7 +695,7 @@ const Filters = (() => {
     let regexCount=0;
     const hosts=new Map(),tokens=new Map(),cosmetics=new Map(),seen=new Map(),stats={};
     for(const [name,body] of Object.entries(lists)) {
-      const local=protectedList(name),shared=[];
+      const local=protectedList(name),shared=[],takes=limiter(),without=exposed(body);
       const count=stats[name]={network:0,cosmetic:0,duplicates:0,conflicts:0,
         directives:0,disabled:0,inactive:0,unknown:0,documents:0,networkSkipped:0,skipped:0,examples:[]};
       for(const {s,eligible,inactive,unknown} of linesOf(body)) {
@@ -546,6 +707,12 @@ const Filters = (() => {
         }
         const r=eligible && parse(s);
         if(!r) {
+          // The worker that prepares the lists can't ask Firefox whether it knows a
+          // selector. Count what it will count.
+          if(eligible && typeof CSS!=='undefined' && s.includes('#')) {
+            const unknown=unasked(s);
+            if(unknown) takes(unknown,s);
+          }
           count.skipped++;
           // Audit the network subset independently. Unknown conditions and
           // length failures remain in scope. Exclude only clearly marked
@@ -555,8 +722,16 @@ const Filters = (() => {
           if((!inactive || unknown) && count.examples.length<3) count.examples.push(s.slice(0,110));
           continue;
         }
+        const fits=takes(r,s) && !(without && !r.selector && !r.cosmeticException && !r.allow && without&(forPopups(r,s)?2:1));
         if(personal.disabled(s,r) || (!local && external.disabled(s,r))) {
           count.disabled++;
+          continue;
+        }
+        if(!fits) {
+          count.skipped++;
+          count.limited=(count.limited||0)+1;
+          onSkip?.(name,s,eligible);
+          if(count.examples.length<3) count.examples.push(s.slice(0,110));
           continue;
         }
         // Exceptions share a key with the rule they cancel: '#@' becomes '#'
@@ -616,8 +791,7 @@ const Filters = (() => {
   function view({hosts,tokens,cosmetics,generic,genericExceptions,specificExceptions,stats}) {
     function match(d,site,host) {
       if(!hosts.size && !tokens.size) return null;
-      const url=d.url;
-      const ctx={site,host,type:d.type==='beacon'?'ping':d.type,third:d.thirdParty,url,lower:url.toLowerCase()};
+      const ctx=asked(d,site,host);
       let result=null;
       const consider=rule=>{
         if((result && result.priority>=rule.priority) || !matches(rule,ctx)) return false;
@@ -657,16 +831,15 @@ const Filters = (() => {
     }
     function styles(site) {
       const hide=new Set(),show=new Set();
-      const domains=[...suffixes(site)];
+      const names=namesOf(site), domains=[...names];
       const skipGeneric=domains.some(domain=>genericExceptions.has(domain));
       const skipSpecific=domains.some(domain=>specificExceptions.has(domain));
-      domains.push(...suffixes(syntax.entity(site)));
       if(!skipGeneric) domains.unshift('');
       const extra=new Map(),tasks=new Map(),except=new Set();
       for(const domain of domains) {
         for(const r of cosmetics.get(domain)||[]) {
           // Keep scoped exceptions even when site-specific hiding is off.
-          if((domain && skipSpecific && !r.allow) || !applies(site,r.sites)) continue;
+          if((domain && skipSpecific && !r.allow) || !applies(names,r.sites)) continue;
           if(r.task) {
             const key=r.kind+r.selector;
             if(r.allow) except.add(key);

@@ -8,15 +8,34 @@
     (document.head||document.documentElement).append(style);
   }
   // Only pages with matching opt-in filters need a DOM observer.
-  function contains(node,rule) {
-    let value=node.textContent;
-    if(!rule.choices) return value.includes(rule.text);
-    if(rule.fold) value=value.toLowerCase();
-    return rule.choices.some(c=>{
-      const needle=rule.fold?c.value.toLowerCase():c.value;
-      if(c.start) return c.end?value===needle:value.startsWith(needle);
-      return c.end?value.endsWith(needle):value.includes(needle);
+  // Reads each text, and searches each element for labels, once per check:
+  // filters often look at the same elements, and at elements inside others.
+  function reader() {
+    const texts=new Map(), small=new Map(), inside=new Map();
+    const kept=(map,key,make)=>{
+      let value=map.get(key);
+      if(value===undefined) map.set(key,value=make());
+      return value;
+    };
+    let held=0;
+    const text=node=>kept(texts,node,()=>{
+      const value=node.textContent;
+      // Not more than a long page has a few times over.
+      if((held+=value.length)>2**24) {held=value.length;texts.clear();small.clear();}
+      return value;
     });
+    return {
+      contains(node,rule) {
+        if(!rule.choices) return text(node).includes(rule.text);
+        const value=rule.fold?kept(small,node,()=>text(node).toLowerCase()):text(node);
+        return rule.choices.some(c=>{
+          const needle=rule.fold?c.value.toLowerCase():c.value;
+          if(c.start) return c.end?value===needle:value.startsWith(needle);
+          return c.end?value.endsWith(needle):value.includes(needle);
+        });
+      },
+      labels:(node,path)=>kept(kept(inside,path,()=>new Map()),node,()=>Array.prototype.slice.call(all(path,node),0,20))
+    };
   }
   // A selector the browser rejects skips only its own rule.
   const all=(selector,root=document)=>{try {return root.querySelectorAll(selector);} catch {return [];}};
@@ -24,9 +43,12 @@
   // or got other attributes. Null when there is too much to follow, and the
   // next check then searches the whole document.
   function changes() {
-    let parts=null, gone=false, moved=false, altered=false;
+    let parts=null, gone=false, moved=false, altered=false, waiting=false;
     return {
+      // Whether anything changed since the last check began.
+      get waiting() {return waiting;},
       note(records) {
+        waiting||=!!records.length;
         for(const r of records) {
           if(!parts) return;
           if(r.type==='attributes') {parts.add(r.target);altered=true;}
@@ -59,7 +81,7 @@
           // Only an element that was here before can hold earlier matches.
           if(altered || moved) result.holds=node=>{for(;node;node=node.parentNode) if(all.has(node)) return true;return false;};
         }
-        gone=altered=false;
+        gone=altered=waiting=false;
         return result;
       },
       forget() {parts=null;}
@@ -107,43 +129,64 @@
     const textRules=matching(tasks.filter(t=>t.base),'base',200);
     const removals=matching(tasks.filter(t=>t.remove),'remove',100);
     const pings=tasks.some(t=>t.removePing)?matcher('a[ping]',500):null;
-    let previous=new Set(), timer;
+    let previous=new Set(), timer, rest;
     const seen=changes();
+    // A check that takes long goes on in short pieces, so the page never waits
+    // for all of it. What it finds takes effect at its end, as in one go.
+    const PIECE=30;
+    function later() {if(timer===undefined && !rest) timer=setTimeout(scan,250);}
     function scan() {
       timer=undefined;
-      const change=seen.take();
+      run(check());
+    }
+    function run(work) {
+      rest=undefined;
+      if(!work.next().done) rest=setTimeout(run,PIECE,work);
+      else if(seen.waiting) later();
+    }
+    function* check(first) {
+      let until=Date.now()+PIECE;
+      const change=seen.take(), read=reader();
       for(const {matches} of textRules) matches.update(change);
       // The rules below change the page, and each one sees what those before
       // it did. The next check looks at those changes again.
       let acted=false;
       function match(matches) {
         const own=observer.takeRecords();
-        if(own.length) {
-          acted=true;seen.note(own);
-          if(timer===undefined) timer=setTimeout(scan,250);
+        if(first) acted=true;
+        else if(own.length) {
+          acted=true;seen.note(own);later();
         }
         matches.update(acted?null:change);
         return matches.nodes;
       }
       const next=new Set();
       for(const rule of textRules) {
-        const {base,relative}=rule;
+        const {relative}=rule, answers=new Map();
+        // Elements inside each other share labels.
+        const holds=node=>{
+          let found=answers.get(node);
+          if(found===undefined) answers.set(node,found=read.contains(node,rule));
+          return found;
+        };
         function mark(node) {
           for(let i=0;i<rule.up && node;i++) node=node.parentElement;
           if(node && node!==document.body && node!==document.documentElement) next.add(node);
         }
         for(const node of rule.matches.nodes) {
           if(node===document.body || node===document.documentElement) continue;
-          if(!relative) {
-            if(contains(node,rule)) mark(node);
-            continue;
-          }
-          const labels=all(relative,node);
-          for(let j=0;j<Math.min(labels.length,20);j++) {
-            if(contains(labels[j],rule)) {mark(node);break;}
+          for(const label of relative?read.labels(node,relative):[node]) {
+            if(Date.now()>until) {
+              yield;
+              // The page may have changed in between: search it in full below.
+              until=Date.now()+PIECE;acted=true;
+            }
+            if(holds(label)) {mark(node);break;}
           }
         }
       }
+      // The first check doesn't look at its own changes again.
+      if(first) seen.note(observer.takeRecords());
       for(const node of previous) if(!next.has(node)) node.removeAttribute(marker);
       for(const node of next) if(!previous.has(node)) node.setAttribute(marker,'');
       previous=next;
@@ -154,6 +197,7 @@
       for(const {matches} of removals) for(const node of match(matches))
         if(node!==document.body && node!==document.head && node!==document.documentElement) node.remove();
       for(const link of pings?match(pings):[]) link.removeAttribute('ping');
+      if(first) observer.takeRecords();
     }
     const attributes=new Set(['class','id']);
     if(pings) attributes.add('ping');
@@ -163,18 +207,17 @@
       for(const attr of ((base||selector||remove)+' '+relative).matchAll(/\[([\w-]+)/g)) attributes.add(attr[1].toLowerCase());
     }
     const observer=new MutationObserver(records=>{
-      seen.note(records);
-      if(timer===undefined) timer=setTimeout(scan,250);
+      seen.note(records);later();
     });
     function start() {
       seen.forget();
-      scan();
+      run(check(true));
       observer.observe(document,{childList:true,subtree:true,characterData:!!textRules.length,
         attributes:true,attributeFilter:[...attributes]});
     }
     window.addEventListener('pagehide',()=>{
-      clearTimeout(timer);
-      timer=undefined;
+      clearTimeout(timer);clearTimeout(rest);
+      timer=rest=undefined;
       observer.disconnect();
     });
     window.addEventListener('pageshow',event=>{if(event.persisted) start();});

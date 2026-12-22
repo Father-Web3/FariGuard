@@ -8,7 +8,7 @@
 - **Filters with a `*` in the site name** work as written: `||site.com*/file` in every folder, and `||name.*/path` with any ending and port. 20 built-in filters that did nothing now work.
 - **Addresses that end in a lone `?`** are read as they are, so filters that end in `?` or `|` decide the same in both builds.
 - **A broken hiding rule stops only itself.** One with a bracket or quote that never closes could stop every rule after it, also those of other lists.
-- **Long lists stay fast.** Filters without a clear part to look for are matched much faster, and there is now a limit on how many slow ones a list can have, far above what real lists use. My filters come first.
+- **Long lists stay fast.** Filters without a clear part to look for are matched much faster, and there is now a limit on how many slow ones a list can have, far above what real lists use. Each list is counted on its own.
 - **Pop-ups.** The ad site is no longer asked first when a page opens it in a new tab, and a pop-up that opens blank leaves no empty tab behind.
 - **One permission less.** Fari Guard no longer asks to access browser tabs.
 - **The review of a settings file names everything it changes**, malware and scam warnings first, and what isn't taken from the file.
