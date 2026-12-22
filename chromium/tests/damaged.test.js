@@ -54,7 +54,7 @@ function profile() {
         isRegexSupported:async()=>({isSupported:true})},
       alarms:{clear:async()=>{},create:name=>{p.alarms.push(name);},onAlarm:event('alarm')},
       action:{setBadgeText:async()=>{},setBadgeBackgroundColor:async()=>{}},
-      webRequest:{onErrorOccurred:event('error'),onBeforeRedirect:event('redirect')},
+      webRequest:{onErrorOccurred:event('error'),onBeforeRedirect:event('redirect'),onBeforeRequest:event('request')},
       webNavigation:{onCommitted:event('commit'),onCreatedNavigationTarget:event('new'),onBeforeNavigate:event('before')},
       tabs:{onCreated:event('created'),onRemoved:event('closed'),get:async id=>({id,active:true,url:p.url})},
       scripting:{insertCSS:async()=>{}}
@@ -199,9 +199,9 @@ for(const [what,list,lost,waking] of [
   ['the record of Chrome’s rules',cases(['dnr','dnr slots','dnr slots Link1','dnr slots Link1 slot','dnr slots Link1 size','dnr zero','dnr zeroCount','dnr zeroLive'])],
   ['downloads and times',cases(['list','malware','nextUpdate','language','listStats','checks','checks refused','checks over','retry'])],
   ['the note on replaced copies',compiled(cases(['filters over']))],
-  ['what is kept until the browser closes',cases(['tabs','tests','passes','markers','privacy','settled','tried','nextRule','settled info','settled use']).concat([
+  ['what is kept until the browser closes',cases(['tabs','tests','passes','markers','privacy','settled','tried','targets','nextRule','settled info','settled use']).concat([
     ['a tab without rows',kept=>{kept.tabs=[[1,{site:'news.test',docId:'',blocked:0,cleaned:0,popups:0}]];}],['a tab that is null',kept=>{kept.tabs=[[1,null]];}],
-    ['a trial that is null',kept=>{kept.tests=[[1,null]];}],['a tried service that is null',kept=>{kept.tried=[[1,null]];}],['passes that are a number',kept=>{kept.passes=[[1,5]];}]]),[],true]
+    ['a trial that is null',kept=>{kept.tests=[[1,null]];}],['a tried service that is null',kept=>{kept.tried=[[1,null]];}],['a blank pop-up that is null',kept=>{kept.targets=[[2,null]];}],['passes that are a number',kept=>{kept.passes=[[1,5]];}]]),[],true]
 ]) test('damaged: '+what,async()=>assert.deepEqual(await all(list,lost,waking),{}));
 
 const saves=cases(['config','config block','config allow','config sites','config sites news.test','config families shop.test','config hidden','config mode','config malware','config autoDefault',

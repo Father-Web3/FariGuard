@@ -47,7 +47,7 @@ Text and answers to paste when submitting `FariGuard-chromium.zip`. The same ZIP
 | unlimitedStorage | Downloaded filter lists together are larger than the default storage limit. |
 | alarms | Runs the daily filter list check and ends Fix this site trials on time. |
 | webNavigation | Knows when a page starts in a tab, to apply that site's profile and element hiding, and to close pop-ups that open blocked sites. |
-| webRequest | Observes which requests the rules blocked, for the blocked count and the Fix this site list. It doesn't block or change requests. |
+| webRequest | Observes which requests the rules blocked, for the blocked count and the Fix this site list, and where a pop-up that opened blank goes first, to close it if that is a blocked site. It doesn't block or change requests. |
 | scripting | Inserts the stylesheet that hides ad containers and elements the user hid. |
 | Host permission (all sites) | Blocking, element hiding and Fix this site work on every site, and filter lists download from their publishers and from links the user adds. |
 

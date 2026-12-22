@@ -49,7 +49,7 @@ with Fox(pages, change=change, storage=storage) as fox:
         who = fox.open('popup.html', active=False)
         fox.until(lambda: fox.page(who, f"return !document.getElementById('sitePanel').hidden && !!({button})"))
         twice(who, button)
-        fox.until(lambda: not fox.background("return (await browser.tabs.query({})).some(t=>t.url.includes('popup.html'))"), 5)
+        fox.until(lambda: not fox.background("return (await browser.tabs.query({})).some(t=>t.url?.includes('popup.html'))"), 5)
         time.sleep(0.5)
         return fox.background("return [said,asked,(await browser.storage.local.get('config')).config]")
 
