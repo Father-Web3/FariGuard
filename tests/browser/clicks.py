@@ -80,4 +80,17 @@ with Fox(pages, change=change, storage=storage) as fox:
     ActionChains(fox.driver).double_click(fox.driver.find_element('id', 'offer')).perform()
     time.sleep(1.5)
     check(fox.driver.title == 'News', f'a double click with the hide tool doesn’t open the link it hides (page: {fox.driver.title})')
+    # Only that second click: a key press, or a click elsewhere, right after a
+    # pick does what it always does.
+    for what in ('a click elsewhere', 'the Enter key'):
+        fox.driver.get('http://pick.test/')
+        fox.driver.execute_script('''const add=(id,top)=>{const b=document.createElement('button');b.id=id;b.textContent=id;b.style.cssText='position:absolute;left:300px;top:'+top+'px';b.onclick=()=>{window.hit=(window.hit||0)+1;};document.body.append(b);};add('item',200);add('other',300);''')
+        fox.until(lambda: fox.background('''const [tab]=await browser.tabs.query({url:'http://pick.test/*'});
+            return browser.tabs.sendMessage(tab.id,{action:'pick'},{frameId:0}).catch(()=>false)'''))
+        other = fox.driver.find_element('id', 'other')
+        fox.driver.execute_script('arguments[0].focus()', other)
+        actions = ActionChains(fox.driver, duration=20).click(fox.driver.find_element('id', 'item'))
+        (actions.click(other) if what == 'a click elsewhere' else actions.send_keys('\ue007')).perform()
+        hit = fox.driver.execute_script('return window.hit')
+        check(hit == 1, f'{what} right after hiding an item still works ({hit})')
 finish()

@@ -42,7 +42,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   // Chrome allows 30,000 dynamic rules, 5,000 of them redirects. A margin
   // stays free for settings and saved sites.
   const LIMIT=30000, MARGIN=1500, UNSAFE=5000, REGEX=1000;
-  const pages=new Map(), tests=new Map(), timers=new Map(), passes=new Map();
+  const pages=new Map(), tests=new Map(), timers=new Map(), passes=new Map(), passing=new Map();
   const types=['script','sub_frame','image','media','font','xmlhttprequest','websocket','beacon','ping','object'];
   // saved.lists is null while the downloaded texts are still in storage only.
   const fresh=()=>({lists:{},custom:'',dates:{},off:{},links:{}});
@@ -1262,10 +1262,16 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       const {set}=await dangerInFull();
       if(!(/^\d+(?:\.\d+){3}$/.test(h)?set.has(h):Engine.suffix(h,set)||Engine.suffix(h,new Set(facts.scams)))) throw Error('Fari Guard doesn’t warn about this site');
       if(!passes.has(tabId)) passes.set(tabId,new Map());
-      if(!passes.get(tabId).has(h)) {
-        const rule=await sessionId();
-        await net.updateSessionRules({addRules:[{id:rule,...Dnr.pass(tabId,h)}]});
-        passes.get(tabId).set(h,rule);persist();
+      // Asked twice at once, there is still one rule, so closing the tab
+      // removes all there is.
+      const mine=passes.get(tabId), key=tabId+' '+h;
+      if(!mine.has(h)) {
+        if(!passing.has(key)) passing.set(key,(async()=>{
+          const rule=await sessionId();
+          await net.updateSessionRules({addRules:[{id:rule,...Dnr.pass(tabId,h)}]});
+          mine.set(h,rule);persist();
+        })().finally(()=>passing.delete(key)));
+        await passing.get(key);
       }
       return {ok:true};
     }

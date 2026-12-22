@@ -153,7 +153,10 @@ $('save').onclick=()=>{
   if(preview) run('import',{...lists,flags:Object.fromEntries([...preview].map(k=>[k,$(k).checked]))});
   else run('domains',{...lists,was:base});
 };
-for(const k of ['update','rollback']) $(k).onclick=()=>run(k);
+for(const k of ['update','rollback']) $(k).onclick=async()=>{
+  $('update').disabled=$('rollback').disabled=true;
+  try {await run(k);} finally {$('update').disabled=$('rollback').disabled=false;}
+};
 $('export').onclick=()=>{
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([JSON.stringify(values(),null,2)],{type:'application/json'}));

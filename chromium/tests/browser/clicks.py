@@ -96,6 +96,23 @@ with Chrome(pages, change=change, storage=storage) as chrome:
     page.dblclick('#offer')
     page.wait_for_timeout(1500)
     check(page.title() == 'News', f'a double click with the hide tool doesn’t open the link it hides (page: {page.title()})')
+    # Only that second click: a key press, or a click elsewhere, right after a
+    # pick does what it always does.
+    page.close()
+    for what in ('a click elsewhere', 'the Enter key'):
+        page = chrome.tab('http://pick.test/')
+        page.evaluate('''()=>{const add=(id,top)=>{const b=document.createElement('button');b.id=id;b.textContent=id;b.style.cssText='position:absolute;left:300px;top:'+top+'px';b.onclick=()=>{window.hit=(window.hit||0)+1;};document.body.append(b);};add('item',200);add('other',300);}''')
+        chrome.until(lambda: chrome.ask('''const [tab]=await chrome.tabs.query({url:'http://pick.test/*'});
+            return chrome.tabs.sendMessage(tab.id,{action:'pick'},{frameId:0}).catch(()=>false)'''))
+        page.mouse.click(310, 210)
+        if what == 'a click elsewhere':
+            page.mouse.click(310, 310)
+        else:
+            page.focus('#other')
+            page.keyboard.press('Enter')
+        hit = page.evaluate('window.hit')
+        check(hit == 1, f'{what} right after hiding an item still works ({hit})')
+        page.close()
 
     # The warning page: one page back, and one rule that goes with the tab.
     def warned():

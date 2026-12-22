@@ -52,9 +52,13 @@ async function send(action,extra={}) {
   if(x?.error) throw Error(x.error);
   return x;
 }
+// One change at a time: a double click asks once. The popup closes after it.
+let changing=false;
 async function change(action,extra) {
+  if(changing) return;
+  changing=true;
   try {await send(action,extra);await api.tabs.reload(id);window.close();}
-  catch(e){message(Lang.said(e.message));}
+  catch(e){changing=false;message(Lang.said(e.message));}
 }
 function view(repair) {
   $('protect').setAttribute('aria-pressed',String(!repair));$('repair').setAttribute('aria-pressed',String(repair));
