@@ -98,7 +98,7 @@ class Fox:
         self.package = Path(package or os.environ.get('FARI_PACKAGE') or ROOT / 'dist' / 'FariGuard-firefox.zip')
         self.files, self.change, self.storage, self.prefs, self.profile = files or {}, change, storage, prefs or {}, profile
         self.install = install
-        self.jobs, self.replies, self.known, self.ready, self.number = {}, {}, [], Condition(), 0
+        self.jobs, self.replies, self.known, self.ready, self.number, self.turn = {}, {}, [], Condition(), 0, 0
 
     # ---------- Serving ----------
     def answer(self, request):
@@ -171,15 +171,19 @@ class Fox:
                         # A background page that started again keeps its name.
                         if page == 'background':
                             name = page
+                            fox.turn += 1
                         fox.known.append(name)
                         fox.jobs.setdefault(name, [])
                         fox.ready.notify_all()
                     return self.reply(200, 'text/plain', name)
                 if parts.path == '/next':
+                    who = query['who'][0]
                     with fox.ready:
-                        queue = fox.jobs.setdefault(query['who'][0], [])
-                        fox.ready.wait_for(lambda: queue or fox.closed, timeout=10)
-                        job = queue.pop(0) if queue else None
+                        queue, turn = fox.jobs.setdefault(who, []), fox.turn
+                        # The page that asked may be gone since the background page started again.
+                        gone = lambda: fox.closed or who == 'background' and fox.turn != turn
+                        fox.ready.wait_for(lambda: queue or gone(), timeout=10)
+                        job = queue.pop(0) if queue and not gone() else None
                     return self.reply(200, 'application/json', json.dumps(job))
                 if parts.path == '/done':
                     with fox.ready:
@@ -299,6 +303,15 @@ class Fox:
         return self.run('background', js, timeout)
 
     page = run
+
+    def restart(self):
+        """Starts the background page again on the same storage, as the next
+        start of the browser does."""
+        turn = self.turn
+        self.background('setTimeout(()=>location.reload(),20)')
+        with self.ready:
+            if not self.ready.wait_for(lambda: self.turn > turn, 20):
+                raise TimeoutError('the background page did not start again')
 
     def open(self, page, active=True):
         """Opens settings.html, or popup.html beside the page in front. Returns
