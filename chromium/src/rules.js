@@ -296,7 +296,7 @@ const Filters = (() => {
     // ||site.com*/file, ||name.*/path, ||ad*.site.com^ and ||name. alone: what
     // stands before the first * is where a label of the host starts, and *
     // stands for anything, dots, a port and folders included.
-    const open=/^\|\|(?:([a-z\d][a-z\d.-]*)(?:\*|(?<=\.)$)|\*)/i.exec(mask);
+    const open=(mask.includes('*') || mask.endsWith('.')) && /^\|\|(?:([a-z\d][a-z\d.-]*)(?:\*|(?<=\.)$)|\*)/i.exec(mask);
     if(open) {
       stem=(open[1]||'').toLowerCase();mask=mask.slice(open[0].length);
       const rest=leadingHost(mask)?.toLowerCase()||'';
