@@ -14,15 +14,17 @@ const browser={
     site:'news.example.com',family:'example.com',mode:'balanced',exact:false,
     blocked:24,popups:1,cleaned:1,count:91545,hidden:0,clean:true,types:[],rules:[],blocks:[],
     rows:[
-      {host:'video.example.net',key:'video.example.net|media',type:'media',count:3,reason:'Site rule'},
-      {host:'stats.example.org',key:'stats.example.org|script',type:'script',count:21,reason:'Ad or tracker domain'}
+      {host:'stats.example.org',key:'stats.example.org|script',type:'script',count:21,reason:'Ad or tracker domain',
+        by:[{kind:'server',list:'HaGeZi Light',filter:'stats.example.org'}]},
+      {host:'video.example.net',key:'video.example.net|media',type:'media',count:3,reason:'EasyList · filter',
+        by:[{kind:'ads',list:'EasyList',filter:'/preroll/*$media'}]}
     ]
   })}
 };
 """
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
-    for name in ['popup.html','style.css','toolbar.svg']:
+    for name in ['popup.html','style.css','toolbar.svg','causes.js']:
         shutil.copyfile(Path('extension')/name,root/name)
     (root/'popup.js').write_text(MOCK+Path('extension/popup.js').read_text())
     opts=Options()

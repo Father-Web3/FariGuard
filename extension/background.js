@@ -102,6 +102,13 @@
     const t=recentTest(id,site);
     return t && (!t.until || t.until>Date.now())?t:undefined;
   };
+  // Services a trial didn't help with, per tab and site, so Fix this site
+  // moves on to the next one.
+  const tried=new Map();
+  function giveUp(id,site,key) {
+    if(tried.get(id)?.site!==site) tried.set(id,{site,keys:new Set()});
+    tried.get(id).keys.add(key);
+  }
   function badge(id) {
     if(timers.has(id)) return;
     timers.set(id,setTimeout(()=>{
@@ -117,13 +124,44 @@
     pages.set(id,p);
     badge(id);return p;
   }
-  function record(id,p,h,type,reason) {
+  // What blocked a request, in words for Fix this site: the kind of cause, the
+  // list or setting, and the filter or domain in it. Firefox asks Fari Guard
+  // about every request, so this is the filter that decided, not a guess.
+  function cause({reason,kind,rule,target},h) {
+    if(rule) {
+      const list=Feeds.about(saved,rule.name);
+      return {kind:kind==='list'?list.kind:kind,list:list.label,filter:rules.filterOf(rule,h)};
+    }
+    switch(kind) {
+      case 'mine': return {kind,list:'Your blocked domains',filter:Engine.suffix(h,new Set(config.block))};
+      case 'site': return {kind,list:'Saved for this site',filter:''};
+      case 'malware': return {kind,list:'URLhaus malware list',filter:Engine.suffix(h,danger.set)};
+      case 'address': return {kind,list:'Fari Guard’s ad addresses',filter:''};
+      case 'tracker': return {kind,list:'Firefox’s tracker list',filter:''};
+      case 'profile': return {kind,list:reason.split(' ')[0]+' profile',filter:''};
+      case 'font': return {kind,list:'Block third-party fonts',filter:''};
+    }
+    // A domain list: for the host itself, or for the name its DNS alias points to.
+    const name=target||h, out={kind,list:'Fari Guard’s ad domains',filter:Engine.suffix(name,Engine.builtin)};
+    if(!out.filter && (out.filter=Engine.suffix(name,pack?.set))) out.list='HaGeZi Light';
+    if(!out.filter) {out.list='Your blocked domains';out.filter=Engine.suffix(name,new Set(config.block));}
+    if(target) out.target=target;
+    return out;
+  }
+  // A row names up to three causes. They are worked out when they first show
+  // up, so a later change to the lists can't put another name on them, and no
+  // address has to be kept.
+  function record(id,p,h,type,hit) {
     p.blocked++;
     if(type==='popup') p.popups++;
     const key=h+'|'+type;
-    const row=p.rows.get(key);
+    let row=p.rows.get(key);
     if(row) row.count++;
-    else if(p.rows.size<120) p.rows.set(key,{key,host:h,type,reason,count:1});
+    else if(p.rows.size<120) p.rows.set(key,row={key,host:h,type,reason:hit.reason,count:1,by:[],seen:[]});
+    if(row && row.seen.length<3) {
+      const mark=hit.rule||hit.reason;
+      if(!row.seen.includes(mark)) {row.seen.push(mark);row.by.push(cause(hit,h));}
+    }
     badge(id);
   }
   function popupHit(p,url,id,type) {
@@ -132,7 +170,7 @@
     if(!h || h===p.site || currentTest(id,p.site)?.key===h+'|'+type) return false;
     const hit=decide({url,type,thirdParty:true},p.site,'balanced');
     if(!hit?.cancel) return false;
-    record(id,p,h,type,hit.reason);
+    record(id,p,h,type,hit);
     return true;
   }
   // Private tabs are filtered like any other. What they record (blocked rows,
@@ -187,7 +225,7 @@
         return Aliases.resolve(h).then(target=>{
           if(!config.cname || (p && pages.get(id)!==p) || mode(site)==='off' ||
              currentTest(id,site)?.key===h+'|'+d.type || !decide.alias(h,target,d.type,site)) return {};
-          if(p) record(id,p,h,d.type,'CNAME · '+target);
+          if(p) record(id,p,h,d.type,{reason:'CNAME · '+target,kind:'alias',target});
           return {cancel:true};
         });
       }
@@ -203,11 +241,11 @@
       const from=pages.get(id), key=h+'|main_frame';
       if(currentTest(id,site)?.key===key) return {};
       if(from && (currentTest(id,from.site)?.key===key || config.sites[from.site]?.rules?.[key]==='allow')) return {};
-      if(from) record(id,from,h,'main_frame',result.reason);
+      if(from) record(id,from,h,'main_frame',result);
       return {cancel:true};
     }
     if(currentTest(id,site)?.key===h+'|'+d.type) return {};
-    if(p) record(id,p,h,d.type,result.reason);
+    if(p) record(id,p,h,d.type,result);
     return result.redirectUrl?{redirectUrl:result.redirectUrl}:{cancel:true};
   }
   // Storage can fail (a damaged profile, a full disk). Settings that can't be
@@ -341,7 +379,7 @@
   api.tabs.onRemoved.addListener(id=>{
     cleaned.delete(id);targets.delete(id);redirects.delete(id);
     for(const [key,t] of targets) if(t.id===id) targets.delete(key);
-    pages.delete(id);tests.delete(id);passes.delete(id);markers.delete(id);tabPrivacy.delete(id);clearTimeout(timers.get(id));timers.delete(id);
+    pages.delete(id);tests.delete(id);tried.delete(id);passes.delete(id);markers.delete(id);tabPrivacy.delete(id);clearTimeout(timers.get(id));timers.delete(id);
   });
   // One random marker per tab. A cached injection from the previous
   // document and the fresh one inserted at commit must always agree, even
@@ -400,7 +438,7 @@
          mode(h)==='off' || currentTest(d.sourceTabId,p.site)?.key===h+'|popup') return;
       if(tab.pinned || (tab.url!=='about:blank' && Engine.host(tab.url)!==h)) return;
       await api.tabs.remove(d.tabId);
-      record(d.sourceTabId,p,h,'popup',hit.reason);
+      record(d.sourceTabId,p,h,'popup',hit);
     } catch {}
   });
   async function schedule() {
@@ -587,7 +625,7 @@
     const pref=(next||config).sites[site] || {rules:{}};
     const test=recentTest(id,site);
     if(m.action==='read') return {site,private:!!tab.incognito,mode:mode(site),blocked:p.blocked,popups:p.popups,cleaned:p.cleaned,
-      rows:[...p.rows.values()],test:test&&{...test,ended:!!test.until&&test.until<=Date.now()},family,exact:!!pref.mode,shared:!!config.families[family]?.mode,types:selected?.types||[],rules:Object.keys(pref.rules),blocks:Object.keys(pref.rules).filter(k=>pref.rules[k]==='block'),
+      rows:[...p.rows.values()].map(({seen,...row})=>row),tried:tried.get(id)?.site===site?[...tried.get(id).keys]:[],test:test&&{...test,ended:!!test.until&&test.until<=Date.now()},family,exact:!!pref.mode,shared:!!config.families[family]?.mode,types:selected?.types||[],rules:Object.keys(pref.rules),blocks:Object.keys(pref.rules).filter(k=>pref.rules[k]==='block'),
       hidden:config.hidden[site]?.length||0,clean:selected?.clean??config.clean,count:pack?.set.size||0,recovery:unreadable};
     if(!tab.active) throw Error('Tab changed');
     switch(m.action) {
@@ -605,10 +643,10 @@
       case 'test':
         if(!p.rows.has(m.key) || ![30,300,3600,0].includes(m.seconds)) throw Error('Refresh and try again');
         tests.set(id,{site,key:m.key,until:m.seconds?Date.now()+1000*m.seconds:0});return {ok:true};
-      case 'undo': tests.delete(id);return {ok:true};
+      case 'undo': if(test) giveUp(id,site,test.key);tests.delete(id);return {ok:true};
       case 'keep':
         if(!test) throw Error('That trial ended more than 10 minutes ago. Try it again.');
-        pref.rules[test.key]='allow';next.sites[site]=pref;tests.delete(id);break;
+        pref.rules[test.key]='allow';next.sites[site]=pref;tests.delete(id);tried.get(id)?.keys.delete(test.key);break;
       case 'block':
         if(pref.rules[m.key]!=='allow') throw Error('Select a saved exception');
         pref.rules[m.key]='block';next.sites[site]=pref;break;

@@ -479,3 +479,42 @@ test('Firefox for Android: third party and private are worked out when missing',
   delete browser.dns;
   await msg('forget');await settings({});
 });
+test('Fix this site names the filter, list or setting behind each row, and keeps no address',async()=>{
+  await msg('forget');await settings({block:'mine.test'});
+  await msg('rules',{custom:'||svc.test/lib-$script\n/widget-*.js$third-party\n||swap.test/x.js$script,redirect=noopjs'});
+  await startPage();
+  for(const [url,type] of [['https://svc.test/lib-1.js?user=secret','script'],['https://svc.test/a/widget-7.js','script'],['https://svc.test/lib-1.js?user=secret','script'],
+    ['https://bundled-tracker.test/collect','ping'],['https://a.mine.test/x.png','image'],['https://swap.test/x.js','script'],['https://www.google-analytics.com/analytics.js','script'],
+    ['https://a.bundled-ad.test/x.png','image']]) request({url,type,method:'GET'});
+  const r=await msg('read'), by=key=>Array.from(r.rows.find(x=>x.key===key).by,({kind,list,filter})=>[kind,list,filter]);
+  assert.deepEqual(by('svc.test|script'),[['mine','My filters','||svc.test/lib-$script'],['mine','My filters','/widget-*.js$third-party']]);
+  assert.equal(r.rows.find(x=>x.key==='svc.test|script').count,3);
+  assert.deepEqual(by('bundled-tracker.test|ping'),[['privacy','EasyPrivacy','||bundled-tracker.test^']]);
+  assert.deepEqual(by('a.bundled-ad.test|image'),[['ads','EasyList','||bundled-ad.test^']]);
+  assert.deepEqual(by('a.mine.test|image'),[['mine','Your blocked domains','mine.test']]);
+  assert.deepEqual(by('swap.test|script'),[['substitute','My filters','||swap.test/x.js$script,redirect=noopjs']]);
+  assert.deepEqual(by('www.google-analytics.com|script'),[['standin','Fari Guard’s ad domains','google-analytics.com']]);
+  assert.ok(!/secret|widget-7|collect/.test(JSON.stringify(r)),'no address or query string');
+  // The list can change while the page is open: the row still says what blocked it then.
+  await msg('rules',{custom:''});
+  assert.equal((await msg('read')).rows[0].by.length,2);
+  await msg('profile',{mode:'strict',types:[]});await startPage();
+  request({url:'https://cdn.plain.test/x.js',type:'script'});request({url:'https://ads.linkedin.com/x.js',type:'script'});
+  const strict=Array.from((await msg('read')).rows,x=>x.by[0]);
+  assert.deepEqual(strict.map(b=>[b.kind,b.list]),[['profile','Strict profile'],['server','Fari Guard’s ad domains']]);
+  await msg('forget');await settings({});
+});
+test('a trial that is undone is remembered for that tab and site, and forgotten when it is kept',async()=>{
+  await startPage();request();
+  const key='ads.doubleclick.net|image', tried=async()=>[...(await msg('read')).tried];
+  assert.deepEqual(await tried(),[]);
+  await msg('test',{key,seconds:300});assert.deepEqual(await tried(),[]);
+  await msg('undo');await startPage();
+  assert.deepEqual(await tried(),[key]);
+  await msg('undo');assert.deepEqual(await tried(),[key]);
+  request();await msg('test',{key,seconds:300});await msg('keep');
+  assert.deepEqual(await tried(),[]);
+  await msg('forget');request();await msg('test',{key,seconds:300});await msg('undo');
+  listeners.closed(1);await startPage();
+  assert.deepEqual(await tried(),[]);
+});

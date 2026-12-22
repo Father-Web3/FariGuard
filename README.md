@@ -65,9 +65,9 @@ A profile can cover the whole domain, such as every `example.com` site, or just 
 
 ### Fix a page that broke
 
-Open **Fix this site** in the popup. It lists everything blocked on the page, and why. Pick how long to allow one service: 30 seconds, 5 minutes, 1 hour, or this tab. Then click **Try**. The page reloads with that service let through, and everything else stays blocked.
+Open **Fix this site** in the popup. It lists everything blocked on the page, the most likely cause first. Each row names the filter or setting that blocked it and says what allowing it lets through. Pick how long to allow one service: 30 seconds, 5 minutes, 1 hour, or this tab. Then click **Try**. The page reloads with that service let through, and everything else stays blocked.
 
-If the page works, click **Keep on site**. If it doesn't, click **Undo**. You can still keep a trial for 10 minutes after it ends.
+If the page works, click **Keep on site**. If it doesn't, click **Undo**, and the next likely cause comes first. You can still keep a trial for 10 minutes after it ends.
 
 ### Hide something by hand
 
