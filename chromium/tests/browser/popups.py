@@ -128,6 +128,7 @@ with Chrome(PAGES, storage=SETTINGS) as chrome:
     # The worker stops while the pop-up is still blank.
     asleep, _, _ = openers.click(blank(GO, 1500))
     chrome.until(lambda: openers.new(asleep)[0])
+    time.sleep(.5)  # Chrome stops a worker after 30 quiet seconds, so what it saves within 300 ms is there
     chrome.sleep_worker()
     waking, _, _ = openers.click('window.open(AD)')
     ended = time.time() + 5
