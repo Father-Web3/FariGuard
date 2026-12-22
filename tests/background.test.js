@@ -248,6 +248,36 @@ test('a popup stays during a trial from Fix this site and with a saved exception
   assert.ok((await msg('test',{key:'doubleclick.net|popup',seconds:300})).ok);await stays();
   assert.ok((await msg('keep')).ok);await startPage();await stays();await msg('forget');
 }));
+test('a new tab on a page of the same site is followed, and closes when that goes on to an ad site',()=>newTab({url:'https://news.test/hop'},async({removed,visit,open})=>{
+  const told=[], HOP='https://news.test/hop', SHOP='https://shop.test/';
+  browser.tabs.sendMessage=async(id,m)=>{told.push([id,m.action].join());};
+  const commit=(tabId,url)=>listeners.commit({tabId,frameId:0,url}), styles=id=>listeners.message({action:'styles'},{frameId:0,url:HOP,tab:{id}});
+  const touch=(id,frameId=0)=>listeners.message({action:'touched'},{frameId,url:HOP,tab:{id}});
+  const get=browser.tabs.get;
+  browser.tabs.get=async id=>id>=60?{url:HOP,pinned:id===69}:get(id);
+  const start=async(id,url=HOP)=>{await open(id,url);assert.equal(typeof visit(id,url).then,'undefined','its own page never waits');commit(id,url);};
+  try {
+    await start(60);assert.deepEqual(told,['60,followed']);
+    assert.equal((await styles(60)).followed,true);assert.equal((await styles(1)).followed,undefined);
+    assert.ok((await visit(60,AD,HOP)).cancel);await quiet();
+    assert.deepEqual(removed.splice(0),[60]);await once();await startPage();
+    // By the server, through another site, and after a second page of the site.
+    await open(61,HOP);visit(61,HOP);assert.ok((await visit(61,AD)).cancel);await startPage();
+    await start(62);assert.equal((await visit(62,SHOP,HOP)).cancel,undefined);assert.ok((await visit(62,AD,HOP)).cancel);await startPage();
+    await start(63,'https://www.news.test/a');await start(63,'https://news.test/b');assert.ok((await visit(63,AD,HOP)).cancel);await startPage();
+    await open(64,'about:blank');assert.equal(visit(64,HOP).cancel,undefined);assert.ok((await visit(64,AD,HOP)).cancel);await quiet();
+    assert.deepEqual(removed.splice(0),[61,62,63,64]);await startPage();
+    // These stay: shown another site, clicked, typed an address, pinned.
+    await start(65);await visit(65,SHOP,HOP);commit(65,SHOP);assert.equal(visit(65,AD,SHOP).cancel,undefined);
+    await start(66);touch(66,5);assert.ok((await visit(66,AD,HOP)).cancel,'a frame has no say');await quiet();assert.deepEqual(removed.splice(0),[66]);await startPage();
+    await start(67);touch(67);assert.equal(visit(67,AD,HOP).cancel,undefined);
+    await start(68);assert.equal(visit(68,AD,'').cancel,undefined);
+    await start(69);assert.equal((await visit(69,AD,HOP)).cancel,undefined);
+    await quiet();assert.deepEqual(removed,[]);
+    // Nothing is followed from a site set to Off, or with the switch off.
+    await settings({popups:false});await startPage();told.length=0;await start(70);assert.deepEqual(told,[]);
+  } finally {delete browser.tabs.sendMessage;await settings({});}
+}));
 test('ordinary new tabs are never held up or closed',()=>newTab({url:'about:blank'},async({removed,visit,open})=>{
   open(34,'https://shop.test/');open(35,'about:blank');open(36,'about:blank');
   // An answer that isn't a promise: Firefox goes on at once.

@@ -56,7 +56,7 @@ function profile() {
       action:{setBadgeText:async()=>{},setBadgeBackgroundColor:async()=>{}},
       webRequest:{onErrorOccurred:event('error'),onBeforeRedirect:event('redirect'),onBeforeRequest:event('request')},
       webNavigation:{onCommitted:event('commit'),onCreatedNavigationTarget:event('new'),getFrame:async({documentId})=>p.frames?.[documentId]},
-      tabs:{onCreated:event('created'),onRemoved:event('closed'),get:async id=>({id,active:true,url:p.url}),remove:async id=>{p.removed.push(id);}},
+      tabs:{onCreated:event('created'),onRemoved:event('closed'),get:async id=>({id,active:true,url:p.url}),remove:async id=>{p.removed.push(id);},sendMessage:async(id,m)=>{p.told?.push([id,m.action].join());}},
       scripting:{insertCSS:async o=>{p.inserted?.push(o);}}
     };
     const context=vm.createContext({chrome,console:{...console,error(){},warn(){}},structuredClone,setTimeout,clearTimeout,URL,TextEncoder,TextDecoder,atob,
@@ -497,6 +497,35 @@ test('a blank pop-up stays when it goes to a normal site, also when that leaves 
   const {p,go,open}=await popups();
   await open();await go('https://shop.test/');await go('https://doubleclick.net/');
   assert.deepEqual(p.removed,[]);
+});
+test('a new tab on a page of the same site is followed, and closes when that goes on to an ad site',async()=>{
+  const HOP='https://news.test/hop', AD='https://doubleclick.net/', SHOP='https://shop.test/';
+  // tab.url is the page that shows, and stays so until the next one commits.
+  const start=async(first=HOP)=>{
+    const x=await popups(), {p,w,go,open}=x;
+    p.told=[];await open(first);
+    const ask=async(url,worker=w,initiator='https://news.test')=>{worker.listeners.request({tabId:9,frameId:0,url,type:'main_frame',initiator});await worker.settled();};
+    const touch=async(frameId=0,worker=w)=>{worker.listeners.message({action:'touched'},{id:'ext',frameId,url:HOP,tab:{id:9}},()=>{});await worker.settled();};
+    return {...x,ask,touch};
+  };
+  const closes=async(work,first)=>{const x=await start(first);await work(x);assert.deepEqual(x.p.removed,[9],String(work));};
+  const stays=async(work,first)=>{const x=await start(first);await work(x);assert.deepEqual(x.p.removed,[],String(work));};
+  const x=await start();
+  assert.deepEqual(x.p.told,['9,followed']);
+  await x.ask(AD);
+  const {popups:count,rows}=await x.w.read('https://news.test/');
+  assert.deepEqual([x.p.removed,count,rows.map(r=>r.key)],[[9],1,['doubleclick.net|popup']]);
+  await closes(async({ask})=>{await ask(SHOP);await ask(AD);});
+  await closes(async({go,ask})=>{await go('https://www.news.test/b');await ask(AD);});
+  await closes(async({go,ask})=>{await go(HOP);await ask(AD);},'about:blank');
+  await closes(async({go})=>go(AD,undefined,'worker'));
+  await closes(async({p,ask})=>{await new Promise(done=>setTimeout(done,350));await ask(AD,p.start());});
+  await closes(async({touch,ask})=>{await touch(5);await ask(AD);});
+  await stays(async({touch,ask})=>{await touch();await ask(AD);});
+  await stays(async({go,ask})=>{await go(SHOP);await ask(AD);});
+  await stays(async({ask})=>ask(AD),SHOP);
+  await stays(async({go})=>go(AD,undefined,'person'));
+  await stays(async({w,ask})=>{w.listeners.commit({tabId:1,frameId:0,url:'https://news.test/next',documentId:'next'});await w.settled();await ask(AD);});
 });
 test('a blank pop-up stays when the page that opened it is gone',async()=>{
   const {p,w,go,open}=await popups();

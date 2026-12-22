@@ -193,15 +193,37 @@
     record(id,p,h,type,hit);
     return true;
   }
-  // The first request of a new tab that a page opened. Answers only if it is a
-  // blocked pop-up, so no other tab waits for anything.
-  function firstRequest(d,h,opener) {
+  // A new tab that opens on a page of the same site is followed: some of those
+  // pages go on to an ad site by themselves. For 5 seconds from when it shows
+  // (OPENING: if it ever does), and only until the person does something there.
+  const OPENING=15000, FOLLOW=5000;
+  const related=(h,site)=>party(h)===party(site);
+  function follow(id,opener) {
+    targets.set(id,{id:opener.id,page:opener.page,until:Date.now()+OPENING,own:true});
+    // Its page may have asked for its styles already.
+    api.tabs.sendMessage(id,{action:'followed'},{frameId:0}).catch(()=>{});
+  }
+  // The person clicked or typed in the tab, so where it goes is up to them.
+  function touched(id) {
+    const opener=targets.get(id);
+    if(opener?.own && !opener.closing) targets.delete(id);
+  }
+  // A request for the page in a new tab that a page opened: the first one, or
+  // any while it is followed. Answers only if it may be a blocked pop-up, so no
+  // other tab waits for anything.
+  function popupRequest(d,h,opener) {
     const id=d.tabId;
     if(opener.closing) return {cancel:true};
     const hit=()=>config.popups && opener.page===pages.get(opener.id) && mode(h)!=='off' && popupHit(opener.page,d.url,opener.id,'popup');
-    if(!opener.host) {
+    if(opener.own) {
+      // Without an originUrl the person typed the address.
+      if(opener.until<=Date.now() || !d.originUrl) targets.delete(id);
+      if(!targets.has(id) || related(h,opener.page.site)) return;
+    } else if(!opener.host) {
       targets.delete(id);
-      if(opener.until<=Date.now() || !hit()) return;
+      if(opener.until<=Date.now()) return;
+      if(d.originUrl && related(h,opener.page.site)) follow(id,opener);
+      if(!hit()) return;
       // Without an originUrl the person typed the address, so their tab stays.
       if(d.originUrl) {
         opener.closing=true;targets.set(id,opener);
@@ -211,10 +233,15 @@
     }
     // Opened straight to a blocked site. Firefox reports the tab before it asks
     // about this request, so the site is never asked. A pinned tab loads it.
-    if(opener.host!==h) return;
+    else if(opener.host!==h) return;
     opener.closing=true;
     return api.tabs.get(id).then(tab=>{
-      if(tab.pinned || !hit()) {targets.delete(id);return filter(d);}
+      if(tab.pinned || !hit()) {
+        // A normal site may redirect to an ad site before it shows anything.
+        opener.closing=false;
+        if(tab.pinned || !opener.own) targets.delete(id);
+        return filter(d,true);
+      }
       api.tabs.remove(id).catch(()=>targets.delete(id));
       return {cancel:true};
     },()=>({cancel:true}));
@@ -242,7 +269,8 @@
     if(filled.incognito===undefined) filled.incognito=tabPrivacy.get(d.tabId)??true;
     return filled;
   }
-  function filter(d) {
+  // asked: popupRequest has let this one through.
+  function filter(d,asked) {
     if(d.tabId<0) return {};
     const id=d.tabId, h=Engine.host(d.url);
     if(!h) return {};
@@ -252,7 +280,7 @@
       redirects.delete(id);
       if(config.redirects && hop && hop.id===d.requestId && hop.to===h && hop.until>Date.now()
         && d.method==='GET' && mode(h)!=='off' && popupHit(p,d.url,id,'redirect')) return {cancel:true};
-      const opener=targets.get(id), answer=opener && firstRequest(d,h,opener);
+      const opener=targets.get(id), answer=opener && !asked && popupRequest(d,h,opener);
       if(answer) return answer;
       if(cleaned.get(id)?.requestId!==d.requestId) cleaned.delete(id);
     }
@@ -519,7 +547,11 @@
   api.webNavigation.onCommitted.addListener(d=>{
     if(d.tabId<0) return;
     if(d.frameId!==0) {early.then(e=>e || injectFrame(d));return;}
-    const s=Engine.host(d.url);
+    const s=Engine.host(d.url), opener=targets.get(d.tabId);
+    if(s && opener?.own && !opener.closing) {
+      if(!related(s,opener.page.site)) targets.delete(d.tabId);
+      else if(!opener.shown) {opener.shown=true;opener.until=Date.now()+FOLLOW;}
+    }
     if(!s) {pages.delete(d.tabId);tests.delete(d.tabId);badge(d.tabId);}
     else {
       const page=begin(d.tabId,s);
@@ -537,10 +569,14 @@
     if(!d.url || /^(?:about:blank(?:[?#]|$)|javascript:)/.test(d.url)) {
       targets.set(d.tabId,{id:d.sourceTabId,page:p,until:Date.now()+2500});return;
     }
-    if(!h || h===p.site || mode(h)==='off') return;
-    const hit=decide({url:d.url,type:'popup',thirdParty:true},p.site,'balanced');
-    if(!hit?.cancel || currentTest(d.sourceTabId,p.site)?.key===h+'|popup') return;
-    // Usually the request comes next and firstRequest closes the tab. If the
+    if(!h || mode(h)==='off') return;
+    const hit=h!==p.site && decide({url:d.url,type:'popup',thirdParty:true},p.site,'balanced');
+    if(!hit?.cancel) {
+      if(related(h,p.site)) follow(d.tabId,{id:d.sourceTabId,page:p});
+      return;
+    }
+    if(currentTest(d.sourceTabId,p.site)?.key===h+'|popup') return;
+    // Usually the request comes next and popupRequest closes the tab. If the
     // request came before this report, or there is none, it closes here.
     const target={id:d.sourceTabId,page:p,host:h};
     targets.set(d.tabId,target);
@@ -763,9 +799,8 @@
     if(tab.incognito && ['hide','profile','keep','block','remove','unhide'].includes(m.action))
       throw Error('Changes can’t be saved from a private window. Open this site in a normal window to change its settings.');
     if(!internal && m.action==='styles') {
-      const page=pages.get(id);
-      if(page?.site===site) return inject(id,page);
-      return inject(id,{site});
+      const page=pages.get(id), styles=await inject(id,page?.site===site?page:{site});
+      return targets.get(id)?.own?{...styles,followed:true}:styles;
     }
     if(!internal && m.action==='hide') {
       if(typeof m.selector!=='string' || !m.selector || m.selector.length>800 || /[{}@;\\]|\/\*|\*\//.test(m.selector)) throw Error('This item can’t be hidden');
@@ -816,6 +851,7 @@
   }
   let queue=Promise.resolve();
   api.runtime.onMessage.addListener((m,sender)=>{
+    if(m.action==='touched') {if(sender.frameId===0) touched(sender.tab?.id);return;}
     const run=()=>handle(m,sender).catch(e=>({error:e.message}));
     if(['read','styles','info','update','rollback','filters','fetchList','drop','enable','rules','refreshLists','pass','addLink','removeLink'].includes(m.action)) return run();
     queue=queue.then(run,run);return queue;

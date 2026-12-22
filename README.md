@@ -107,7 +107,7 @@ Details are in the privacy policies for [Firefox](PRIVACY.md) and for [Chrome an
 - Ads inside videos, such as YouTube's, aren't blocked. Ads a site serves from its own domain may get through too.
 - Link cleaning, which removes tracking tags like `utm_source`, is off by default because it can break some links. Turn it on in **Settings → Browsing**.
 - Strict and Maximum break more sites. Use Fix this site, or step down to Balanced, when that happens.
-- Pop-up closing can miss some pop-ups, and rarely closes a tab you opened on purpose.
+- Pop-up closing can miss some pop-ups, and rarely closes a tab you opened on purpose. A new tab you click or type in stays open.
 
 ## Support Fari Guard
 
