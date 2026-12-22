@@ -1,22 +1,16 @@
 # Contribute to Fari Guard
 
-## Background tests
+## Checks on GitHub
 
-Group related changes and their regression tests in one push. [Firefox checks](https://github.com/Father-Web3/FariGuard/actions/workflows/check.yml) runs the standard tests, build and temporary installation once for each pull request update and for code pushes to main. Pushes to main that change only Markdown skip this workflow. To run extra checks in parallel, choose a manual suite or include one marker in the latest main commit message.
-
-| Manual suite | Main push marker | Added checks |
+| Workflow | Runs | What it does |
 | --- | --- | --- |
-| quick | none | Standard checks only |
-| quality | `[quality]` | Live lists, benchmarks and public page smoke tests |
-| effectiveness | `[effectiveness]` | Paired live ad and tracker measurements |
-| interactions | `[interactions]` | Public Firefox interaction checks |
-| vimeo | `[vimeo]` | Independent Firefox comparisons for both Vimeo clips |
-| video | `[video]` | Controlled pre-roll, Media Source Extensions and public video playback |
-| batch | `[batch]` | Quality, effectiveness, video, interactions and the saved follow-up panel |
-| full | `[full]` | Quality, effectiveness, video, interactions and the complete global panel |
-| Stage 4 comparison workflow | A pushed commit message that starts with `[compare]`, on any branch. It runs once for that commit; later pushes don't repeat it. A squash merge titled that way runs again on main | FariGuard and uBlock Origin on 50 public homepages, measured by one independent observer |
+| [Firefox checks](https://github.com/Father-Web3/FariGuard/actions/workflows/check.yml) | On every pull request, and on pushes to main that change more than Markdown | Unit tests, the build, and the package in the current Firefox: a temporary installation, startup time, blocking next to legitimate content, accounts and a cart, and a video with ad breaks, all on local pages |
+| [Chromium checks](https://github.com/Father-Web3/FariGuard/actions/workflows/chromium.yml) | On every pull request, and on pushes to main that change that build | Unit tests, the build, and the package in the current Chromium and the oldest supported Chrome |
+| [Firefox for Android](https://github.com/Father-Web3/FariGuard/actions/workflows/android.yml) | By hand, or for a branch push with `[android]` in the commit message | Installs the package in Firefox for Android on an emulator and checks that it blocks |
+| [Comparison with uBlock Origin](https://github.com/Father-Web3/FariGuard/actions/workflows/compare.yml) | By hand | Counts what reaches a server on 50 public homepages |
+| [Release](https://github.com/Father-Web3/FariGuard/actions/workflows/release.yml) | By hand, or for a commit on main whose title starts with `[release]` | See [Release and signing](#release-and-signing) |
 
-The standard Firefox checks include the controlled ad, tracker, popup, redirect and legitimate-content fixture. They also exercise the local account, cart and widget checks. The existing `[global]` and `[global-recheck]` markers run their respective panels alongside standard checks. Inspect the run summary and open logs for failures. A completed global test can still have sites needing review.
+Read the log as well as the result. Put a related change and its test in one push.
 
 ## Development
 
@@ -42,7 +36,7 @@ To add a language, add its file to both builds and its own name to `names` in bo
 
 For a change to what is blocked, add a test for what must be blocked and one for what must stay, and compare both versions on the same lists, as described under [Measuring](#measuring).
 
-Run `node --test tests/*.test.js` and `python3 build.py`. For the integration check, install Selenium 4.35.0 in a virtual environment with Firefox and geckodriver available, then run `python tests/firefox.py`. The check compares the same local page with and without the extension in a disposable browser profile.
+Run `node --test tests/*.test.js` and `python3 build.py`. For the integration check, install Selenium 4.35.0 in a virtual environment with Firefox and geckodriver available, then run `python tests/firefox.py`. The check compares the same local page with and without the extension in a disposable browser profile. `python tests/browser/run.py` runs the smaller tests in `tests/browser/`, each in its own Firefox. `tests/browser/kit.py` says how to write one. The [Chrome and Edge build](chromium/README.md) has the same under `chromium/tests/`.
 
 Manually verify profile changes, exceptions, element hiding and undo, list update failure, and settings import/export. Test legitimate sign-in, payment and video flows using sample sites. Never post tokens, account details or raw browsing logs. Report security issues privately, as described in [SECURITY.md](SECURITY.md).
 

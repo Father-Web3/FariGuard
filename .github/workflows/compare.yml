@@ -1,9 +1,7 @@
-name: Stage 4 comparison
-# FariGuard and uBlock Origin on the same public homepages, measured by one
-# independent observer. It takes several minutes, so it runs only when asked:
-# from the Actions tab, or once for a pushed commit whose message starts
-# with "[compare]", on any branch. Later pushes and PR edits never repeat it,
-# and a message that only mentions the marker does not count.
+name: Comparison with uBlock Origin
+# Fari Guard and uBlock Origin on the same public homepages, measured by one
+# independent observer. It takes several minutes, so it runs only by hand, from
+# the Actions tab, on any branch.
 on:
   workflow_dispatch:
     inputs:
@@ -11,17 +9,14 @@ on:
         description: Panel sites to compare
         type: number
         default: 50
-  push:
 permissions:
   contents: read
 concurrency:
-  # A newer comparison on the same branch replaces an older one. Pushes that
-  # don't ask for one get their own group, so they never cancel a run.
-  group: compare-${{ github.ref }}-${{ (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, '[compare]')) && 'run' || github.sha }}
+  # A newer comparison on the same branch replaces an older one.
+  group: compare-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   ubo:
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, '[compare]')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -57,7 +52,7 @@ jobs:
       matrix:
         shard: [0, 1, 2, 3, 4]
     env:
-      SITES: ${{ inputs.sites || 50 }}
+      SITES: ${{ inputs.sites }}
       UBO_VERSION: ${{ needs.ubo.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -66,7 +61,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: ubo
-      - name: Visit the panel in four Firefox profiles
+      - name: Visit the panel in three Firefox profiles
         shell: bash
         run: |
           set -o pipefail
