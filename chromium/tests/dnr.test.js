@@ -87,9 +87,11 @@ test('settings: Off, profiles, exceptions, Block and allow, cleaning, malware pa
   const warning=out.find(r=>r.priority===Dnr.P.malware);
   assert.equal(warning.action.redirect.regexSubstitution,'chrome-extension://id/blocked.html#\\0');
   assert.deepEqual(warning.condition.requestDomains,['1.2.3.4','evil.test']);
-  // Scam sites from Fari List: the same page, and their own block rule.
+  // Scam sites from Fari List: the same page. The list's ||host^ filters block their files.
   const both=Dnr.settings(config,{warningUrl:'chrome-extension://id/blocked.html',malware:['evil.test'],scams:['fake-bank.test']}).filter(r=>r.priority===Dnr.P.malware);
-  assert.deepEqual(both.map(r=>[r.action.type,r.condition.requestDomains]),[['block',['fake-bank.test']],['redirect',['evil.test','fake-bank.test']]]);
+  assert.deepEqual(both.map(r=>[r.action.type,r.condition.requestDomains]),[['redirect',['evil.test','fake-bank.test']]]);
+  const open=Dnr.settings(config,{warningUrl:'x',malware:['evil.test'],scams:['fake-bank.test'],visits:['fake-bank.test']}).find(r=>r.priority===Dnr.P.malware);
+  assert.deepEqual(open.condition.excludedRequestDomains,['fake-bank.test']);
   assert.ok(!Dnr.settings({...config,malware:false},{warningUrl:'x',scams:['fake-bank.test']}).some(r=>r.priority===Dnr.P.malware));
   const clean=out.find(r=>r.priority===Dnr.P.clean);
   assert.ok(clean.action.redirect.transform.queryTransform.removeParams.includes('utm_source'));

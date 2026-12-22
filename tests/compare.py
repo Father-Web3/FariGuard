@@ -1,4 +1,4 @@
-"""Stage 4. Head-to-head comparison on public homepages.
+"""Fari Guard and uBlock Origin on the same public homepages.
 
 Every profile gets the same independent observer add-on (compare_observer.js),
 so FariGuard and uBlock Origin are measured identically and neither blocker is
@@ -16,6 +16,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import secrets
 import statistics
 import sys
@@ -28,13 +29,91 @@ from queue import Empty, Queue
 from threading import Thread
 from urllib.parse import urlsplit
 
-from global_firefox import PROBE, ROOT, corpus, observation, probe, verdict
-
+ROOT = Path(__file__).resolve().parent
+# Visited first. The others follow in a fixed order that favours none.
+SITES = ('theguardian.com', 'cnn.com', 'cnbc.com', 'espn.com', 'theverge.com',
+         'techradar.com', 'tomshardware.com', 'gsmarena.com', 'gamespot.com',
+         'allrecipes.com', 'timesofindia.indiatimes.com', 'infobae.com')
 PROFILES = ('control', 'fari', 'ubo')
 BLOCKERS = PROFILES[1:]
 LABELS = {'control': 'Firefox, no blocker', 'fari': 'FariGuard (default)', 'ubo': 'uBlock Origin (default)'}
 # Page states worth one more visit when plain Firefox loaded the page normally.
 RETRY = ('challenge-or-http', 'timeout', 'browser-error', 'missing-content', 'navigation-changed', 'no-sample')
+
+PROBE = """
+const nav = performance.getEntriesByType('navigation')[0];
+const visible = el => el.getClientRects().length && getComputedStyle(el).visibility === 'visible';
+const links = Array.from(document.querySelectorAll('a[href]')).slice(0,150).filter(visible).length;
+const marker = Array.from(document.querySelectorAll(
+ 'main,article,h1,[role=main],input[type=search],input[name=q],textarea[name=q],video'
+)).some(visible);
+return {
+ status:nav?.responseStatus || 0, links, marker,
+ content:(document.body?.innerText || '').trim().length >= 160,
+ challenge:!!document.querySelector('#challenge-form,#challenge-running,#captcha,iframe[src*="challenges.cloudflare.com"]')
+   || /just a moment|access denied|verify you are human|attention required|robot check/i.test(document.title),
+ resources:performance.getEntriesByType('resource').length,
+ dom:Math.round(nav?.domContentLoadedEventEnd || 0)
+};
+"""
+
+
+def corpus():
+    rows = [line.split() for line in (ROOT / 'sites.txt').read_text().splitlines()]
+    sites = [(row[0], host) for row in rows for host in row[1:]]
+    if len(set(h for _, h in sites)) != len(sites) or len(sites) < 500:
+        raise ValueError('Need 500 or more distinct hosts')
+    for _, host in sites:
+        if not re.fullmatch(r'(?:[a-z0-9-]+\.)+[a-z]{2,}', host):
+            raise ValueError('Invalid host')
+    return sites
+
+
+def classify(host, final, sample):
+    if final not in {host, 'www.' + host}:
+        return 'redirect'
+    if sample['challenge'] or sample['status'] >= 400:
+        return 'challenge-or-http'
+    if not 200 <= sample['status'] < 300:
+        return 'unverified'
+    if sample['marker'] and (sample['links'] >= 3 or sample['content']):
+        return 'visible'
+    if sample['links'] >= 10 and sample['content']:
+        return 'visible'
+    return 'missing-content'
+
+
+def verdict(control, candidate):
+    if control['state'] != 'visible':
+        return 'inconclusive'
+    if candidate['state'] != 'visible' or control['host'] != candidate['host']:
+        return 'review'
+    if control['marker'] and not candidate['marker']:
+        return 'review'
+    if control['links'] >= 10 and candidate['links'] < control['links'] * 0.25:
+        return 'review'
+    return 'pass'
+
+
+def observation(host, final, sample, after):
+    if not isinstance(sample, dict) or final != after:
+        return {'state': 'navigation-changed'}
+    state = classify(host, final, sample)
+    return dict(sample, state=state, host=final if state == 'visible' else None)
+
+
+def probe(driver, host):
+    from selenium.common.exceptions import WebDriverException, TimeoutException
+    try:
+        driver.get('https://' + host + '/')
+        time.sleep(1.5)
+        final = urlsplit(driver.current_url).hostname
+        sample = driver.execute_script(PROBE)
+        return observation(host, final, sample, urlsplit(driver.current_url).hostname)
+    except TimeoutException:
+        return {'state': 'timeout'}
+    except WebDriverException:
+        return {'state': 'browser-error'}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -79,8 +158,8 @@ def firefox(addons):
     from selenium import webdriver
     from selenium.webdriver.firefox.options import Options
     opts = Options()
-    if os.getenv('FARI_FIREFOX_BINARY'):
-        opts.binary_location = os.environ['FARI_FIREFOX_BINARY']
+    if os.getenv('FARI_FIREFOX'):
+        opts.binary_location = os.environ['FARI_FIREFOX']
     opts.add_argument('-headless')
     opts.page_load_strategy = 'eager'
     opts.set_preference('permissions.default.desktop-notification', 2)
@@ -145,7 +224,6 @@ def visit(driver, host, server, settle, slots_script):
 
 
 def select(count):
-    from effectiveness import SITES
     panel = corpus()
     groups = {host: group for group, host in panel}
     assert set(SITES) <= set(groups)
@@ -246,7 +324,7 @@ def measured(row):
 
 
 def summarize(sites):
-    """Split sites into usable, paired and broken, using the Stage 3.5 page checks."""
+    """Split sites into usable, paired and broken, using the page checks above."""
     usable = {s: r for s, r in sites.items() if measured(r['profiles'].get('control', {}))}
     # A failed snapshot is a measurement gap, and a second visit that plain Firefox
     # also failed shows the site refusing the runner. Neither is a broken page.
@@ -273,7 +351,7 @@ def report(paths):
     sites, builds = load(paths)
     usable, paired, review = summarize(sites)
     b = builds[0] if builds else {}
-    lines = ['## Stage 4 · FariGuard and uBlock Origin on public homepages', '',
+    lines = ['## FariGuard and uBlock Origin on public homepages', '',
              f"Firefox {b.get('firefox', '?')} · uBlock Origin {b.get('uboVersion', '?')} "
              f"(Mozilla Add-ons, sha256 {b.get('ubo', '?')[:12]}…) · FariGuard sha256 {b.get('fari', '?')[:12]}… · "
              f"{b.get('settle', '?')}-second settle per visit", '',

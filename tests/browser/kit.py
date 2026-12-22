@@ -98,7 +98,7 @@ class Fox:
         self.package = Path(package or os.environ.get('FARI_PACKAGE') or ROOT / 'dist' / 'FariGuard-firefox.zip')
         self.files, self.change, self.storage, self.prefs, self.profile = files or {}, change, storage, prefs or {}, profile
         self.install = install
-        self.jobs, self.replies, self.known, self.ready, self.number = {}, {}, [], Condition(), 0
+        self.jobs, self.replies, self.known, self.ready, self.number, self.turns = {}, {}, [], Condition(), 0, {}
 
     # ---------- Serving ----------
     def answer(self, request):
@@ -177,9 +177,10 @@ class Fox:
                     return self.reply(200, 'text/plain', name)
                 if parts.path == '/next':
                     with fox.ready:
-                        queue = fox.jobs.setdefault(query['who'][0], [])
-                        fox.ready.wait_for(lambda: queue or fox.closed, timeout=10)
-                        job = queue.pop(0) if queue else None
+                        who = query['who'][0]
+                        queue, turn = fox.jobs.setdefault(who, []), fox.turns.get(who, 0)
+                        fox.ready.wait_for(lambda: queue or fox.closed or fox.turns.get(who, 0) != turn, timeout=10)
+                        job = queue.pop(0) if queue and fox.turns.get(who, 0) == turn else None
                     return self.reply(200, 'application/json', json.dumps(job))
                 if parts.path == '/done':
                     with fox.ready:
@@ -269,6 +270,10 @@ class Fox:
     def add(self):
         """Installs the copy, or installs it again."""
         self.driver.install_addon(str(self.copy()), temporary=True)
+        # A background page from before is gone. It gets no more to do.
+        with self.ready:
+            self.turns['background'] = self.turns.get('background', 0) + 1
+            self.ready.notify_all()
         self.background('return true')
 
     def __exit__(self, *error):
