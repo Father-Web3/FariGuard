@@ -41,7 +41,9 @@ SIGN_IN = '''<!doctype html><form onsubmit="parent.postMessage('signed in as '+u
 film = io.BytesIO()
 with wave.open(film, 'wb') as w:
     w.setnchannels(1), w.setsampwidth(1), w.setframerate(8000), w.writeframes(b'\x80' * 40000)
-MANY = '<!doctype html><title>Many</title><div class="ad-banner">ad</div>' + ''.join(f'<iframe width="60" height="20" src="/inner?{i}"></iframe>' for i in range(100))
+MANY = '<!doctype html><title>Many</title><div class="ad-banner">ad</div><script>function add(n,q) {for(let i=0;i<n;i++) {const f=document.createElement("iframe");f.width=60;f.height=20;f.src="/inner?"+q+i;document.body.append(f);}}add(+location.search.slice(1),"a")</script>'
+# Of the frames on the page: how many hide the general box, how many the box of their site, and how many there are.
+COUNT_FRAMES = "[...document.querySelectorAll('iframe')].map(f=>f.contentDocument).filter(d=>d?.querySelector('#story')?.offsetHeight).reduce((n,d)=>[n[0]+!d.querySelector('.ad-banner').offsetHeight,n[1]+!d.querySelector('.news-only').offsetHeight,n[2]+1],[0,0,0])"
 PAGES = {'*': lambda r: 404, 'news.test/many': MANY}
 for host in ('news.test', 'off.test', 'quiet.test', 'other.test', 'calm.test', 'shown.test'):
     PAGES[host + '/'] = '<!doctype html><title>Page</title><div class="ad-banner">ad</div>' + FRAMES
@@ -127,10 +129,33 @@ with Chrome(PAGES, storage=SETTINGS, change=lambda name, text: COUNT + text if n
     login.click('#go')
     check(chrome.until(lambda: page.evaluate('window.got'), 3) == 'signed in as nino', 'signing in in a frame works')
 
-    # A hundred frames.
-    page = chrome.tab('https://news.test/many')
-    hidden = "[...document.querySelectorAll('iframe')].filter(f=>!f.contentDocument.querySelector('.ad-banner')?.offsetHeight&&f.contentDocument.querySelector('#story')).length"
-    check(chrome.until(lambda: page.evaluate(hidden) == 100, 10), 'a page with 100 frames: every one is done')
+    # Many frames: 20 of them at a time get the general styles, and all of them
+    # the styles for their own site.
+    def counted(wanted):
+        chrome.until(lambda: page.evaluate(COUNT_FRAMES) == wanted, 10)
+        time.sleep(.3)
+        return page.evaluate(COUNT_FRAMES)
+
+    page = chrome.tab('https://news.test/many?20')
+    check(counted([20, 20, 20]) == [20, 20, 20], 'a page with 20 frames: every one is done')
+    page.goto('https://news.test/many?100')
+    now = counted([20, 100, 100])
+    check(now == [20, 100, 100], f'the next page, with 100 frames: 20 hide the general box, and all hide the box of their site ({now})')
+    page.evaluate("document.querySelectorAll('iframe').forEach(f=>f.remove())")
+    time.sleep(1)
+    page.evaluate("add(30,'b')")
+    now = counted([20, 30, 30])
+    check(now == [20, 30, 30], f'frames that take the place of others are done too ({now})')
+    chrome.sleep_worker()
+    page.evaluate("add(5,'c')")
+    now = counted([20, 35, 35])
+    check(now == [20, 35, 35], f'and there are no more after the worker stopped ({now})')
+    page.goto('https://news.test/many?10')
+    counted([10, 10, 10])
+    chrome.sleep_worker()
+    page.evaluate("add(15,'d')")
+    now = counted([20, 25, 25])
+    check(now == [20, 25, 25], f'and up to 20 when there were fewer before it stopped ({now})')
 
     chrome.send({'action': 'flag', 'key': 'cosmetic', 'value': False})
     page = open_page('https://news.test/')

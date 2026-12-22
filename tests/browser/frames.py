@@ -41,14 +41,16 @@ SIGN_IN = '''<!doctype html><form onsubmit="parent.postMessage('signed in as '+u
 film = io.BytesIO()
 with wave.open(film, 'wb') as w:
     w.setnchannels(1), w.setsampwidth(1), w.setframerate(8000), w.writeframes(b'\x80' * 40000)
-MANY = '<!doctype html><title>Many</title><div class="ad-banner">ad</div>' + ''.join(f'<iframe width="60" height="20" src="/inner?{i}"></iframe>' for i in range(100))
+MANY = '<!doctype html><title>Many</title><div class="ad-banner">ad</div><script>function add(n,q) {for(let i=0;i<n;i++) {const f=document.createElement("iframe");f.width=60;f.height=20;f.src="/inner?"+q+i;document.body.append(f);}}add(+location.search.slice(1),"a")</script>'
+# Of the frames on the page: how many hide the general box, how many the box of their site, and how many there are.
+COUNT_FRAMES = "[...document.querySelectorAll('iframe')].map(f=>f.contentDocument).filter(d=>d?.querySelector('#story')?.offsetHeight).reduce((n,d)=>[n[0]+!d.querySelector('.ad-banner').offsetHeight,n[1]+!d.querySelector('.news-only').offsetHeight,n[2]+1],[0,0,0])"
 PAGES = {'*': lambda r: 404, 'news.test/many': MANY}
 for host in ('news.test', 'off.test', 'quiet.test', 'other.test', 'calm.test', 'shown.test'):
     PAGES[host + '/'] = '<!doctype html><title>Page</title><div class="ad-banner">ad</div>' + FRAMES
     PAGES[host + '/inner'] = INNER
 PAGES['news.test/moves'] = '<!doctype html><script>setTimeout(()=>{location="https://other.test/inner?moved"},400)</script>' + BOX
 # Firefox keeps no page in memory that says no-store.
-PAGES['off.test/kept'] = PAGES['shown.test/kept'] = (200, {'Content-Type': 'text/html', 'Cache-Control': 'max-age=60'}, '<!doctype html><title>Kept</title><iframe id="same" src="/inner"></iframe>')
+PAGES['off.test/kept'] = PAGES['shown.test/kept'] = PAGES['news.test/kept'] = (200, {'Content-Type': 'text/html', 'Cache-Control': 'max-age=60'}, '<!doctype html><title>Kept</title><iframe id="same" src="/inner"></iframe>')
 PAGES['off.test/moves'] = PAGES['quiet.test/moves'] = PAGES['news.test/moves']
 PAGES['other.test/outer'] = INNER + f'<iframe id="deep-blank" {SRCDOC}></iframe><iframe id="deep-news" src="https://news.test/inner?deep"></iframe>'
 PAGES['news.test/watch'] = '<!doctype html><title>Watch</title><div class="ad-banner">ad</div><iframe id="player" src="https://player.test/"></iframe><iframe id="login" src="https://accounts.test/"></iframe><script>onmessage=e=>{window.got=e.data}</script>'
@@ -115,6 +117,22 @@ with Fox(PAGES, storage=SETTINGS, change=lambda name, text: COUNT + text if name
     time.sleep(.4)
     check(driver.execute_script('return window.kept') and look('same') == ALL and not fox.background('return inserts.length'), 'nor on the way back to it from a site with hiding on')
 
+    # Frames that come back have their styles, and don't get them twice.
+    driver.get('https://news.test/kept')
+    fox.until(lambda: 'ad-banner' not in look('same'), 3)
+    driver.execute_script("addEventListener('pageshow',e=>{window.kept=e.persisted})")
+    driver.get('https://news.test/inner')
+    time.sleep(.3)
+    fox.background('inserts.length=0')
+    driver.back()
+    fox.until(lambda: driver.execute_script('return window.kept'), 3)
+    time.sleep(.4)
+    again = fox.background('return inserts.filter(x=>x[0]).length')
+    check(driver.execute_script('return window.kept') and look('same') == NEWS and not again, f'on the way back to a page, its frames keep their styles and get no second copy ({again})')
+    driver.execute_script("document.getElementById('same').src='/inner?again'")
+    time.sleep(.6)
+    check(look('same') == NEWS, 'and get them when they go on to another page')
+
     driver.get('https://news.test/watch')
     fox.until(lambda: look('player') == set() or True, 1)
     driver.switch_to.frame(driver.find_element('id', 'player'))
@@ -128,10 +146,23 @@ with Fox(PAGES, storage=SETTINGS, change=lambda name, text: COUNT + text if name
     driver.switch_to.default_content()
     check(fox.until(lambda: driver.execute_script('return window.got'), 3) == 'signed in as nino', 'signing in in a frame works')
 
-    # A hundred frames.
-    driver.get('https://news.test/many')
-    hidden = "return [...document.querySelectorAll('iframe')].filter(f=>!f.contentDocument.querySelector('.ad-banner')?.offsetHeight&&f.contentDocument.querySelector('#story')).length"
-    check(fox.until(lambda: driver.execute_script(hidden) == 100, 10), 'a page with 100 frames: every one is done')
+    # Many frames: 20 of them at a time get the general styles, and all of them
+    # the styles for their own site.
+    def counted(wanted):
+        fox.until(lambda: driver.execute_script('return ' + COUNT_FRAMES) == wanted, 10)
+        time.sleep(.3)
+        return driver.execute_script('return ' + COUNT_FRAMES)
+
+    driver.get('https://news.test/many?20')
+    check(counted([20, 20, 20]) == [20, 20, 20], 'a page with 20 frames: every one is done')
+    driver.get('https://news.test/many?100')
+    now = counted([20, 100, 100])
+    check(now == [20, 100, 100], f'the next page, with 100 frames: 20 hide the general box, and all hide the box of their site ({now})')
+    driver.execute_script("document.querySelectorAll('iframe').forEach(f=>f.remove())")
+    time.sleep(1)
+    driver.execute_script("add(30,'b')")
+    now = counted([20, 30, 30])
+    check(now == [20, 30, 30], f'frames that take the place of others are done too ({now})')
 
     settings = fox.open('settings.html')
     fox.page(settings, "return browser.runtime.sendMessage({action:'flag',key:'cosmetic',value:false})")

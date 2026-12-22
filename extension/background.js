@@ -542,7 +542,7 @@
   // however they are inserted: it shares nothing between documents. So only this
   // many frames of a page get them at a time. The styles for the frame's own
   // site cost next to nothing, and every frame gets those.
-  const FRAMES=30;
+  const FRAMES=20;
   const frameIds=id=>api.webNavigation.getAllFrames({tabId:id}).then(list=>list.map(f=>f.frameId).filter(Boolean));
   async function roomFor(page,id,frameId) {
     if(page.framed.has(frameId)) return true;
