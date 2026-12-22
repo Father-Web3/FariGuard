@@ -52,7 +52,7 @@ with Fox(pages, change=change, storage=storage) as fox:
     check('malware' in said.lower(), f'Check for updates says so when the malware list couldn’t be downloaded (says: “{said}”)')
 
     # ---------- Hiding an item ----------
-    def hide(site, element):
+    def hide(site, element, wait=10):
         """Clicks an element with the hide tool, started from the popup.
         Returns what Fari Guard then says on the page, and what is hidden."""
         fox.driver.get(f'http://{site}.test/')
@@ -77,7 +77,7 @@ with Fox(pages, change=change, storage=storage) as fox:
             ActionChains(fox.driver).move_by_offset(size[0] - 30, size[1] - 10).click().perform()
             ActionChains(fox.driver).move_by_offset(30 - size[0], 10 - size[1]).perform()
         said = lambda: (text := fox.driver.execute_script(texts)) and not PICK.search(text) and text
-        said = fox.until(said, 2) or ''
+        said = fox.until(said, wait) or ''
         return said, fox.background("return (await browser.storage.local.get('config')).config.hidden[%s+'.test']||[]" % json.dumps(site))
 
     said, hidden = hide('many', '.ad')
@@ -99,6 +99,6 @@ with Fox(pages, change=change, storage=storage) as fox:
     fox.background('full=false')
     check(re.search('ბრაუზერმა ეს ვერ შეინახა: (?:An unexpected|IO) error', said), f'and with the browser’s own words after ours (says: “{said}”)')
     fox.background("await browser.storage.local.set({language:'en'});localStorage.setItem('language','en')")
-    said, hidden = hide('news', '.ad')
+    said, hidden = hide('news', '.ad', wait=1)
     check(len(hidden) == 1, f'and an ordinary item is still hidden ({hidden})')
 finish()

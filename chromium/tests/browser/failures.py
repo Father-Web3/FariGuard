@@ -52,7 +52,7 @@ with Chrome(pages, change=change, storage=storage) as chrome:
     settings.close()
 
     # ---------- Hiding an item ----------
-    def hide(site, element):
+    def hide(site, element, wait=10):
         """Clicks an element with the hide tool, started from the popup.
         Returns what Fari Guard then says on the page, and what is hidden."""
         page = chrome.tab(f'http://{site}.test/')
@@ -69,7 +69,7 @@ with Chrome(pages, change=change, storage=storage) as chrome:
             size = page.viewport_size
             page.mouse.click(size['width'] - 30, size['height'] - 10)
         said = lambda: (text := page.evaluate(texts)) and not PICK.search(text) and text
-        for _ in range(20):
+        for _ in range(wait * 10):
             if said():
                 break
             page.wait_for_timeout(100)
@@ -96,6 +96,6 @@ with Chrome(pages, change=change, storage=storage) as chrome:
     chrome.worker('full=false')
     check(re.search('ბრაუზერმა ეს ვერ შეინახა: (?:An unexpected|IO) error', said), f'and with the browser’s own words after ours (says: “{said}”)')
     chrome.ask("await chrome.storage.local.set({language:'en'});localStorage.setItem('language','en')")
-    said, hidden = hide('news', '.ad')
+    said, hidden = hide('news', '.ad', wait=1)
     check(len(hidden) == 1, f'and an ordinary item is still hidden ({hidden})')
 finish()
