@@ -376,8 +376,9 @@ function words() {
 }
 $('language').onchange=async()=>{
   const next=$('language').value;
-  try {await Lang.use(next);} catch(e) {note(Lang.said(e.message));}
-  $('status').hidden=true;words();
+  try {if(!await Lang.use(next)) return;$('status').hidden=true;}
+  catch(e) {note(Lang.said(e.message));}
+  words();
 };
 // Another Settings tab changed it. Not storage.onChanged: the browser would
 // send this page a copy of everything that is saved, each time.

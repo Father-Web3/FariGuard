@@ -42,6 +42,7 @@ const Lang=(()=>{
   // Messages from the background script arrive in English, some with a name or
   // number in them. said() finds their translation. A sentence ends in a full
   // stop, and why() leaves it out, for use inside another sentence.
+  // The last two hold the browser's own words, which are in English.
   const patterns=['Unexpected list format for {name}','List exceeds {n} MB','No built-in copy of {name}',
     'Up to {n} lists can be added by link. Remove one first',
     'Downloaded lists, My filters and saved sites need {n} rules, and the browser has room for {max}. Turn off a list first',
@@ -86,24 +87,50 @@ const Lang=(()=>{
     if(code!=='en') fixed??=collect();
     for(const [text,put] of fixed||[]) put(t(text));
   }
+  const read=async next=>next==='en'?null:(await fetch('language-'+next+'.json')).json();
+  // Each choice gets a number. One that is no longer the newest when its file
+  // or its save is done isn't shown, so the last choice is the one that stays.
+  let turn=0;
   async function load(next) {
     if(!Object.hasOwn(names,next)) next='en';
-    const found=next==='en'?null:await (await fetch('language-'+next+'.json')).json();
+    const mine=++turn, found=await read(next);
+    if(mine===turn) put(next,found);
+    return mine===turn;
+  }
+  const remember=next=>{try {localStorage.setItem('language',next);} catch {}};
+  function put(next,found) {
     code=next;words=found;locale=next==='en'?undefined:known(next);made.clear();
     try {forms=new Intl.PluralRules(next);} catch {forms=new Intl.PluralRules('en');}
     page();
     // For the next page. See hint below.
-    try {localStorage.setItem('language',next);} catch {}
+    remember(next);
   }
   // Settings pages tell each other. One channel for a page, because a second one
-  // would hear the first.
-  let channel;
+  // would hear the first. What counts is the saved choice, which can be newer
+  // than the message. While a choice is made here, the look at it waits, and a
+  // choice made later in another page (at) drops one that isn't saved yet.
+  let channel, changed, choosing=0, chosen=0, look=false;
   const others=()=>channel??=new BroadcastChannel('language');
-  const follow=changed=>{others().onmessage=({data})=>{if(data!==code) load(data).then(changed,()=>{});};};
+  async function check() {
+    if(choosing) {look=true;return;}
+    look=false;
+    const mine=++turn, next=await saved();
+    if(mine!==turn || next!==code && !await load(next)) return;
+    remember(next);changed?.();
+  }
+  const follow=then=>{changed=then;others().onmessage=({data})=>{if(choosing && data>chosen) turn++;check().catch(failed);};};
+  // Saves a choice, then shows it. Answers whether it is still the newest.
   async function use(next) {
-    await load(next);
-    await browser.storage.local.set({language:next});
-    others().postMessage(next);
+    const mine=++turn, at=chosen=Date.now();
+    choosing++;
+    try {
+      const found=await read(next).catch(e=>{look=true;throw Error('Something went wrong: '+e.message);});
+      if(mine!==turn) return false;
+      await browser.storage.local.set({language:next}).catch(e=>{look=true;throw Error('The browser couldn’t save this: '+e.message);});
+      others().postMessage(at);
+      if(mine===turn) put(next,found);
+      return mine===turn;
+    } finally {if(!--choosing && look) check().catch(failed);}
   }
   // The page's own storage answers at once, so it says which language to show.
   // The saved choice is read afterwards, and wins if the two differ.
@@ -115,6 +142,8 @@ const Lang=(()=>{
   const root=document.documentElement;
   if(hint && hint!=='en') root.style.visibility='hidden';
   const ready=(hint==='en'?Promise.resolve():hint?load(hint):saved().then(load)).catch(failed).finally(()=>{root.style.visibility='';});
-  if(hint) setTimeout(()=>saved().then(next=>{if(next!==hint && next!==code) return load(next).then(()=>location.reload());}).catch(failed),1000);
+  if(hint) setTimeout(()=>saved().then(next=>{if(next===hint || next===code) return;
+    // Settings shows it in place, so unsaved text stays.
+    return changed?check():load(next).then(()=>location.reload());}).catch(failed),1000);
   return {names,t,count,number,date,time,name,said,why,join,load,use,follow,ready,get code() {return code;}};
 })();
