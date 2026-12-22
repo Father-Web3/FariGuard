@@ -1,10 +1,10 @@
-# Fari Guard for Chromium 0.6.0: review guide
+# Fari Guard for Chromium 0.6.1: review guide
 
 The Chromium (Manifest V3) build of Fari Guard, for Chrome, Edge, Brave, Opera and Vivaldi 145+.
 
 - First pull request: https://github.com/Father-Web3/FariGuard/pull/27
 - Browse the code: https://github.com/Father-Web3/FariGuard/tree/main/chromium
-- What changed after the review of 0.4.1: see [its section](#changes-after-the-review-of-041). The speed work in 0.4.3 is in [its section](#speed-in-043), 0.5.0 in [its own](#changes-in-050), and what 0.6.0 changes is in [the last one](#changes-in-060).
+- What changed after the review of 0.4.1: see [its section](#changes-after-the-review-of-041). The speed work in 0.4.3 is in [its section](#speed-in-043), 0.5.0 in [its own](#changes-in-050), 0.6.0 in [its own](#changes-in-060), and what 0.6.1 changes is in [the last one](#changes-in-061).
 - Get it locally:
 
 ```sh
@@ -253,3 +253,23 @@ The last row is within the noise (±6 ms). In the worker alone, a page with 40 b
 **How it was compared with 0.5.0.** EasyList's, EasyPrivacy's, HaGeZi's, the malware and the core rule sets are byte for byte the same. With the Georgian list left out, 496,600 requests made from the built-in filters get the same decision. With it, every one of the 244 decisions that differ among 993,414 requests comes from a Georgian filter. The requests captured for Fari List (`tests/shared/fari-list.json`) are decided right in the unit tests of both builds and by Chrome itself: 58 ads, trackers and scam sites blocked, where 0.5.0 blocked 32, and none of 39 films, players and pages, where 0.5.0 blocked four. Three of the 58 are pop-ups, which Chrome has no rule for. The worker closes those, so Chrome decides the other 94.
 
 Speed: waking takes 47 ms (47 before) and adding a filter 20 ms (20). The popup is filled in about 3 ms later, 50 ms instead of 47, because it loads one more script, and 6 ms later in another language, which also loads a file. Decisions in Firefox's engine take as long as before.
+
+## Changes in 0.6.1
+
+**Lists** (`feeds.js`, `background.js`). A version more than a day ahead of the clock counts as none. An older or much shorter copy is refused at first, and taken when the publisher still serves it 20 hours later (`takes()`, `doubt()`, `insists()`). `checks` keeps since when, and which packaged version a download replaced (`over`). After a failed daily check, `plan()` sets the same alarm to 1, 2 and 4 hours for the lists in `retry`.
+
+**Warning page** (`feeds.js`, `engine.js`, `dnr.js`). Fari List and the malware list can't name a public suffix or one of a few very well-known sites. `@@||host^$document` and `@@||host^` in My filters count against both (`Engine.exceptions()`): as `excludedRequestDomains`, because no filter's allow rule can outrank these rules.
+
+**Filters with a `*` in the host** go to Chrome as `urlFilter`, the way they are written. Most of the regular expressions they needed are gone.
+
+**Limits** (`rules.js`, `limiter()`). Each list may hold only so many filters that cost time on every request or page. Each list is counted on its own, so it loses the same ones wherever it is compiled. If its exceptions don't all fit, its blocking filters of that kind are left out too.
+
+**Pop-ups that open blank.** `webRequest.onBeforeRequest` (main frame, read only) sees where one goes first. `targets` in `storage.session` outlives the worker for the 2.5 seconds it matters.
+
+**Saved data** is checked once, where it is read (`Engine.tidy()`, `Feeds.tidy()`, `soundRecord()`, `recorded()`). A damaged part falls back to its default or is made again, and isn't written over just because it was read.
+
+**Replaced files.** `CODE` in `background.js` is the version of the running worker. Settings compares it with the manifest and offers a restart, for unpacked copies only.
+
+**Where to look hardest.** `doubt()` and `current()` in `feeds.js`, `limiter()` and `exposed()` in `rules.js`, `sync()` in `background.js` and `review()` in `settings.js`.
+
+**How it was compared with 0.6.0.** With the same lists in both, 4,811,700 requests made from the built-in filters differ in 5,709 decisions. Each comes from a filter with a `*` in its host, or from an address that ends in a lone `?` or `#`. Hiding rules are the same on all 8,762 sites named in the lists.
