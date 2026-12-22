@@ -2,7 +2,7 @@
 
 ## Background tests
 
-Group related changes and their regression tests in one push. [Firefox checks](https://github.com/Father-Web3/FariGuard/actions/workflows/check.yml) runs the standard tests, build and temporary installation once for each pull request update and for code pushes to main. Pushes limited to Markdown and the baseline CSV skip this workflow. To run extra checks in parallel, choose a manual suite or include one marker in the latest main commit message.
+Group related changes and their regression tests in one push. [Firefox checks](https://github.com/Father-Web3/FariGuard/actions/workflows/check.yml) runs the standard tests, build and temporary installation once for each pull request update and for code pushes to main. Pushes to main that change only Markdown skip this workflow. To run extra checks in parallel, choose a manual suite or include one marker in the latest main commit message.
 
 | Manual suite | Main push marker | Added checks |
 | --- | --- | --- |
@@ -40,15 +40,23 @@ The pages and scripts hold the English text, and that text is the key to its tra
 
 To add a language, add its file to both builds and its own name to `names` in both copies of `lang.js`. `node tests/texts.js` lists every text, and `node --test tests/lang.test.js` checks that none is missing. New English text needs a translation in every language before the tests pass.
 
-Start with the [Firefox quality report](QUALITY.md). For matching changes, include a reproducer, negative controls and a comparison using identical lists. Review any changed decisions and skipped-rule counts. Keep the live checks separate from offline unit tests.
+For a change to what is blocked, add a test for what must be blocked and one for what must stay, and compare both versions on the same lists, as described under [Measuring](#measuring).
 
-Run `node --test tests/*.test.js` and `python3 build.py`. For the integration check, install Selenium 4.35.0 in a virtual environment with Firefox and geckodriver available, then run `python tests/firefox.py`. The check compares the same local page with and without the extension in a disposable browser profile. `python tests/startup.py` times how long Firefox waits for the extension at startup; give it an older FariGuard-firefox.zip first to compare.
+Run `node --test tests/*.test.js` and `python3 build.py`. For the integration check, install Selenium 4.35.0 in a virtual environment with Firefox and geckodriver available, then run `python tests/firefox.py`. The check compares the same local page with and without the extension in a disposable browser profile.
 
 Manually verify profile changes, exceptions, element hiding and undo, list update failure, and settings import/export. Test legitimate sign-in, payment and video flows using sample sites. Never post tokens, account details or raw browsing logs. Report security issues privately, as described in [SECURITY.md](SECURITY.md).
 
 The Firefox and Chromium builds are separate, but both must decide the cases in tests/shared/decisions.json the same way, except for the differences listed there. When a change affects what is blocked, add a case. If the builds can't agree, list the difference and say why. `tests/shared.test.js` and `chromium/tests/shared.test.js` run the file, `tests/firefox.py` runs it in Firefox, and `chromium/tests/chrome.py` asks Chrome.
 
 For a bundled data refresh, use the source linked in extension/NOTICE.md, preserve the file and its header, update the blob ID, version and README count, and run all tests. To refresh the built-in EasyList, EasyPrivacy and malware list, run `python3 update_lists.py`, or push a branch commit with `[lists]` in its message and the [Built-in lists](https://github.com/Father-Web3/FariGuard/actions/workflows/lists.yml) workflow commits the checked copies and their NOTICE entry to that branch. Run it by hand on main to get a `lists-refresh-<run>` branch for a pull request. Refresh them before each release. Do not fetch or execute remote scripts. No contributor needs a Mozilla signing key. Keep credentials out of the repository.
+
+### Measuring
+
+Compare two versions on the same computer, one right after the other, and repeat before you draw a conclusion. Times change from run to run.
+
+- **Engine.** `BASELINE_DIR=old/extension node --expose-gc tests/benchmark.cjs extension/easylist.txt extension/easyprivacy.txt` runs the Firefox engine from an older copy of the repository and the current one on the same lists. For each it prints the filters used and skipped, the time to compile them, the time per request and a fingerprint of 1,000 decisions. Two fingerprints that differ mean that something is blocked differently.
+- **Startup.** `python tests/startup.py old/FariGuard-firefox.zip dist/FariGuard-firefox.zip` times how long Firefox waits for the extension when it starts.
+- **Public pages.** The [comparison](https://github.com/Father-Web3/FariGuard/actions/workflows/compare.yml) workflow, started by hand, visits 50 homepages without a blocker, with Fari Guard and with uBlock Origin, and counts the requests that reach a server. One visit per page can't settle a small difference.
 
 ## Release and signing
 

@@ -115,4 +115,4 @@ Fari Guard is free and stays free. If it helps you, you can [support Father Lab]
 
 ## For developers
 
-[Changelog](CHANGELOG.md) · [Chrome and Edge build](chromium/README.md) · [Chrome and Edge changelog](chromium/CHANGELOG.md) · [Contributing and builds](CONTRIBUTING.md) · [Filter syntax](FILTERS.md) · [Test results](GLOBAL.md) · [Performance](QUALITY.md) · [Security](SECURITY.md) · [Data attribution](extension/NOTICE.md) · [GPLv3](LICENSE)
+[Changelog](CHANGELOG.md) · [Chrome and Edge build](chromium/README.md) · [Chrome and Edge changelog](chromium/CHANGELOG.md) · [Contributing and builds](CONTRIBUTING.md) · [Filter syntax](FILTERS.md) · [Security](SECURITY.md) · [Data attribution](extension/NOTICE.md) · [GPLv3](LICENSE)
