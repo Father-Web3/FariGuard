@@ -22,7 +22,7 @@ jobs:
     # Only main is released, whether by a [release] merge or by hand.
     if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, '[release]'))
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     outputs:
       digest: ${{ steps.build.outputs.digest }}
     steps:
@@ -48,13 +48,14 @@ jobs:
             sudo apt-get install -y -qq --no-install-recommends ffmpeg
           fi
           .venv/bin/python tests/firefox.py
+          .venv/bin/python tests/browser/run.py --jobs 2
           .venv/bin/python tests/effectiveness.py
           .venv/bin/python tests/interaction.py
           .venv/bin/python tests/video.py
   chromium:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, '[release]'))
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     outputs:
       digest: ${{ steps.build.outputs.digest }}
     steps:
@@ -75,6 +76,7 @@ jobs:
           .venv/bin/pip install -q playwright==1.66.1
           .venv/bin/python -m playwright install --with-deps chromium
           .venv/bin/python chromium/tests/chrome.py
+          .venv/bin/python chromium/tests/browser/run.py --jobs 2
       - name: Test the package in the oldest supported Chrome
         # Chrome for Testing in the version manifest.json names as its minimum.
         run: |
@@ -83,7 +85,9 @@ jobs:
           curl --proto '=https' -fsSL --retry 2 -o "$RUNNER_TEMP/chrome.zip" \
             "https://storage.googleapis.com/chrome-for-testing-public/$CHROME_OLDEST/linux64/chrome-linux64.zip"
           unzip -q "$RUNNER_TEMP/chrome.zip" -d "$RUNNER_TEMP"
-          FARI_CHROME="$RUNNER_TEMP/chrome-linux64/chrome" .venv/bin/python chromium/tests/chrome.py
+          export FARI_CHROME="$RUNNER_TEMP/chrome-linux64/chrome"
+          .venv/bin/python chromium/tests/chrome.py
+          .venv/bin/python chromium/tests/browser/run.py --jobs 2
         env:
           CHROME_OLDEST: 145.0.7632.117
   release:

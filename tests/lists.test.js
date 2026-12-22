@@ -23,6 +23,25 @@ for(const name of Object.keys(files)) {
   });
 }
 
+test('both builds hold the same built-in data, and say so',()=>{
+  const names=[...Object.values(files),'georgian.txt','malware.txt','light.txt','public_suffix_list.dat'];
+  for(const name of names) assert.ok(fs.readFileSync('extension/'+name).equals(fs.readFileSync('chromium/src/'+name)),name);
+  const block=text=>/<!-- built-in lists -->.+<!-- \/built-in lists -->/s.exec(text)[0];
+  assert.equal(block(fs.readFileSync('chromium/src/NOTICE.md','utf8')),block(notice));
+});
+
+test('the built-in copies carry a real date, at most a day ahead',()=>{
+  const head=name=>fs.readFileSync('extension/'+name,'utf8').slice(0,4000);
+  const day=/^! Version: (\d{4})\.?(\d\d)\.?(\d\d)/m;
+  const found={'light.txt':/^# Version: (\d{4})\.(\d\d)(\d\d)\./m,'easylist.txt':day,'easyprivacy.txt':day,'georgian.txt':day,
+    'malware.txt':/^#\s*Updated:\s*(\d{4})-(\d\d)-(\d\d)T/m};
+  for(const [name,pattern] of Object.entries(found)) {
+    const date=pattern.exec(head(name)).slice(1).join('-'), at=new Date(date+'T00:00:00Z');
+    assert.ok(at.getTime()<=Date.now()+86400000,name+' '+date);
+    assert.equal(at.toISOString().slice(0,10),date,name);
+  }
+});
+
 test('both copies are packaged',()=>{
   const build=fs.readFileSync('build.py','utf8');
   for(const file of Object.values(files)) assert.ok(build.includes("'"+file+"'"),file);

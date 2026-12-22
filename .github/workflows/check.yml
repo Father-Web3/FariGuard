@@ -1,252 +1,42 @@
 name: Firefox checks
+# Unit tests, the build, and the package in the current Firefox: installed for
+# real, on local pages, with and without Fari Guard.
 on:
   # Pull requests run their own checks, so branch pushes would only repeat them.
   push:
     branches: [main]
     paths-ignore:
       - '**/*.md'
-      - 'tests/global-baseline.csv'
   pull_request:
   workflow_dispatch:
-    inputs:
-      suite:
-        description: Firefox test suite
-        type: choice
-        default: batch
-        options: [quick, quality, settled, effectiveness, video, vimeo, repeat, interactions, batch, full]
 concurrency:
-  group: firefox-checks-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && github.run_id || 'latest' }}
+  group: firefox-checks-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 permissions:
   contents: read
 jobs:
-  quality:
-    if: >-
-      inputs.suite == 'quality' || inputs.suite == 'batch' || inputs.suite == 'full' ||
-      (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      (contains(github.event.head_commit.message, '[quality]') ||
-       contains(github.event.head_commit.message, '[batch]') ||
-       contains(github.event.head_commit.message, '[full]')))
-    uses: ./.github/workflows/quality.yml
-  global-sites:
-    if: >-
-      inputs.suite == 'batch' || inputs.suite == 'full' ||
-      (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      (contains(github.event.head_commit.message, '[global]') ||
-       contains(github.event.head_commit.message, '[global-recheck]') ||
-       contains(github.event.head_commit.message, '[batch]') ||
-       contains(github.event.head_commit.message, '[full]')))
-    uses: ./.github/workflows/global.yml
-    with:
-      recheck: >-
-        ${{ inputs.suite == 'batch' ||
-        (github.event_name == 'push' && !contains(github.event.head_commit.message, '[full]') &&
-         !contains(github.event.head_commit.message, '[global]') &&
-         (contains(github.event.head_commit.message, '[batch]') ||
-          contains(github.event.head_commit.message, '[global-recheck]'))) }}
-  effectiveness:
-    if: >-
-      inputs.suite == 'effectiveness' || inputs.suite == 'settled' || inputs.suite == 'batch' || inputs.suite == 'full' ||
-      (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      (contains(github.event.head_commit.message, '[settled]') || contains(github.event.head_commit.message, '[effectiveness]') ||
-       contains(github.event.head_commit.message, '[batch]') ||
-       contains(github.event.head_commit.message, '[full]')))
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Measure public ad and tracker requests in paired profiles
-        run: |
-          python3 build.py
-          python3 -m venv .venv
-          .venv/bin/pip install -q selenium==4.35.0
-          if [[ "${{ inputs.suite }}" == settled || "${{ contains(github.event.head_commit.message, '[settled]') && !contains(github.event.head_commit.message, '[batch]') && !contains(github.event.head_commit.message, '[full]') }}" == true ]]; then
-            .venv/bin/python tests/effectiveness.py --live --settled
-          else
-            .venv/bin/python tests/effectiveness.py --live
-          fi
-  video:
-    strategy:
-      fail-fast: false
-      matrix:
-        profile: >-
-          ${{ fromJSON((inputs.suite == 'vimeo' || contains(github.event.head_commit.message, '[vimeo]'))
-            && '["vimeo","vimeo-offset","vimeo-secondary"]' || contains(github.event.head_commit.message, '[vimeo-start]')
-            && '["vimeo-click","vimeo-progressive","vimeo-compact","vimeo-secondary"]' || contains(github.event.head_commit.message, '[video-mac]')
-            && '["local","live","mac"]' || contains(github.event.head_commit.message, '[retest]')
-            && '["local","live","vimeo-secondary","vimeo-standalone","youtube"]' || contains(github.event.head_commit.message, '[video-controls]')
-            && '["local","vimeo-watch","vimeo-reference"]' || (inputs.suite == 'repeat' || contains(github.event.head_commit.message, '[repeat]'))
-            && '["vimeo-repeat","vimeo-dnt"]' || '["local","live"]') }}
-    if: >-
-      inputs.suite == 'video' || inputs.suite == 'repeat' || inputs.suite == 'vimeo' || inputs.suite == 'batch' || inputs.suite == 'full' ||
-      (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      (contains(github.event.head_commit.message, '[repeat]') || contains(github.event.head_commit.message, '[vimeo-start]') || contains(github.event.head_commit.message, '[video]') || contains(github.event.head_commit.message, '[vimeo]') ||
-       contains(github.event.head_commit.message, '[batch]') ||
-       contains(github.event.head_commit.message, '[full]')))
-    runs-on: ${{ matrix.profile == 'mac' && 'macos-latest' || 'ubuntu-latest' }}
-    timeout-minutes: 28
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Check video playback in paired Firefox profiles
-        run: |
-          python3 build.py
-          python3 -m venv .venv
-          .venv/bin/pip install -q selenium==4.35.0
-          if [[ "$RUNNER_OS" == macOS ]]; then
-            if [[ ! -d /Applications/Firefox.app ]]; then
-              brew install --cask firefox
-            fi
-            .venv/bin/python tests/video.py --live
-            exit 0
-          fi
-          if ! command -v ffmpeg >/dev/null; then
-            sudo apt-get update -qq
-            sudo apt-get install -y -qq --no-install-recommends ffmpeg
-          fi
-          if [[ "${{ matrix.profile }}" == vimeo ]]; then
-            xvfb-run -a .venv/bin/python tests/video.py --live --headed --player Vimeo
-          elif [[ "${{ matrix.profile }}" == vimeo-compact ]]; then
-            FARI_COMPACT_EMBED=1 xvfb-run -a .venv/bin/python tests/video.py --live --headed --player Vimeo
-          elif [[ "${{ matrix.profile }}" == vimeo-click ]]; then
-            xvfb-run -a .venv/bin/python tests/video.py --live --headed --player "Vimeo click"
-          elif [[ "${{ matrix.profile }}" == vimeo-progressive ]]; then
-            FARI_DISABLE_MSE=1 xvfb-run -a .venv/bin/python tests/video.py --live --headed --player Vimeo
-          elif [[ "${{ matrix.profile }}" == vimeo-repeat ]]; then
-            failed=0
-            xvfb-run -a .venv/bin/python tests/video.py --live --headed --player "Vimeo second clip" || failed=1
-            xvfb-run -a .venv/bin/python tests/video.py --live --headed --reverse --player "Vimeo second clip" || failed=1
-            exit "$failed"
-          elif [[ "${{ matrix.profile }}" == vimeo-dnt ]]; then
-            xvfb-run -a .venv/bin/python tests/video.py --live --headed --player "Vimeo DNT"
-          elif [[ "${{ matrix.profile }}" == vimeo-watch ]]; then
-            xvfb-run -a .venv/bin/python tests/video.py --live --headed --player "Vimeo watch"
-          elif [[ "${{ matrix.profile }}" == vimeo-reference ]]; then
-            xvfb-run -a .venv/bin/python tests/video.py --live --headed --player "Vimeo reference"
-            xvfb-run -a .venv/bin/python tests/video.py --live --headed --reverse --player "Vimeo reference"
-          elif [[ "${{ matrix.profile }}" == vimeo-standalone ]]; then
-            xvfb-run -a .venv/bin/python tests/video.py --live --headed --player "Vimeo standalone"
-          elif [[ "${{ matrix.profile }}" == youtube ]]; then
-            xvfb-run -a .venv/bin/python tests/youtube_watch.py
-          elif [[ "${{ matrix.profile }}" == vimeo-offset ]]; then
-            xvfb-run -a .venv/bin/python tests/video.py --live --headed --reverse --player "Vimeo offset"
-          elif [[ "${{ matrix.profile }}" == vimeo-secondary ]]; then
-            xvfb-run -a .venv/bin/python tests/video.py --live --headed --reverse --player "Vimeo second clip"
-          elif [[ "${{ matrix.profile }}" == live ]]; then
-            xvfb-run -a .venv/bin/python tests/video.py --live --headed
-          else
-            .venv/bin/python tests/video.py
-          fi
-  vimeo-esr:
-    if: >-
-      inputs.suite == 'vimeo' || (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      contains(github.event.head_commit.message, '[vimeo-esr]'))
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Compare original Vimeo embed on Firefox ESR
-        run: |
-          python3 build.py
-          python3 -m venv .venv
-          .venv/bin/pip install -q selenium==4.35.0
-          if ! command -v ffmpeg >/dev/null; then
-            sudo apt-get update -qq
-            sudo apt-get install -y -qq --no-install-recommends ffmpeg
-          fi
-          curl --proto '=https' -fsSL --retry 2 'https://download.mozilla.org/?product=firefox-esr-latest-ssl&os=linux64&lang=en-US' -o "$RUNNER_TEMP/esr.tar.xz"
-          tar -xf "$RUNNER_TEMP/esr.tar.xz" -C "$RUNNER_TEMP"
-          export FARI_FIREFOX_BINARY="$RUNNER_TEMP/firefox/firefox"
-          "$FARI_FIREFOX_BINARY" --version | grep -i esr
-          xvfb-run -a .venv/bin/python tests/video.py --live --headed --player Vimeo
-  vimeo-platform:
-    if: >-
-      inputs.suite == 'vimeo' || (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      contains(github.event.head_commit.message, '[vimeo-platform]'))
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest]
-        clip: [Vimeo, 'Vimeo second clip']
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Compare embedded playback in desktop Firefox
-        shell: bash
-        env:
-          PYTHONUTF8: '1'
-          CLIP: ${{ matrix.clip }}
-        run: |
-          if [[ "$RUNNER_OS" == macOS && ! -d /Applications/Firefox.app ]]; then
-            brew install --cask firefox
-          fi
-          python3 -m venv .venv
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            source .venv/Scripts/activate
-          else
-            source .venv/bin/activate
-          fi
-          python build.py
-          python -m pip install -q selenium==4.35.0
-          python tests/video.py --live --headed --player "$CLIP"
-  interactions:
-    if: >-
-      inputs.suite == 'interactions' || inputs.suite == 'batch' || inputs.suite == 'full' ||
-      (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      (contains(github.event.head_commit.message, '[interactions]') ||
-       contains(github.event.head_commit.message, '[batch]') ||
-       contains(github.event.head_commit.message, '[full]')))
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Compare public Firefox interactions
-        run: |
-          python3 build.py
-          python3 -m venv .venv
-          .venv/bin/pip install -q selenium==4.35.0
-          .venv/bin/python tests/interaction.py --live --strict
-      - name: Report early and settled homepage observations
-        if: always() && !cancelled() && hashFiles('dist/FariGuard-firefox.zip') != ''
-        run: .venv/bin/python tests/interaction_followup.py
+  # A repository rule requires this check by its name.
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Check source and policies
+      - name: Check the source and build the package
         run: |
           for file in extension/*.js; do node --check "$file"; done
           node --test tests/*.test.js
-          python3 tests/test_global.py
-          python3 tests/test_video.py
           python3 tests/test_compare.py
+          python3 tests/test_update_lists.py
           python3 build.py
-      - name: Render README examples with synthetic data
-        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[screenshots]')
-        run: |
-          python3 -m venv .screens
-          .screens/bin/pip install -q selenium==4.35.0
-          .screens/bin/python tests/screenshots.py
       - name: Test temporary installation in Firefox
         run: |
           python3 -m venv .venv
-          .venv/bin/pip install selenium==4.35.0
-          .venv/bin/python tests/video_recovery.py
-          .venv/bin/python tests/test_youtube.py
+          .venv/bin/pip install -q selenium==4.35.0
           .venv/bin/python tests/firefox.py
+      - name: Small tests, each in its own Firefox
+        run: .venv/bin/python tests/browser/run.py --jobs 2
       - name: Time startup, next to main for a pull request
         run: |
           if [[ "${{ github.event_name }}" == pull_request ]]; then
@@ -262,6 +52,13 @@ jobs:
         run: .venv/bin/python tests/effectiveness.py
       - name: Exercise local accounts, cart, checkout and widgets
         run: .venv/bin/python tests/interaction.py
+      - name: Play a local video with ad breaks
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends ffmpeg
+          fi
+          .venv/bin/python tests/video.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: FariGuard-test-build

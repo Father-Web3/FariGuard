@@ -2,19 +2,15 @@ name: Chromium checks
 # The Chromium build lives in chromium/ and never touches extension/. These
 # checks run its unit tests, build the package and load it in Chromium.
 on:
+  # Every pull request, whatever it changes: GitHub waits forever for a
+  # required check that a path filter skipped.
   pull_request:
-    paths:
-      - 'chromium/**'
-      - 'tests/shared/**'
-      - '.github/workflows/chromium*.yml'
-      - '.github/workflows/release.yml'
-      - '.github/publish-release.sh'
   push:
     branches: [main]
     paths:
       - 'chromium/**'
       - 'tests/shared/**'
-      - '.github/workflows/chromium*.yml'
+      - '.github/workflows/chromium.yml'
   workflow_dispatch:
 concurrency:
   group: chromium-checks-${{ github.event.pull_request.number || github.ref }}
@@ -22,9 +18,10 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  # A repository rule can require this check by its name.
   chromium:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -44,6 +41,8 @@ jobs:
           .venv/bin/python -m playwright install --with-deps chromium
       - name: Block, hide, fix, Off, malware page, stand-ins and lists by link in Chromium
         run: .venv/bin/python chromium/tests/chrome.py
+      - name: Small tests, each in its own Chromium
+        run: .venv/bin/python chromium/tests/browser/run.py --jobs 2
       - name: The same checks in the oldest supported Chrome
         # Chrome for Testing in the version manifest.json names as its minimum.
         run: |
@@ -52,7 +51,9 @@ jobs:
           curl --proto '=https' -fsSL --retry 2 -o "$RUNNER_TEMP/chrome.zip" \
             "https://storage.googleapis.com/chrome-for-testing-public/$CHROME_OLDEST/linux64/chrome-linux64.zip"
           unzip -q "$RUNNER_TEMP/chrome.zip" -d "$RUNNER_TEMP"
-          FARI_CHROME="$RUNNER_TEMP/chrome-linux64/chrome" .venv/bin/python chromium/tests/chrome.py
+          export FARI_CHROME="$RUNNER_TEMP/chrome-linux64/chrome"
+          .venv/bin/python chromium/tests/chrome.py
+          .venv/bin/python chromium/tests/browser/run.py --jobs 2
         env:
           CHROME_OLDEST: 145.0.7632.117
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
