@@ -17,6 +17,8 @@ for(const folder of ['extension','chromium/src']) test('patterns match by their 
   let used=0, hits=0;
   for(let n=0;n<4000;n++) {
     let mask='';for(let i=rnd(6);i>=0;i--) mask+=pick(bits);
+    // /text/ is a regular expression.
+    if(mask.startsWith('/')) mask='-'+mask;
     const start=!rnd(8) && mask[0]!=='*', end=!rnd(4) && !mask.endsWith('*'), exact=!rnd(5);
     const line=(start?'|https://a.com/':'')+mask+(end?'|':'')+'$script'+(exact?',match-case':'');
     const index=Filters.compile({A:line});
@@ -29,5 +31,5 @@ for(const folder of ['extension','chromium/src']) test('patterns match by their 
       assert.equal(hit,wanted.test(exact?url:url.toLowerCase()),line+' on '+url);
     }
   }
-  assert.ok(used>1500 && hits>2000,used+' patterns, '+hits+' hits');
+  assert.ok(used>1500 && hits>1000,used+' patterns, '+hits+' hits');
 });

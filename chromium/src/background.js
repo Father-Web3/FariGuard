@@ -38,7 +38,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   const warningUrl='chrome-extension://'+(chrome.runtime.dynamicId||api.runtime.id)+'/blocked.html';
   // Increase when dnr.js changes how rules are made: every dynamic slot is
   // then rebuilt once.
-  const COMPILER=2;
+  const COMPILER=3;
   // Chrome allows 30,000 dynamic rules, 5,000 of them redirects. A margin
   // stays free for settings and saved sites.
   const LIMIT=30000, MARGIN=1500, UNSAFE=5000, REGEX=1000;
@@ -309,15 +309,17 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     const packagedCopy=name=>dnrInfo.fallback?.includes(name)?Feeds.current({...now.saved,lists:{}},name):undefined;
     const lists=[...(now.saved.custom && !now.failures.Personal?['Personal']:[]),...usable(now).map(([name])=>name)];
     for(const name of lists) {
-      const copy=packagedCopy(name), body=Explain.pick(copy??texts[name]??'',requests);
-      if(!body) continue;
+      const copy=packagedCopy(name), full=copy??texts[name]??'', picked=Explain.pick(full,requests);
+      if(!picked) continue;
+      // Which filters of a list are over a limit depends on the lines before them.
+      const cut=!copy && dnrInfo.cut?.includes(name), body=cut?full:picked, wanted=cut && new Set(picked.split('\n'));
       // A packaged set was made on its own. The others follow $badfilter lines
       // in every list (see slotRules).
       const alone=copy || statics.has(name.toLowerCase());
       const personal=alone || name==='Personal'?'':bad.filter(([n])=>n==='Personal').map(([,b])=>b).join('\n');
       const external=alone?'':bad.filter(([n])=>n!==name && n!=='Personal').map(([,b])=>b).join('\n');
       Filters.compile({...(personal?{Personal:personal}:{}),...(external?{' others':external}:{}),[name]:body},undefined,(list,line,rule)=>{
-        if(list===name && Dnr.fromFilter(line,rule,files,{}).some(r=>!r.document || now.config.documents)) out.push(rule);
+        if(list===name && (!wanted || wanted.has(line)) && Dnr.fromFilter(line,rule,files,{}).some(r=>!r.document || now.config.documents)) out.push(rule);
       });
     }
     return out;
@@ -464,7 +466,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       if(t.version===pack.version || Feeds.keeps(t.version,pack.version,over.HaGeZi,known)) pack={version:t.version,count:t.set.size,source:'downloaded',set:t.set};
     } catch {}
     // What Settings shows about Chrome's rules until the first sync finishes.
-    if(dnr?.slots) dnrInfo={...dnrInfo,used:Object.values(dnr.slots).reduce((n,x)=>n+(x.size?.total||0),dnr.zeroCount||0),
+    if(dnr?.slots) dnrInfo={...dnrInfo,cut:shortened(dnr.slots),used:Object.values(dnr.slots).reduce((n,x)=>n+(x.size?.total||0),dnr.zeroCount||0),
       lists:Object.fromEntries(Object.entries(dnr.slots).map(([n,x])=>[n,x.size?.total||0]))};
     const next=current(filters,wake);
     if(filters && Feeds.upgrade(filters)!==filters) db.set({filters:next}).then(()=>{filed=Dnr.hashText(next.custom);},e=>console.warn('Could not save filters',e.message));
@@ -583,14 +585,15 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   // One list's Chrome rules. It compiles alone, with the $badfilter lines of
   // the others, so no list's rules depend on which lists come before it.
   async function slotRules(name,now,bad) {
-    if(name==='HaGeZi') return [Dnr.domainRule((await packInFull(now.pack)).set)];
-    if(name==='Malware') return [Dnr.domainRule((await dangerInFull(now.danger)).set,Dnr.P.malware,now.spared.length?{excludedRequestDomains:now.spared}:{})];
+    if(name==='HaGeZi') return {rules:[Dnr.domainRule((await packInFull(now.pack)).set)]};
+    if(name==='Malware') return {rules:[Dnr.domainRule((await dangerInFull(now.danger)).set,Dnr.P.malware,now.spared.length?{excludedRequestDomains:now.spared}:{})]};
     const body=name==='Personal'?now.saved.custom:Feeds.sources(await whole(now.saved))[name];
-    if(body===undefined) return [];
+    if(body===undefined) return {rules:[]};
     const personal=name==='Personal'?'':bad.filter(([n])=>n==='Personal').map(([,b])=>b).join('\n');
     const external=bad.filter(([n])=>n!==name && n!=='Personal').map(([,b])=>b).join('\n');
-    const list=Dnr.compileLists(Filters,{...(personal?{Personal:personal}:{}),...(external?{' others':external}:{}),[name]:body},await resources()).lists[name];
-    return now.config.documents?[...list.rules,...list.documents]:list.rules;
+    const {index,lists:{[name]:list}}=Dnr.compileLists(Filters,{...(personal?{Personal:personal}:{}),...(external?{' others':external}:{}),[name]:body},await resources());
+    const rules=now.config.documents?[...list.rules,...list.documents]:list.rules;
+    return {rules,cut:index.stats[name].limited};
   }
   const settingsRules=async({saved,config,danger,facts})=>Dnr.settings(config,{warningUrl,scams:facts.scams,visits:[...exceptions(saved.custom).visits],
     malware:config.malware?[...(await dangerInFull(danger)).set]:[]});
@@ -604,6 +607,8 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     return 'Downloaded lists, My filters and saved sites need '+(k==='total'?n+' rules, and the browser has room for '+max:
       n+(k==='unsafe'?' redirect rules':' regular-expression rules')+', and the browser allows '+max)+'. Turn off a list first.';
   }
+  // Lists with more slow filters than Fari Guard uses, by their slots.
+  const shortened=slots=>Object.keys(slots).filter(n=>slots[n].size?.cut);
   let syncing=Promise.resolve(), dropped=0;
   // Set when the record of what Chrome holds couldn't be saved. The next sync
   // then remakes every rule instead of relying on it.
@@ -677,8 +682,8 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       const planned=new Map();
       for(const [name,key] of dynamic) {
         if(kept(name,key)) {planned.set(name,{key,size:state.slots[name].size});continue;}
-        const list=await slotRules(name,now,bad);
-        planned.set(name,{key,list,size:count(list)});
+        const {rules:list,cut}=await slotRules(name,now,bad);
+        planned.set(name,{key,list,size:{...count(list),...(cut?{cut}:{})}});
       }
       const zero=await settingsRules(now);
       let total=[...planned.values()].reduce((a,p)=>add3(a,p.size),count(zero));
@@ -764,7 +769,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       const enable=[...statics].filter(id=>!enabled.has(id)), disable=[...enabled].filter(id=>!statics.has(id));
       if((enable.length || disable.length) && marked) await unsettle();
       if(enable.length || disable.length) await net.updateEnabledRulesets({enableRulesetIds:enable,disableRulesetIds:disable});
-      dnrInfo={used:total.total,limit:LIMIT-MARGIN,fallback,dropped,
+      dnrInfo={used:total.total,limit:LIMIT-MARGIN,fallback,dropped,cut:shortened(slots),
         lists:Object.fromEntries(Object.entries(slots).map(([n,x])=>[n,x.size.total]))};
       use={total,personal:slots.Personal?.size||count([]),custom:now.saved.custom,lists:Object.keys(slots).some(n=>n!=='Personal')};
       sure=!distrust;
@@ -799,9 +804,12 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     if([...lineSet(saved.custom),...lineSet(use.custom)].some(l=>!lines.has(l))) return false;
     const now=present(), bad=usable(now).filter(([,f])=>f.bad).map(([n,f])=>[n,f.bad]);
     const rulesOf=custom=>slotRules('Personal',{...now,saved:{...next,custom}},bad);
-    const list=await rulesOf(next.custom), total=add3(add3(use.total,use.personal,-1),count(list));
+    const {rules:list,cut}=await rulesOf(next.custom), before=await rulesOf(use.custom);
+    // Over a limit, a new line can take the place of an earlier one.
+    if(cut || before.cut) return false;
+    const total=add3(add3(use.total,use.personal,-1),count(list));
     if(over(total).length) throw Error(overMessage(total));
-    const had=new Set((await rulesOf(use.custom)).map(r=>JSON.stringify(r)));
+    const had=new Set(before.rules.map(r=>JSON.stringify(r)));
     const extra=await compilable(list.filter(r=>!had.has(JSON.stringify(r))));
     if(extra.length>AHEAD_MAX) return false;
     await unsettle();

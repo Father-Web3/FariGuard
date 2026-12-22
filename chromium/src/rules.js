@@ -380,12 +380,13 @@ const Filters = (() => {
       if(!exact.length || exact.every(n=>text[i+n]===part[n])) return stop(i);
     return -1;
   }
+  const plainHost=r=>!r.all && !r.substitute && !r.end && !r.sites && !r.targets && !r.yes.length && !r.no.length &&
+    (r.parts===separator || !r.parts.length);
   // A plain host match only depends on the suffix lookup and the party.
   // Share immutable decisions within each list, preserving list attribution.
   function indexHost(hosts,shared,r) {
     let value=r;
-    if(!r.all && !r.substitute && !r.end && !r.sites && !r.targets && !r.yes.length && !r.no.length &&
-       (r.parts===separator || !r.parts.length)) {
+    if(plainHost(r)) {
       const key=r.priority+(r.party===undefined?0:r.party?4:8);
       value=shared[key] ??= Object.freeze({simple:true,name:r.name,priority:r.priority,
         party:r.party,allow:r.allow});
@@ -482,6 +483,107 @@ const Filters = (() => {
     }
     return best;
   }
+  // ---------- Limits ----------
+  // How many filters one list may have of each kind that costs time on every
+  // page or request. Behind each: the most any of the 26 lists in Settings had
+  // in December 2026, and all of them together.
+  // Every list is counted on its own, by its own lines in order. So a list never
+  // costs another one a filter, and it loses the same ones wherever it is
+  // compiled: with other lists, alone, in the worker or as a waking worker's
+  // few lines ($popup and $all are counted apart for that).
+  const most={
+    weak:300,        // looked at for nearly every address (35, 118)
+    same:1000,       // looked up by the same host or three letters (235, 363)
+    everywhere:{count:1500,bare:1500,has:30,sibling:40,heavy:5}, // (274, 429, 2, 7, 1; 495, 2053, 3, 30, 1)
+    site:{count:1000,bare:300,has:200,sibling:40,heavy:8}        // (174, 81, 70, 8, 5; 277, 120, 72, 11, 6)
+  };
+  const popups=/[$,](?:popup|all)\b/;
+  // What a selector asks of the browser. bare: the element it hides needs no
+  // class or ID, so every element is tried. has: more for a longer path in
+  // :has(). sibling: ~ looks at every element before. heavy: ~ together with
+  // :has() or a position, which can take a millisecond for each element.
+  function demands(selector) {
+    if(/^[.#][\w-]+$/.test(selector)) return;
+    const s=selector.replace(/\\./g,'x').replace(/\[(?:"[^"]*"|'[^']*'|[^\]"'])*\]/g,'[]');
+    let depth=0, inside=-1, steps=0, last='', bare=false;
+    for(let i=0;i<s.length;i++) {
+      const c=s[i];
+      if(c==='(') {
+        if(inside<0 && s.endsWith(':has',i)) inside=depth;
+        depth++;
+      } else if(c===')') {if(--depth===inside) inside=-1;}
+      else if(inside>=0) {
+        if(/[>~+]/.test(c) || c===' ' && /[^\s>~+,(]/.test(s[i-1]) && /[^\s>~+,)]/.test(s[i+1])) steps++;
+      } else if(!depth) {
+        if(c===',') {bare||=!/[.#]/.test(last);last='';}
+        else if(/[\s>~+]/.test(c)) last='';
+        else last+=c;
+      }
+    }
+    const has=s.includes(':has('), sibling=s.includes('~');
+    return {bare:bare || !/[.#]/.test(last)?1:0,has:has?1+Math.floor(steps/4):0,sibling:sibling?1:0,
+      heavy:sibling && (has || /:(?:nth|only|last|first)-/.test(s))?1:0};
+  }
+  // Says for each filter of one list, in order, whether it still fits.
+  function limiter() {
+    const network=new Map(), sites=new Map();
+    function counted(map,key,max) {
+      const n=map.get(key)||0;
+      if(n>=max) return false;
+      map.set(key,n+1);
+      return true;
+    }
+    function request(r,line) {
+      if(r.compiled) return true;
+      const kind=(popups.test(line)?2:0)+(r.allow?1:0);
+      if(!network.has(kind)) network.set(kind,new Map());
+      const map=network.get(kind);
+      if(r.host) return plainHost(r) || counted(map,r.host,most.same);
+      let best='', least=Infinity;
+      for(let i=0;i+2<r.token.length && least;i++) {
+        const key=trigram(r.token,i);
+        if(common.has(key)) continue;
+        const n=map.get(key)||0;
+        if(n<least) {best=key;least=n;}
+      }
+      return best===''?counted(map,'',most.weak):counted(map,best,most.same);
+    }
+    function hiding(r) {
+      // An exception adds nothing to a page.
+      if(r.allow) return true;
+      const named=r.sites?.yes.length?r.sites.yes:[''], cost=r.task?undefined:demands(r.selector);
+      const listed=!!r.sites || r.kind!=='##';
+      if(!listed && !cost) return true;
+      const all=named.map(name=>{
+        let n=sites.get(name);
+        if(!n) sites.set(name,n={count:0,bare:0,has:0,sibling:0,heavy:0});
+        return n;
+      });
+      const max=named[0]===''?most.everywhere:most.site;
+      if(all.some(n=>listed && n.count>=max.count || cost && Object.keys(cost).some(k=>cost[k] && n[k]+cost[k]>max[k]))) return false;
+      for(const n of all) {
+        if(listed) n.count++;
+        for(const k in cost) n[k]+=cost[k];
+      }
+      return true;
+    }
+    return (r,line)=>r.cosmeticException?true:r.selector?hiding(r):request(r,line);
+  }
+  // Without some of its exceptions a list could block what its author wanted
+  // to load. When they don't all fit, its blocking filters of that kind are
+  // left out too: 1 for requests, 2 for pop-ups, 3 for both.
+  function exposed(body) {
+    let n=0;
+    for(let i=body.indexOf('@@');i>=0 && n<=most.weak;i=body.indexOf('@@',i+2)) n++;
+    if(n<=most.weak) return 0;
+    const takes=limiter();
+    let kinds=0;
+    for(const {s,eligible} of linesOf(body)) if(eligible && s.startsWith('@@')) {
+      const r=parse(s);
+      if(r && !takes(r,s)) kinds|=popups.test(s)?2:1;
+    }
+    return kinds;
+  }
   function* linesOf(body) {
     const branches=syntax.branches();
     for(let start=0;start<body.length;) {
@@ -569,7 +671,7 @@ const Filters = (() => {
     let regexCount=0;
     const hosts=new Map(),tokens=new Map(),cosmetics=new Map(),seen=new Map(),stats={};
     for(const [name,body] of Object.entries(lists)) {
-      const local=protectedList(name),shared=[];
+      const local=protectedList(name),shared=[],takes=limiter(),without=exposed(body);
       const count=stats[name]={network:0,cosmetic:0,duplicates:0,conflicts:0,
         directives:0,disabled:0,inactive:0,unknown:0,documents:0,networkSkipped:0,skipped:0,examples:[]};
       for(const {s,eligible,inactive,unknown} of linesOf(body)) {
@@ -590,8 +692,16 @@ const Filters = (() => {
           if((!inactive || unknown) && count.examples.length<3) count.examples.push(s.slice(0,110));
           continue;
         }
+        const fits=takes(r,s) && !(without && !r.selector && !r.cosmeticException && !r.allow && without&(popups.test(s)?2:1));
         if(personal.disabled(s,r) || (!local && external.disabled(s,r))) {
           count.disabled++;
+          continue;
+        }
+        if(!fits) {
+          count.skipped++;
+          count.limited=(count.limited||0)+1;
+          onSkip?.(name,s,eligible);
+          if(count.examples.length<3) count.examples.push(s.slice(0,110));
           continue;
         }
         // Exceptions share a key with the rule they cancel: '#@' becomes '#'
