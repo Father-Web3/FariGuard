@@ -21,11 +21,13 @@ def every(selectors, *after):
     return '\n'.join([form.replace('S', s, 1) if form[0] != 'n' else 'news.test' + form[9:].replace('S', s, 1) for form in FORMS for s in selectors] + list(after))
 
 
-def shown(chrome):
+def shown(chrome, hidden=CLASSES):
+    """Which of these classes the page still shows, once it had time to hide them."""
     page = chrome.tab('https://news.test/')
     chrome.until(lambda: not page.locator('.ad-banner').is_visible())
-    page.wait_for_timeout(500)
-    still = [c for c in CLASSES if page.locator('.' + c).is_visible()]
+    look = lambda: [c for c in hidden if page.locator('.' + c).is_visible()]
+    chrome.until(lambda: not look(), 3)
+    still = look()
     page.close()
     return still
 
@@ -36,21 +38,25 @@ web = {'news.test/': PAGE,
        'easylist.to/easylist/easylist.txt': easylist + '\n' + every(BROKEN, '##.fresh', '')}
 own = ['##.own', 'news.test##.site', 'news.test#$#.styled { visibility: hidden !important; }', 'news.test##.label:has-text(Sponsored)']
 with TemporaryDirectory() as profile, Chrome(web, profile=profile) as chrome:
-    wrong = []
-    for selector in BROKEN:
-        reply = chrome.send({'action': 'rules', 'custom': every([selector], *own)})
+    def left(selectors):
+        reply = chrome.send({'action': 'rules', 'custom': every(selectors, *own)})
         assert 'error' not in reply, reply
-        still = set(shown(chrome)) & {'own', 'connatix', 'site', 'styled', 'label'}
-        if still:
-            wrong.append(f'{selector} leaves {", ".join(sorted(still))}')
+        return shown(chrome, ('own', 'connatix', 'site', 'styled', 'label'))
+
+    # All in one save first, and one by one when that goes wrong.
+    wrong = []
+    if left(BROKEN):
+        found = {selector: left([selector]) for selector in BROKEN}
+        wrong = [f'{s} leaves {", ".join(still)}' for s, still in found.items() if still] or ['only together']
     check(not wrong, f'My filters: {len(BROKEN) - len(wrong)} of {len(BROKEN)} broken selectors stop only themselves' + ''.join('\n       ' + w for w in wrong))
-    for message in ({'action': 'rules', 'custom': every(BROKEN, *own)}, {'action': 'addLink', 'url': 'https://lists.test/mine.txt'}, {'action': 'fetchList', 'name': 'EasyList'}):
+    for message in ({'action': 'addLink', 'url': 'https://lists.test/mine.txt'}, {'action': 'fetchList', 'name': 'EasyList'}):
         reply = chrome.send(message)
         assert 'error' not in reply, reply
     chrome.ask('const {config={}}=await chrome.storage.local.get("config");await chrome.storage.local.set({config:{...config,hidden:{"news.test":[".picked"]}}});')
-    check(set(shown(chrome)) <= {'picked'}, 'the same in a list added by link and a downloaded EasyList, all at once')
+    unpicked = [c for c in CLASSES if c != 'picked']
+    check(not shown(chrome, unpicked), 'the same in a list added by link and a downloaded EasyList, all at once')
     chrome.sleep_worker()
-    check(set(shown(chrome)) <= {'picked'}, 'after the worker stopped')
+    check(not shown(chrome, unpicked), 'after the worker stopped')
     chrome.stop()
     chrome.start()
     left = shown(chrome)
