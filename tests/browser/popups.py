@@ -93,7 +93,9 @@ WATCH = '''window.born={};window.dead=new Set();
 browser.webNavigation.onCreatedNavigationTarget.addListener(d=>{(born[d.sourceTabId]??=[]).push(d.tabId);});browser.tabs.onRemoved.addListener(id=>{dead.add(id);});'''
 # The page that opened a pop-up is a hidden tab, where Firefox lets timers run
 # once a second. Here they keep the times above.
-PREFS = {'dom.min_background_timeout_value': 4, 'dom.min_background_timeout_value_without_budget_throttling': 4}
+# Firefox 140 with a single process, as the kit starts it, doesn't report a tab
+# opened with noopener. People have the normal setting, so this test uses it.
+PREFS = {'fission.autostart': True, 'dom.ipc.processPrelaunch.enabled': True, 'dom.min_background_timeout_value': 4, 'dom.min_background_timeout_value_without_budget_throttling': 4}
 
 
 def middle(driver, element):
@@ -120,7 +122,7 @@ class Openers:
         driver.switch_to.window(self.first)
         driver.switch_to.new_window('tab')
         driver.get(f'{address}#{self.count}')
-        id = self.fox.background(f'return (await browser.tabs.query({{}})).find(t=>t.url?.endsWith("#{self.count}")).id')
+        id = self.fox.until(lambda: self.fox.background(f'return (await browser.tabs.query({{}})).find(t=>t.url?.endsWith("#{self.count}"))?.id'))
         if act:
             act(driver, driver.find_element('id', 'plain'))
         else:

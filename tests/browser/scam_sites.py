@@ -24,7 +24,7 @@ PAGES = {'news.test/': news(BROAD.values()), 'blog.test/': news(['gpost-ge.ink']
 def visit(fox, host):
     """Opens a site in a new tab. True when it opens, False for the warning."""
     shown = fox.background(f"""const id=(await browser.tabs.create({{url:'https://{host}/',active:false}})).id;let tab;
-      for(let i=0;i<200;i++) {{await new Promise(done=>setTimeout(done,50));tab=await browser.tabs.get(id);if(tab.status==='complete' && tab.url!=='about:blank') break;}}
+      for(let i=0;i<200;i++) {{await new Promise(done=>setTimeout(done,50));tab=await browser.tabs.get(id);if(tab.status==='complete' && tab.url && tab.url!=='about:blank') break;}}
       await browser.tabs.remove(id);return tab.url;""")
     return True if shown == f'https://{host}/' else False if '/blocked.html#' in shown else shown
 

@@ -66,7 +66,7 @@ with Fox({'news.test/': PAGE}) as fox:
         settings = fox.page(fox.open('settings.html'), SETTINGS.replace('API', 'browser'))
         fox.background("const [tab]=await browser.tabs.query({url:'https://news.test/*'});await browser.tabs.update(tab.id,{active:true});")
         popup = fox.page(fox.open('popup.html', active=False), POPUP)
-        fox.background("for(const tab of await browser.tabs.query({})) if(tab.url.startsWith('moz-extension:')) await browser.tabs.remove(tab.id);")
+        fox.background("for(const tab of await browser.tabs.query({})) if(tab.url?.startsWith('moz-extension:')) await browser.tabs.remove(tab.id);")
         compare(name, lost, loaded, settings, popup)
 
 finish()

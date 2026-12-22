@@ -23,7 +23,11 @@ window.opened=0;window.gone=0;window.first='';browser.webNavigation.onCreatedNav
 browser.webRequest.onBeforeRequest.addListener(()=>{first=first||'request';},{urls:['https://popads.net/*'],types:['main_frame']});browser.tabs.onRemoved.addListener(()=>{gone++;});}
 '''
 
-with Fox({'news.test/': PAGE, 'popads.net/*': '<!doctype html><title>Ad</title>ad'}, change=lambda name, text: SLOW + text if name == 'stand-ins.js' else text) as fox:
+# Firefox 140 with a single process, as the kit starts it, doesn't report a tab
+# opened with noopener. People have the normal setting, so this test uses it.
+PREFS = {'fission.autostart': True, 'dom.ipc.processPrelaunch.enabled': True}
+
+with Fox({'news.test/': PAGE, 'popads.net/*': '<!doctype html><title>Ad</title>ad'}, change=lambda name, text: SLOW + text if name == 'stand-ins.js' else text, prefs=PREFS) as fox:
     print('Firefox', fox.version, flush=True)
     driver = fox.driver
     driver.get('https://news.test/')
