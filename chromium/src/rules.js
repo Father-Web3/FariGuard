@@ -292,40 +292,25 @@ const Filters = (() => {
       return {sites,targets,party,yes,no,allow,compiled,matchCase,token:compiled.literal,
         priority:(important?2:0)+(allow?1:0)};
     }
-    let mask=pattern,host='',start=false,end=false,wildcard,glob;
-    if(mask.startsWith('||')) {
+    let mask=pattern,host='',stem='',start=false,end=false;
+    // ||site.com*/file, ||name.*/path, ||ad*.site.com^ and ||name. alone: what
+    // stands before the first * is where a label of the host starts, and *
+    // stands for anything, dots, a port and folders included.
+    const open=/^\|\|(?:([a-z\d][a-z\d.-]*)(?:\*|(?<=\.)$)|\*)/i.exec(mask);
+    if(open) {
+      stem=(open[1]||'').toLowerCase();mask=mask.slice(open[0].length);
+      const rest=leadingHost(mask)?.toLowerCase()||'';
+      // ||*.site.com^ can stand anywhere, so it has to name a site: never ||*.com^.
+      if(stem?!validDomain(stem+'x'):!/[a-z][^.]*\./.test(rest)) return;
+      // Page visits need a site that is spelled out after one open label.
+      if((documentRule || all) && !(all && stem.endsWith('.') && /^\/../.test(mask)) &&
+         (stem.includes('.') || !validDomain(rest.match(/^[a-z\d-]*\.(.+)$/)?.[1]||'-'))) return;
+    } else if(mask.startsWith('||')) {
       const anchor=leadingHost(mask.slice(2))?.toLowerCase();
-      if(!anchor || !anchor.includes('.') || anchor.includes('**')) return;
+      if(!anchor?.includes('.') || anchor.includes('*')) return;
       mask=mask.slice(2+anchor.length);
       host=normalize(anchor);
-      // More complex DNS masks use a required literal for indexing. Match
-      // each label independently against the parsed hostname only.
-      if(!host && !documentRule && !all &&
-         (/^[a-z0-9.-]+\*\.[*]$/.test(anchor) || anchor.indexOf('*')>anchor.indexOf('.') ||
-          (anchor.endsWith('.') && anchor.length>=6) || anchor.endsWith('*'))) {
-        const entity=anchor.endsWith('.*'),prefix=anchor.endsWith('.');
-        const stem=(entity?anchor.slice(0,-2):prefix?anchor.slice(0,-1):anchor);
-        const labels=stem.split('.');
-        const literal=stem.split('*').sort((a,b)=>b.length-a.length)[0];
-        if(!syntax.ready || literal.length<3 || !/[a-z]/.test(literal) ||
-           !validDomain(stem.replaceAll('*','x')) || (entity && !mask.startsWith('/')) ||
-           (stem.endsWith('*') && !entity && !mask.startsWith('/')) ||
-           labels.some(l=>l.split('*').length>2)) return;
-        glob={entity,prefix,literal,labels:labels.map(l=>l.split('*'))};
-        host=anchor;
-      }
-      if(host?.endsWith('.*') && (documentRule || !mask.startsWith('/') || mask.length<3)) return;
-      if(!host && anchor.includes('*')) {
-        const dot=anchor.indexOf('.');
-        host=anchor.slice(dot+1);
-        const label=anchor.slice(0,dot);
-        if(label.split('*').length!==2 || !validDomain(label.replaceAll('*','x'))) return;
-        const [prefix,suffix]=label.split('*');
-        if(!host.includes('.') && prefix.length+suffix.length<3) return;
-        wildcard={prefix,suffix};
-      }
-      if(!host || (wildcard && !validDomain(host))) return;
-      if(mask && !/^[^a-z\d.*_-]/i.test(mask)) return;
+      if(!host || (mask && !/^[^a-z\d.*_-]/i.test(mask))) return;
       start=true;
     } else if(mask.startsWith('|')) {start=true;mask=mask.slice(1);}
     if(mask.endsWith('|')) {end=true;mask=mask.slice(0,-1);}
@@ -334,13 +319,13 @@ const Filters = (() => {
     if(mask.endsWith('*')) end=false;
     if(!matchCase) mask=mask.toLowerCase();
     const parts=mask==='^'?separator:mask.split('*').filter(Boolean);
-    const literal=longestLiteral(matchCase ? mask.toLowerCase() : mask);
+    const literal=longestLiteral(stem+'*'+(matchCase ? mask.toLowerCase() : mask));
     if(!host && literal.length<3 && !(pattern==='*' && (yes.length || sites?.yes.length || targets?.yes.length))) return;
     // Only fixed strings and single separators are matched within each segment.
     // '*' is handled without concatenating user input into regular expressions.
-    return {host,wildcard,glob,all,substitute,sites,targets,party,yes:yes.length?yes:empty,no:no.length?no:empty,
+    return {host,stem,all,substitute,sites,targets,party,yes:yes.length?yes:empty,no:no.length?no:empty,
       start,end,matchCase,parts,allow,
-      priority:(important?2:0)+(allow?1:0),token:glob?glob.literal:host?'':literal};
+      priority:(important?2:0)+(allow?1:0),token:host?'':literal};
   }
   function findPart(url,part,offset,start,end) {
     const sep=part.indexOf('^');
@@ -371,7 +356,7 @@ const Filters = (() => {
   // Share immutable decisions within each list, preserving list attribution.
   function indexHost(hosts,shared,r) {
     let value=r;
-    if(!r.all && !r.substitute && !r.wildcard && !r.end && !r.sites && !r.targets && !r.yes.length && !r.no.length &&
+    if(!r.all && !r.substitute && !r.end && !r.sites && !r.targets && !r.yes.length && !r.no.length &&
        (r.parts===separator || !r.parts.length)) {
       const key=r.priority+(r.party===undefined?0:r.party?4:8);
       value=shared[key] ??= Object.freeze({simple:true,name:r.name,priority:r.priority,
@@ -382,19 +367,25 @@ const Filters = (() => {
     else if(Array.isArray(existing)) existing.push(value);
     else hosts.set(r.host,[existing,value]);
   }
-  function globMatches(glob,host) {
-    const name=glob.entity?syntax.entity(host).slice(0,-2):host;
-    if(!name) return false;
-    const labels=name.split('.'),n=glob.labels.length;
-    const end=labels.length-n-(glob.prefix?1:0);
-    for(let i=glob.prefix?0:end;i>=0 && i<=end;i++) {
-      if(glob.labels.every(([left,right],j)=>{
-        const label=labels[i+j];
-        return right===undefined ? label===left :
-          label.length>=left.length+right.length && label.startsWith(left) && label.endsWith(right);
-      })) return true;
+  // Where a name first stands at the start of a label, or -1. What follows a *
+  // may be anywhere after it, so a later place can't match more.
+  function labelStart(host,name) {
+    let i=host.indexOf(name);
+    while(i>0 && host.charCodeAt(i-1)!==46) i=host.indexOf(name,i+1);
+    return i;
+  }
+  // What follows the host name, as it was asked for: a port, the path, and a
+  // lone ? or # that URL would drop. Browsers give addresses in standard form.
+  function afterHost(url) {
+    let at=url.indexOf('//')+2, end=at;
+    for(;end<url.length;end++) {
+      const c=url.charCodeAt(end);
+      if(c===47 || c===63 || c===35) break;
+      if(c===64) at=end+1;
     }
-    return false;
+    const port=url.indexOf(':',at);
+    const path=url[end]==='/'?url.slice(end):'/'+url.slice(end);
+    return port<0 || port>=end?path:url.slice(port,end)+path;
   }
   function matches(rule,ctx) {
     if(ctx.type==='main_frame' && !rule.all && (rule.simple || !rule.yes.includes('main_frame'))) return false;
@@ -404,25 +395,21 @@ const Filters = (() => {
     if((rule.yes.length && !rule.yes.includes(ctx.type)) || rule.no.includes(ctx.type)) return false;
     if(!applies(ctx.site,rule.sites) || !applies(ctx.host,rule.targets)) return false;
     if(rule.compiled) return ctx.lower.includes(rule.compiled.literal) && rule.compiled.test(ctx.url);
-    if(rule.glob && !globMatches(rule.glob,ctx.host)) return false;
-    if(rule.wildcard) {
-      // Match a single DNS label immediately before the fixed suffix.
-      const end=ctx.host.length-rule.host.length-1;
-      if(end<=0) return false;
-      const label=ctx.host.slice(ctx.host.lastIndexOf('.',end-1)+1,end);
-      const {prefix,suffix}=rule.wildcard;
-      if(!label || label.length<prefix.length+suffix.length ||
-         !label.startsWith(prefix) || !label.endsWith(suffix)) return false;
-    }
     if(rule.host && !rule.parts.length) return !rule.end;
     // Canonical HTTP and WS URLs always have a separator after the hostname.
     if(rule.host && !rule.end && rule.parts.length===1 && rule.parts[0]==='^') return true;
-    if(rule.host && ctx.tail===undefined) {
-      const u=new URL(ctx.url);
-      ctx.tail=(u.port?':'+u.port:'')+u.pathname+u.search;
+    let from=0;
+    if(rule.stem) {
+      from=labelStart(ctx.host,rule.stem);
+      if(from<0) return false;
+      from+=rule.stem.length;
+    }
+    if((rule.host || rule.stem) && ctx.tail===undefined) {
+      ctx.tail=afterHost(ctx.url);
       ctx.tailLower=ctx.tail.toLowerCase();
     }
-    const url=rule.host?(rule.matchCase?ctx.tail:ctx.tailLower):(rule.matchCase?ctx.url:ctx.lower);
+    const tail=rule.matchCase?ctx.tail:ctx.tailLower;
+    const url=rule.stem?ctx.host.slice(from)+tail:rule.host?tail:rule.matchCase?ctx.url:ctx.lower;
     let offset=0;
     for(let i=0;i<rule.parts.length;i++) {
       offset=findPart(url,rule.parts[i],offset,i===0 && rule.start,i===rule.parts.length-1 && rule.end);
@@ -433,7 +420,7 @@ const Filters = (() => {
   // Whether one parsed filter matches a request, without an index. Slow for a
   // whole list, enough for the few filters that explain.js picks.
   function fits(rule,d,site,host) {
-    if(rule.host && !rule.glob && !within(host,rule.host)) return false;
+    if(rule.host && !within(host,rule.host)) return false;
     return matches(rule,{site,host,type:d.type==='beacon'?'ping':d.type,third:d.thirdParty,url:d.url,lower:d.url.toLowerCase()});
   }
   function add(map,key,rule) {
@@ -535,11 +522,6 @@ const Filters = (() => {
     }
     return {directives,disabled};
   }
-  // A two-byte prefix can rule out entity work. A positive hit must
-  // still pass the full public suffix and exact entity checks.
-  function prefixKey(name,start) {
-    return ((name.charCodeAt(start)&127)<<7) | (name.charCodeAt(start+1)&127);
-  }
   // onRule, when given, receives each network rule that is in use, after
   // duplicates and cancellations: the list name, the line and the parsed rule.
   // The Chromium build turns these into declarativeNetRequest rules.
@@ -559,8 +541,6 @@ const Filters = (() => {
     const external=cancellations(Object.keys(lists).filter(n=>!protectedList(n)).map(n=>lists[n]));
     let regexCount=0;
     const hosts=new Map(),tokens=new Map(),cosmetics=new Map(),seen=new Map(),stats={};
-    const entities=new Map();
-    let entityPrefixes;
     for(const [name,body] of Object.entries(lists)) {
       const local=protectedList(name),shared=[];
       const count=stats[name]={network:0,cosmetic:0,duplicates:0,conflicts:0,
@@ -613,13 +593,7 @@ const Filters = (() => {
           r.line=s;
           if(r.all || r.yes.includes('main_frame')) count.documents++;
           onRule?.(name,s,r);
-          if(r.glob) add(tokens,tokenFor(r.token,tokens),r);
-          else if(r.host?.endsWith('.*')) {
-            entityPrefixes ??= new Uint8Array(16384);
-            const label=r.host.lastIndexOf('.',r.host.length-3)+1;
-            entityPrefixes[prefixKey(r.host,label)]=1;
-            indexHost(entities,shared,r);
-          } else if(r.host) indexHost(hosts,shared,r);
+          if(r.host) indexHost(hosts,shared,r);
           else {
             r.token=tokenFor(r.token,tokens);
             add(tokens,r.token,r);
@@ -645,7 +619,7 @@ const Filters = (() => {
       cosmetics.set('',rest);
     }
     Object.freeze(generic);
-    return {hosts,entities,entityPrefixes,tokens,cosmetics,generic,everywhere,genericExceptions,specificExceptions,
+    return {hosts,tokens,cosmetics,generic,everywhere,genericExceptions,specificExceptions,
       stats,lines:totalLines,regexes:regexCount};
   }
   const compile=(lists,onSkip,onRule)=>view([build(lists,onSkip,onRule)]);
@@ -653,8 +627,8 @@ const Filters = (() => {
   // One index over one or more compiled parts, looked up in the order a
   // single compile of all their lists would use: same results, same ties.
   function view(parts) {
-    const network=parts.filter(p=>p.hosts.size || p.tokens.size || p.entities.size);
-    const tokened=network.filter(p=>p.tokens.size), named=network.filter(p=>p.entities.size);
+    const network=parts.filter(p=>p.hosts.size || p.tokens.size);
+    const tokened=network.filter(p=>p.tokens.size);
     const generic=parts.length===1?parts[0].generic:joinGeneric(parts);
     function match(d,site,host) {
       if(!network.length) return null;
@@ -671,23 +645,15 @@ const Filters = (() => {
         for(const rule of rules) if(consider(rule)) return true;
         return false;
       };
-      let candidate=false;
       for(let start=0;start<host.length;) {
         const name=host.slice(start);
         for(const p of network) {
           const bucket=p.hosts.get(name);
           if(bucket && check(bucket)) return result;
         }
-        for(const p of named) if(p.entityPrefixes[prefixKey(host,start)]) candidate=true;
         const dot=host.indexOf('.',start);
         if(dot===-1) break;
         start=dot+1;
-      }
-      if(candidate) {
-        for(const key of suffixes(syntax.entity(host))) for(const p of named) {
-          const bucket=p.entities.get(key);
-          if(bucket && check(bucket)) return result;
-        }
       }
       if(!tokened.length) return result;
       for(const p of tokened) {
@@ -782,7 +748,7 @@ const Filters = (() => {
   // Fari Guard starts. It keeps the original filter lines and where each one
   // is looked up; a line is parsed again the first time something asks for
   // it. Reading 90,000 filters back this way takes a few milliseconds.
-  const FORMAT=1;
+  const FORMAT=2;
   // Lookup keys hold no spaces. '' (any site, any address) is written as '*'.
   const keyText=k=>k===''?'*':typeof k==='number'?String(k):'"'+k;
   const textKey=(t,numeric)=>t==='*'?'':t[0]==='"'?t.slice(1):numeric?Number(t):t;
@@ -797,7 +763,7 @@ const Filters = (() => {
     };
     // Which rules have to be looked up, numbered in list order.
     const wanted=new Set();
-    for(const map of [part.hosts,part.entities,part.tokens,part.cosmetics])
+    for(const map of [part.hosts,part.tokens,part.cosmetics])
       for(const bucket of map.values()) for(const r of Array.isArray(bucket)?bucket:[bucket]) if(!r.simple) wanted.add(r);
     for(const [r,s] of kept) {
       if(!wanted.has(r)) continue;
@@ -815,7 +781,7 @@ const Filters = (() => {
       }
       return [keys.join(' '),values.join(' ')];
     };
-    const data={format:FORMAT,hosts:table(part.hosts),entities:table(part.entities),tokens:table(part.tokens),
+    const data={format:FORMAT,hosts:table(part.hosts),tokens:table(part.tokens),
       cosmetics:table(part.cosmetics)};
     return JSON.stringify({...data,simple:simple.map(([name,priority,party,hosts])=>[name,priority,party,hosts.join(' ')]),
       names,trimmed,lines:lines.join('\n'),generic:part.generic.join('\n'),everywhere:[...part.everywhere],
@@ -859,14 +825,9 @@ const Filters = (() => {
       }
       return bucket;
     },keys:()=>map.keys()});
-    const hosts=table(d.hosts),entities=table(d.entities);
+    const hosts=table(d.hosts);
     d.simple.forEach((s,i)=>{if(s[3]) for(const h of s[3].split(' ')) hosts.set(h,simple[i]);});
-    let entityPrefixes;
-    if(entities.size) {
-      entityPrefixes=new Uint8Array(16384);
-      for(const host of entities.keys()) entityPrefixes[prefixKey(host,host.lastIndexOf('.',host.length-3)+1)]=1;
-    }
-    return view([{hosts:lazy(hosts),entities:lazy(entities),entityPrefixes,tokens:lazy(table(d.tokens,true)),
+    return view([{hosts:lazy(hosts),tokens:lazy(table(d.tokens,true)),
       cosmetics:lazy(table(d.cosmetics)),generic:Object.freeze(d.generic?d.generic.split('\n'):[]),
       everywhere:new Set(d.everywhere),genericExceptions:new Set(d.genericExceptions),
       specificExceptions:new Set(d.specificExceptions),stats:d.stats,lines:d.counted[0],regexes:d.counted[1]}]);

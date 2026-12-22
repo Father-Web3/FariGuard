@@ -45,15 +45,16 @@ test('DOM tasks honor scoped exceptions and reject unsupported operations',()=>{
   }
 });
 
-test('wildcard DNS labels cannot match strings in the path or across unrelated suffixes',()=>{
+test('a wildcard in a host covers more labels, but the name before it must be in the host',()=>{
   const index=Filters.compile({A:'||cdn.ad*.example.org/promo/\n||sponsor*.*/pixel/'});
   const hit=(host,path='/promo/')=>!!index.match({type:'image',url:'https://'+host+path},'paper.test',host);
   assert.ok(hit('www.cdn.ad12.example.org'));
   assert.ok(hit('sponsor12.co.uk','/pixel/'));
-  assert.ok(!hit('cdn.ad.bad.example.org'));
+  assert.ok(hit('cdn.ad.more.example.org'));
   assert.ok(!hit('cdn.ad.example.org.invalid'));
   assert.ok(!hit('outside.org','/cdn.ad12.example.org/promo/'));
-  assert.ok(!hit('sponsor12.other.co.uk','/pixel/'));
+  assert.ok(hit('sponsor12.other.co.uk','/pixel/'));
+  assert.ok(!hit('mysponsor.co.uk','/pixel/'));
 });
 
 test('only named substitutes redirect GET resources and explicit exceptions still win',()=>{

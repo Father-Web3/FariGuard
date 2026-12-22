@@ -246,7 +246,12 @@ class Fox:
         if self.profile:
             options.add_argument('-profile')
             options.add_argument(str(self.profile))
+        # Here, Firefox 140 runs content scripts only in a process that was there
+        # before the extension. So it gets one process, with a page in it.
+        binary = os.environ.get('FARI_FIREFOX')
+        old = binary and ' 140.' in subprocess.run([binary, '--version'], capture_output=True, text=True).stdout
         for name, value in {
+                **({'fission.autostart': False, 'dom.ipc.processPrelaunch.enabled': False} if old else {}),
                 'network.proxy.type': 1, 'network.proxy.http': '127.0.0.1', 'network.proxy.http_port': self.port,
                 'network.proxy.ssl': '127.0.0.1', 'network.proxy.ssl_port': self.port, 'dom.security.https_first': False,
                 'extensions.webextensions.keepStorageOnUninstall': True, 'extensions.webextensions.keepUuidOnUninstall': True,
@@ -256,6 +261,8 @@ class Fox:
             options.set_preference(name, value)
         self.driver = webdriver.Firefox(options=options)
         self.version = self.driver.capabilities['browserVersion']
+        if old:
+            self.driver.get(f'http://127.0.0.1:{self.port}/')
         if self.install:
             self.add()
 

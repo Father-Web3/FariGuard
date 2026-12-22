@@ -54,37 +54,8 @@ const Dnr=(()=>{
   // when $all also blocks the page itself. Each result is tagged with
   // "document" when it can stop a page visit, which only applies when page
   // blocking is on.
-  // ||name.*/path, the same site under any top-level domain. Chrome has no
-  // condition for that, so it becomes a small regular expression.
-  const escapeRe=t=>t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-  // A filter's path as a regular expression: * is anything, ^ a separator.
-  const pathRegex=r=>r.parts.join('*').split('').map(c=>c==='*'?'.*':c==='^'?'([^A-Za-z0-9_.%-]|$)':escapeRe(c)).join('');
-  function entityRegex(r) {
-    const g=r.glob;
-    let labels;
-    if(r.host?.endsWith('.*') && !g && !r.wildcard) labels=r.host.slice(0,-2).split('.');
-    else if(g?.entity && !g.prefix && !r.wildcard && g.labels.every(l=>l.length===1)) labels=g.labels.map(l=>l[0]);
-    if(!labels?.length || labels.some(l=>!/^[a-z0-9-]+$/.test(l))) return null;
-    const name=labels.map(escapeRe).join('\\.');
-    const path=pathRegex(r);
-    if(!path.startsWith('/')) return null;
-    return '^[a-z][a-z0-9+.-]*://([^/:?#]*\\.)?'+name+'\\.([a-z]{2,3}\\.[a-z]{2}|[a-z0-9-]+)(:[0-9]+)?'+path+(r.end?'$':'');
-  }
-  // ||ad*.example.com, a wildcard inside one host label. In Chrome's own
-  // patterns * also crosses dots and slashes, so the name would match when it
-  // only appears in a path. A regular expression keeps it to that label.
-  function wildcardRegex(r) {
-    if(!r.wildcard) return null;
-    const {prefix,suffix}=r.wildcard;
-    const label=escapeRe(prefix)+'[^./:?#]'+(prefix||suffix?'*':'+')+escapeRe(suffix);
-    const path=pathRegex(r);
-    return '^[a-z][a-z0-9+.-]*://([^/:?#]*\\.)?'+label+'\\.'+escapeRe(r.host)+
-      (!path || path===pathRegex({parts:['^']})?'[:/]':'(:[0-9]+)?'+path+(r.end?'$':''));
-  }
   function fromFilter(line,r,resources,skip) {
     const no=reason=>{skip[reason]=(skip[reason]||0)+1;return [];};
-    const hostPattern=entityRegex(r) || wildcardRegex(r);
-    if(!hostPattern && (r.glob || r.host?.endsWith('.*'))) return no('wildcard domain');
     const yes=r.yes.filter(t=>t!=='popup');
     if(r.yes.length && !yes.length && !r.all) return no('popup only');
     const cond={};
@@ -109,19 +80,16 @@ const Dnr=(()=>{
       if(r.targets.no.length) cond.excludedRequestDomains=r.targets.no;
     }
     const body=r.allow?line.slice(2):line;
-    if(hostPattern) {
-      if(hostPattern.length>300) return no('long pattern');
-      cond.regexFilter=hostPattern;
-      cond.isUrlFilterCaseSensitive=!!r.matchCase;
-    } else if(r.compiled) {
+    if(r.compiled) {
       cond.regexFilter=body.slice(1,body.lastIndexOf('/'));
       if(cond.regexFilter.length>500) return no('long pattern');
       cond.isUrlFilterCaseSensitive=!!r.matchCase;
-    } else if(r.host && !r.wildcard && !r.end && !r.targets && (!r.parts.length || (r.parts.length===1 && r.parts[0]==='^'))) {
+    } else if(r.host && !r.end && !r.targets && (!r.parts.length || (r.parts.length===1 && r.parts[0]==='^'))) {
       cond.requestDomains=[r.host];
     } else {
       let pattern=body.split('$')[0];
-      if(pattern.startsWith('|*')) pattern=pattern.slice(1);
+      // Chrome refuses an anchor before a *. It means nothing there.
+      pattern=pattern.replace(/^\|+(?=\*)/,'');
       if(/[^\x21-\x7e]/.test(pattern)) return no('non-ASCII pattern');
       if(pattern && pattern!=='*') cond.urlFilter=pattern;
       if(r.matchCase) cond.isUrlFilterCaseSensitive=true;
@@ -420,6 +388,6 @@ const Dnr=(()=>{
   const unsafe=rules=>rules.filter(r=>!['block','allow','allowAllRequests'].includes(r.action.type)).length;
 
   return {P,SLOT,ALL,fromFilter,group,compileLists,resourceFiles,domainRule,adPaths,standIn,settings,trial,pass,number,unsafe,
-    cleanRule,signedRules,trackingParams,isDomain,isHost,isSite,names,governing,entityRegex,wildcardRegex,slimLine,slimList,trustedDomains,badfilters,ids,hashText,describe,indexKey,slimSources};
+    cleanRule,signedRules,trackingParams,isDomain,isHost,isSite,names,governing,slimLine,slimList,trustedDomains,badfilters,ids,hashText,describe,indexKey,slimSources};
 })();
 if(typeof module!=='undefined') module.exports=Dnr;

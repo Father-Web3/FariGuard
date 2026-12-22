@@ -26,20 +26,21 @@ test('invalid modifiers cannot accidentally produce a broad rule', () => {
     '||cdn.test^$to=site|','||cdn.test^$important,redirect=anything',
     '||cdn.test^$to=one,to=two','||cdn.test^$important,important',
     '@@||cdn.test/path$generichide','||cdn.test^$generichide',
-    '||ad*.t*st.org^','||ab**.test.org^','||cdn.*^','||*.com^']) {
+    '||*.com^','||*.*^','||*/ad.js','||cdn.*/x^$document','||a.*^']) {
     assert.equal(Filters.parse(line),undefined,line);
   }
 });
 
-test('wildcard labels never cross DNS boundaries or look into paths and credentials', () => {
+test('a wildcard in a host starts at a label and never looks at credentials', () => {
   const match = check({A:'||ad*-x.cdn.test^$script\n||mkto-*.com/pixel'});
   for (const host of ['ad-x.cdn.test','ad12-x.cdn.test','edge.ad7-x.cdn.test:8443']) {
     assert.equal(match('https://'+host+'/'),false);
   }
-  for (const host of ['cdn.test','ad.X-x.cdn.test','bad-x.cdn.test','ad-x.cdn.test.evil',
+  for (const host of ['cdn.test','bad-x.cdn.test','ad-x.cdn.test.evil',
     'ad-x.cdn.test@safe.test','safe.test/?ad-x.cdn.test']) {
     assert.equal(match('https://'+host+'/'),undefined,host);
   }
+  assert.equal(match('https://ad.X-x.cdn.test/'),false,'* covers a dot');
   assert.equal(match('https://mkto-site.com/pixel'),false);
   assert.equal(match('https://mkto-site.com/content'),undefined);
 });
