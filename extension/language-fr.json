@@ -386,7 +386,7 @@
   "The download was damaged, or it isn’t text": "Le téléchargement est endommagé ou n’est pas du texte",
   "The browser couldn’t save this: {why}": "Le navigateur n’a pas pu enregistrer ceci : {why}",
   "Something went wrong: {why}": "Un problème est survenu : {why}",
-  "Fari Guard can’t read its saved settings right now, so nothing was changed. Protection stays on": "Fari Guard ne peut pas lire ses paramètres enregistrés pour le moment, donc rien n’a été modifié. La protection reste active",
+  "Fari Guard can’t read its saved settings right now, so nothing was changed. Protection stays on": "Fari Guard ne peut pas lire ses réglages enregistrés pour le moment, donc rien n’a été modifié. La protection reste active",
   "This item can’t be hidden": "Cet élément ne peut pas être masqué",
   "That list is no longer in Fari Guard": "Cette liste n’est plus dans Fari Guard",
   "Too many !#if lines inside one another": "Trop de lignes !#if imbriquées",
@@ -399,7 +399,7 @@
   "Turns on: {name}": "Sera activé : {name}",
   "Turns off: {name}": "Sera désactivé : {name}",
   "Opens without a warning ({n}): {names}": "S’ouvre sans avertissement ({n}) : {names}",
-  "{list}: {added} added, {removed} removed": "{list} : {added} ajoutés, {removed} retirés",
+  "{list}: {added} added, {removed} removed": "{list} : ajouts : {added}, retraits : {removed}",
   "Not taken from the file: {names}": "Non repris du fichier : {names}",
   "The files of Fari Guard were replaced, but the browser still runs part of the old version. Restart Fari Guard to finish. This page will close.": "Les fichiers de Fari Guard ont été remplacés, mais le navigateur exécute encore une partie de l’ancienne version. Redémarrez Fari Guard pour terminer. Cette page va se fermer.",
   "Restart Fari Guard": "Redémarrer Fari Guard"

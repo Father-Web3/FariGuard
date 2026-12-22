@@ -360,7 +360,7 @@
   "Rules stay in this browser profile.": "Правила залишаються в цьому профілі браузера.",
   "EasyList, EasyPrivacy and Fari List, for Georgian websites, are built in and on. Turn on more lists below, or add one by its link. They download over HTTPS, and the browser turns each one into its own blocking rules. Unsupported rules are skipped, and nothing from a list can run code on a page.": "EasyList, EasyPrivacy і Fari List (для грузинських сайтів) вбудовані й увімкнені. Нижче можна ввімкнути інші списки або додати список за посиланням. Вони завантажуються через HTTPS, і браузер перетворює кожен на власні правила блокування. Непідтримувані правила пропускаються, і жоден список не може запустити код на сторінці.",
   "Bundles": "Пакети",
-  "Applies to {domain} and its subdomains.": "Діє на {domain} і його піддомени.",
+  "Applies to {domain} and its subdomains.": "Діє на {domain} і його піддоменах.",
   "Reload the page first. The browser keeps extensions off some pages, like its web store.": "Спершу оновіть сторінку. На деяких сторінках, наприклад у власній крамниці, браузер не допускає розширень.",
   "Best match": "Найкращий збіг",
   "A filter that looks at the whole address. Refresh the page to see which one: Fari Guard doesn’t keep addresses.": "Фільтр, який перевіряє всю адресу. Щоб дізнатися який, оновіть сторінку: Fari Guard не зберігає адрес.",

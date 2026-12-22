@@ -399,7 +399,7 @@
   "Turns on: {name}": "Será ativado: {name}",
   "Turns off: {name}": "Será desativado: {name}",
   "Opens without a warning ({n}): {names}": "Abre sem aviso ({n}): {names}",
-  "{list}: {added} added, {removed} removed": "{list}: {added} adicionados, {removed} removidos",
+  "{list}: {added} added, {removed} removed": "{list}: adições: {added}, remoções: {removed}",
   "Not taken from the file: {names}": "Não aproveitado do arquivo: {names}",
   "The files of Fari Guard were replaced, but the browser still runs part of the old version. Restart Fari Guard to finish. This page will close.": "Os arquivos do Fari Guard foram substituídos, mas o navegador ainda executa parte da versão antiga. Reinicie o Fari Guard para concluir. Esta página será fechada.",
   "Restart Fari Guard": "Reiniciar o Fari Guard"

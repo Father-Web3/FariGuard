@@ -374,7 +374,7 @@
   "The download was damaged, or it isn’t text": "下載的檔案已損壞，或不是文字",
   "The browser couldn’t save this: {why}": "瀏覽器無法儲存：{why}",
   "Something went wrong: {why}": "發生問題：{why}",
-  "Fari Guard can’t read its saved settings right now, so nothing was changed. Protection stays on": "Fari Guard 目前無法讀取已儲存的設定，因此未做任何變更。保護仍然開啟",
+  "Fari Guard can’t read its saved settings right now, so nothing was changed. Protection stays on": "Fari Guard 目前無法讀取已儲存的設定，因此未做任何變更。防護仍然開啟",
   "This item can’t be hidden": "無法隱藏此元素",
   "That list is no longer in Fari Guard": "該清單已不在 Fari Guard 中",
   "Too many !#if lines inside one another": "!#if 行巢狀過多",

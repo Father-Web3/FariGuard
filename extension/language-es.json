@@ -398,8 +398,8 @@
   "This file changes nothing.": "Este archivo no cambia nada.",
   "Turns on: {name}": "Se activa: {name}",
   "Turns off: {name}": "Se desactiva: {name}",
-  "Opens without a warning ({n}): {names}": "Se abre sin advertencia ({n}): {names}",
-  "{list}: {added} added, {removed} removed": "{list}: {added} añadidos, {removed} quitados",
+  "Opens without a warning ({n}): {names}": "Se abre sin aviso ({n}): {names}",
+  "{list}: {added} added, {removed} removed": "{list}: se añaden {added}, se quitan {removed}",
   "Not taken from the file: {names}": "No se toma del archivo: {names}",
   "The files of Fari Guard were replaced, but the browser still runs part of the old version. Restart Fari Guard to finish. This page will close.": "Se han reemplazado los archivos de Fari Guard, pero el navegador aún ejecuta parte de la versión anterior. Reinicia Fari Guard para terminar. Esta página se cerrará.",
   "Restart Fari Guard": "Reiniciar Fari Guard"
