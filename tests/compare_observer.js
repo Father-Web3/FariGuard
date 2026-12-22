@@ -1,10 +1,9 @@
-// Stage 4 observer. Disposable Firefox profiles only.
+// The observer of compare.py. Disposable Firefox profiles only.
 // It only listens: it never cancels, redirects or changes a request, so it
 // measures every blocker the same way. Counts are aggregated per tab by a
 // coarse host group. URLs, page text and identifiers are never stored.
 'use strict';
 const CompareObserver = (() => {
-  // Same host groups as tests/effectiveness.js.
   const groups = {
     ad: ['doubleclick.net','googlesyndication.com','googleadservices.com','amazon-adsystem.com',
       'pubmatic.com','adnxs.com','rubiconproject.com','openx.net','criteo.com','criteo.net',

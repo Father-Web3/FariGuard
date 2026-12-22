@@ -81,7 +81,11 @@
     rules.failures=record.failures;facts=record.facts;saved={...record.saved,lists:null};
     return true;
   }
-  const compile=()=>{decide=Engine.compile(config,pack?.set,rules,profile,danger.set,facts?.scams);};
+  let mine, mineOf;
+  const compile=()=>{
+    if(mineOf!==saved.custom) mine=Engine.exceptions(mineOf=saved.custom);
+    decide=Engine.compile(config,pack?.set,rules,profile,danger.set,facts?.scams,mine);
+  };
   const mode=site=>profile(site)?.mode || config.mode;
   function source(d,p) {
     if(d.type==='main_frame') return Engine.host(d.url);
@@ -256,7 +260,7 @@
   let unreadable=true;
   const UNREADABLE='Fari Guard can’t read its saved settings right now, so nothing was changed. Protection stays on.';
   const writable=()=>{if(unreadable) throw Error(UNREADABLE);};
-  async function readStored(waits,keys=['config','list','malware','prepared']) {
+  async function readStored(waits,keys=['config','list','malware','prepared','checks']) {
     for(const wait of waits) {
       if(wait) await new Promise(done=>setTimeout(done,wait));
       try {return await db.get(keys);}
@@ -267,11 +271,11 @@
   const ready=(async()=>{
     const [local,raw,suffixes,malware]=await Promise.all([readStored([0,150,600]),
       read('light.txt'),read('public_suffix_list.dat').catch(()=>''),read('malware.txt').catch(()=>'')]);
-    try {danger=packagedDanger={...Feeds.readMalware(malware),source:'built in'};}
-    catch(e) {console.warn('Malware list unusable',e.message);}
     // Base protection must still start if the optional suffix index is damaged.
     try {FilterSyntax.installSuffixes(suffixes);}
     catch {console.warn('Entity filters disabled. Missing public suffix data.');}
+    try {danger=packagedDanger={...Feeds.readMalware(malware),source:'built in'};}
+    catch(e) {console.warn('Malware list unusable',e.message);}
     builtInList=raw;
     api.browserAction.setBadgeBackgroundColor({color:'#12634f'}).catch(()=>{});
     await applyStored(local);
@@ -284,6 +288,17 @@
   // that failed can be read after all. null means they couldn't be read: the
   // built-in lists and defaults then run in memory only.
   const builtIn=()=>base??=Engine.checked(builtInList);
+  const domainVersion=text=>/^# Version:\s*([\d.]+)/m.exec(text)?.[1]||'';
+  const known=()=>[domainVersion(builtInList),packagedDanger.updated];
+  // refused: since when a list's publisher has served a copy that looks wrong.
+  // over: the packaged version that the saved domain or malware list replaced.
+  let checks={refused:{},over:{}};
+  // Runs with the refusals so far, and saves them when they changed.
+  async function judged(work) {
+    const before=JSON.stringify(checks);
+    try {return await work(checks.refused);}
+    finally {if(JSON.stringify(checks)!==before) await db.set({checks}).catch(e=>console.warn('Refused lists not saved',e.message));}
+  }
   let recalled=false;
   async function applyStored(local) {
     unreadable=!local;
@@ -294,15 +309,16 @@
       unreadable=!stored;
       local.filters=stored?.filters;
     }
+    checks={refused:{...local.checks?.refused},over:{...local.checks?.over}};
     danger=packagedDanger;
     if(local.malware) try {
       const list=Feeds.readMalware(local.malware);
-      if(list.updated>danger.updated) danger={...list,source:'downloaded'};
+      if(Feeds.keeps(list.updated,danger.updated,checks.over.malware,known())) danger={...list,source:'downloaded'};
     } catch(e) {console.warn('Malware list unusable',e.message);}
     // Only the newer of the two domain lists is read in full.
-    const issued=text=>/^# Version:\s*([\d.]+)/m.exec(text)?.[1]||'';
+    const own=domainVersion(builtInList), stored=local.list && domainVersion(local.list);
     pack=undefined;
-    if(local.list && issued(local.list)>=issued(builtInList)) try {pack=Engine.checked(local.list);} catch {}
+    if(stored && (stored===own || Feeds.keeps(stored,own,checks.over.HaGeZi,known()))) try {pack=Engine.checked(local.list);} catch {}
     pack??=builtIn();
     config=normalize({...config,...local.config});
     // 0.3.8 turns daily list updates on by default. Settings saved by an
@@ -442,39 +458,58 @@
       record(d.sourceTabId,p,h,'popup',hit);
     } catch {}
   });
+  const DAY=86400000;
   async function schedule() {
     await api.alarms.clear('list');
-    if(!config.auto) return;
+    if(!config.auto) return db.remove(['retry']);
     const now=Date.now(), {nextUpdate}=await db.get('nextUpdate');
     const when=Number.isFinite(nextUpdate)?Math.min(now+86400000,Math.max(now+1000,nextUpdate)):now+86400000;
     await db.set({nextUpdate:when});
     api.alarms.create('list',{when,periodInMinutes:1440});
   }
-  async function refreshMalware() {
-    const text=await Feeds.downloadMalware(), next=Feeds.readMalware(text);
-    if(next.updated<=danger.updated) return;
-    await db.set({malware:text});danger={...next,source:'downloaded'};compile();
+  // After a check: the next one a day later, or sooner for the lists that
+  // couldn't be downloaded, after 1, 2 and 4 hours. retry: those lists, the
+  // tries so far, and when the daily check is due.
+  async function plan(failed,last) {
+    if(!config.auto) return;
+    const now=Date.now(), tries=last?.tries||0, daily=last?.daily>now?last.daily:now+DAY;
+    const soon=failed.length && tries<3?now+3600000*2**tries:0, when=soon && soon<daily?soon:daily;
+    if(when===daily) await db.remove(['retry']);
+    await db.set({nextUpdate:when,...(when===daily?{}:{retry:{names:failed,tries:tries+1,daily}})});
+    if(config.auto) api.alarms.create('list',{when,periodInMinutes:1440});
   }
-  async function update(reset=false) {
+  async function refreshMalware(refused) {
+    const text=await Feeds.downloadMalware(), next=Feeds.readMalware(text);
+    if(next.updated===danger.updated) {delete refused.malware;return;}
+    if(!Feeds.takes('malware',next.updated,danger.updated,known(),refused)) return;
+    checks.over.malware=Feeds.surpassed(packagedDanger.updated,known());
+    await db.set({malware:text,checks});danger={...next,source:'downloaded'};compile();
+  }
+  // only: just these two lists or one of them. failed gets the names of those
+  // that couldn't be downloaded.
+  const update=(reset,only,failed)=>judged(refused=>updateDomains(refused,reset,only,failed));
+  async function updateDomains(refused,reset=false,only=['HaGeZi','malware'],failed=[]) {
     writable();
     if(updating) throw Error('Update in progress');
     updating=true;
     try {
       // Use built-in list restores the domain list only. The malware list
       // keeps its newer download.
-      if(reset) {await db.remove(['list']);pack=builtIn();}
+      if(reset) {await db.remove(['list']);pack=builtIn();delete checks.over.HaGeZi;delete refused.HaGeZi;}
       else {
         // The domain list and the malware list update independently, so one
         // failing never holds back the other. Each is downloaded once.
-        const domains=(async()=>{
+        const note=name=>e=>{if(e.download) failed.push(name);throw e;};
+        const domains=!only.includes('HaGeZi')?null:(async()=>{
           const raw=await Feeds.readBase();
           const candidate=Engine.list(raw);
-          if(candidate.version<pack.version) throw Error('Older list rejected');
           // The same version again: nothing to store.
-          if(candidate.version===pack.version) return;
-          await db.set({list:raw});pack=candidate;
-        })();
-        const malware=config.malware?refreshMalware().catch(e=>console.warn('Malware list unchanged',e.message)):null;
+          if(candidate.version===pack.version) {delete refused.HaGeZi;return;}
+          if(!Feeds.takes('HaGeZi',candidate.version,pack.version,known(),refused)) throw Error('Older list rejected');
+          checks.over.HaGeZi=Feeds.surpassed(domainVersion(builtInList),known());
+          await db.set({list:raw,checks});pack=candidate;
+        })().catch(note('HaGeZi'));
+        const malware=config.malware && only.includes('malware')?refreshMalware(refused).catch(note('malware')).catch(e=>console.warn('Malware list unchanged',e.message)):null;
         const [result]=await Promise.allSettled([domains,malware]);
         if(result.status==='rejected') {compile();throw result.reason;}
       }
@@ -490,7 +525,8 @@
       return {conflict:true,custom:saved.custom};
     writing=true;
     try {
-      const {index,next,unchanged}=await Feeds.edit(await whole(),m,rules);
+      const texts=await whole();
+      const {index,next,unchanged}=await judged(refused=>Feeds.edit(texts,m,rules,refused));
       if(unchanged) return report();
       await db.set({filters:next,prepared:null});
       saved=next;rules=index;facts=Feeds.facts(next);compile();prepareSoon();
@@ -500,27 +536,31 @@
     } finally {writing=false;}
   }
   // Downloads every list that is on and compiles once at the end.
-  async function refreshLists(scheduled=false) {
+  async function refreshLists(scheduled=false,only) {
     writable();
     if(writing) throw Error('Another filter update is running');
     writing=true;
     try {
-      const {index,next,errors,updated}=await Feeds.refresh(await whole(),rules,undefined,scheduled?()=>!config.auto:undefined);
+      const texts=await whole();
+      const {index,next,errors,failed,updated}=await judged(refused=>Feeds.refresh(texts,rules,undefined,scheduled?()=>!config.auto:undefined,{refused,only}));
       if(updated.length) {
         await db.set({filters:next,prepared:null});
         saved=next;rules=index;facts=Feeds.facts(next);compile();prepareSoon();
         for(const page of pages.values()) delete page.injection;
         announce('filters');
       }
-      return {...report(),errors,updated};
+      return {...report(),errors,failed,updated};
     } finally {writing=false;}
   }
   api.alarms.onAlarm.addListener(async a=>{
     if(a.name==='recover') return recover();
     if(a.name!=='list' || unreadable || !config.auto) return;
-    await db.set({nextUpdate:Date.now()+86400000});
-    await update().catch(e=>console.warn('List unchanged',e.message));
-    if(config.auto) await refreshLists(true).catch(e=>console.warn('Lists unchanged',e.message));
+    // A check that is cut short is followed by a full one a day later.
+    const {retry}=await db.get('retry'), failed=[];
+    await db.set({nextUpdate:Date.now()+DAY});await db.remove(['retry']);
+    await update(false,retry?.names,failed).catch(e=>console.warn('List unchanged',e.message));
+    if(config.auto) await refreshLists(true,retry?.names).then(r=>failed.push(...r.failed),e=>console.warn('Lists unchanged',e.message));
+    await plan(failed,retry);
   });
   const info=()=>({version:pack?.version || 'Unavailable',count:pack?.set.size || 0,config,
     malware:{count:danger.set.size,updated:danger.updated,source:danger.source},scams:facts?.scams||[],recovery:unreadable});

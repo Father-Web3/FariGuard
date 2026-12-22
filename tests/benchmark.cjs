@@ -1,26 +1,16 @@
 'use strict';
-// Run with node --expose-gc. No internet access unless --live is requested.
+// The Firefox engine on saved lists, next to an older copy of it when
+// BASELINE_DIR names that copy's extension folder. No browser or network.
+//   BASELINE_DIR=old/extension node --expose-gc tests/benchmark.cjs extension/easylist.txt extension/easyprivacy.txt
 const fs = require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
 const {performance} = require('node:perf_hooks');
-const Feeds = require('../extension/feeds.js');
-global.Filters = require('../extension/rules.js');
+const Filters = require('../extension/rules.js');
 const report = data => console.log('QUALITY ' + JSON.stringify(data));
 const rounded = n => Math.round(n * 100) / 100;
 
-async function inputs(args) {
-  if (args[0] !== '--live') {
-    return Object.fromEntries(args.map(file => [path.basename(file), fs.readFileSync(file,'utf8')]));
-  }
-  const empty = {custom:'', ge:false, lists:{}, dates:{}};
-  const lists = {};
-  for (const name of Feeds.report(empty, {stats:{}}).available) {
-    const {next} = await Feeds.edit(empty, {action:'fetchList', name});
-    lists[name] = next.lists[name];
-  }
-  return lists;
-}
+const inputs = files => Object.fromEntries(files.map(file => [path.basename(file), fs.readFileSync(file,'utf8')]));
 
 function workload(lists) {
   // Fixed traffic plus evenly sampled domain rules, including negative near misses.
@@ -109,8 +99,8 @@ function measure(label, directory, lists, requests) {
     medianBatchUsPerRequest:rounded(times[20]), p95BatchUsPerRequest:rounded(times[38])});
 }
 
-async function main() {
-  const lists = await inputs(process.argv.slice(2));
+function main() {
+  const lists = inputs(process.argv.slice(2));
   report({node:process.version, platform:process.platform, arch:process.arch});
   for (const [name, body] of Object.entries(lists)) {
     report({name, sha256:createHash('sha256').update(body).digest('hex')});
@@ -132,4 +122,4 @@ async function main() {
     report({name, skipped});
   }
 }
-main().catch(error => { console.error(error); process.exitCode = 1; });
+main();

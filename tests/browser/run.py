@@ -1,8 +1,8 @@
 """Runs the Firefox tests in this folder, a few side by side, each in its own browser.
 
-    python python tests/browser/run.py                       every test
-    python python tests/browser/run.py popups lists          only these
-    python python tests/browser/run.py --package old/FariGuard-firefox.zip   against another build
+    python tests/browser/run.py                       every test
+    python tests/browser/run.py popups lists          only these
+    python tests/browser/run.py --package old/FariGuard-firefox.zip   against another build
 
 Each test is a script that prints PASS and FAIL lines and ends with finish().
 Run python3 build.py first.
