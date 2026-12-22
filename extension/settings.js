@@ -12,8 +12,8 @@ const note=text=>{
 // ---------- Sections ----------
 const panes=[...document.querySelectorAll('.pane')];
 const links=[...document.querySelectorAll('.sidebar nav a')];
-// The filter lists, the rules in use and the saved sites are drawn when their
-// section is open. Until then the newest drawing waits here.
+// What takes time or comes late in a section is drawn when that section is
+// open: the filter lists, the rules in use, the saved sites, private windows. Until then the newest drawing waits here.
 const undrawn={};
 let section;
 function draw(name,work) {
@@ -446,7 +446,7 @@ let allowedInPrivate, answered;
 function words() {
   $('language').value=Lang.code;
   $('appVersion').textContent=t('Version {version}',{version:browser.runtime.getManifest().version});
-  if(allowedInPrivate!==undefined) $('privateAccess').textContent=privateNote(allowedInPrivate);
+  if(allowedInPrivate!==undefined) showPrivate();
   if(answered) apply(answered,'follow');
   if(last) render(last);
 }
@@ -465,6 +465,7 @@ run('info');listAction('filters');
 const privateNote=allowed=>t(allowed
     ? 'Private windows are protected. Nothing from them is saved.'
     : 'Private windows are not protected yet. Firefox leaves this to you: open about:addons, choose Fari Guard and set Run in Private Windows to Allow.');
+const showPrivate=()=>draw('browsing',()=>{$('privateAccess').textContent=privateNote(allowedInPrivate);});
 browser.extension.isAllowedIncognitoAccess().then(async allowed=>{
-  await Lang.ready;allowedInPrivate=allowed;$('privateAccess').textContent=privateNote(allowed);
+  await Lang.ready;allowedInPrivate=allowed;showPrivate();
 }).catch(()=>{});
