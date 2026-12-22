@@ -2,7 +2,7 @@
 
 The Firefox changelog is in [CHANGELOG.md](../CHANGELOG.md) at the top of the repository. The two builds are released separately.
 
-## 0.4.3 · Unreleased
+## 0.4.3 · December 22, 2026
 
 - **Wakes up faster.** The browser stops Fari Guard after half a minute without work and starts it again when needed. Waking took about a quarter of a second, and longer once lists had been updated. It now takes about 40 ms, so ad spaces are hidden sooner on the first page after a pause.
 - **My filters save at once.** Adding a filter compiled every list again: about 0.4 seconds, or 0.8 with updated lists. Now only your own filters are compiled, and a new one works in about 20 ms.
