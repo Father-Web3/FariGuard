@@ -218,24 +218,14 @@ test('stand-ins replace a plain block but lose to an exception',()=>{
   assert.ok(Dnr.P.standIn>Dnr.P.list && Dnr.P.standIn<Dnr.P.list+2);
 });
 
-test('||name.*/path becomes a regular expression for any top-level domain',()=>{
-  const re=new RegExp(Dnr.entityRegex(Filters.parse('||mykadri.*/preroll/')),'i');
-  assert.ok(re.test('https://mykadri.com/preroll/a.mp4'));
-  assert.ok(re.test('https://www.mykadri.tv/preroll/'));
-  assert.ok(re.test('https://mykadri.co.uk/preroll/a.mp4'));
-  assert.ok(re.test('https://mykadri.com.ge/preroll/a.mp4'));
-  assert.ok(!re.test('https://notmykadri.com/preroll/'));
-  assert.ok(!re.test('https://mykadri.unrelated.com/preroll/a.mp4'));
-  assert.ok(!re.test('https://mykadri.co.uk.evil.com/preroll/a.mp4'));
-  assert.ok(!re.test('https://x.test/?u=https://mykadri.com/preroll/'));
-  const star=new RegExp(Dnr.entityRegex(Filters.parse('||star-entity.*/custompath/*.js')),'i');
-  assert.ok(star.test('https://star-entity.com/custompath/foo.js'));
-  assert.ok(star.test('https://cdn.star-entity.co.uk/custompath/a/b.js'));
-  assert.ok(!star.test('https://star-entity.com/custompath/foo.css'));
-  assert.ok(!star.test('https://star-entity.unrelated.com/custompath/foo.js'));
-  const {rules:out}=rules('||mykadri.*/preroll/');
-  assert.equal(out.length,1);
-  assert.ok(out[0].condition.regexFilter);
+test('a filter with a * in its host goes to Chrome as it is written',()=>{
+  for(const [line,urlFilter=line] of [['||mykadri.*/preroll/'],['||site.test*/sp.js|'],['||ad*.site.test^'],['||name.'],['||*.site.test^','*.site.test^']]) {
+    const {rules:out}=rules(line);
+    assert.equal(out.length,1,line);
+    assert.equal(out[0].condition.urlFilter,urlFilter);assert.equal(out[0].condition.regexFilter,undefined);
+  }
+  for(const url of ['https://mykadri.com/preroll/a.mp4','https://www.mykadri.co.uk/v/preroll/','https://mykadri.other.com/preroll/a.mp4']) assert.equal(acts('||mykadri.*/preroll/',{url}),'block',url);
+  for(const url of ['https://notmykadri.com/preroll/','https://x.test/?u=https://mykadri.com/preroll/']) assert.equal(acts('||mykadri.*/preroll/',{url}),undefined,url);
 });
 
 test('badfilters respects conditional branches',()=>{
@@ -320,11 +310,11 @@ test('case-sensitive regular expressions stay case-sensitive',()=>{
   assert.equal(acts(line.replace(',match-case',''),{url:'https://site.test/promo7.js'}),'block');
 });
 
-test('a wildcard in a host label matches that label only, never the path',()=>{
+test('a wildcard in a host label stands for anything after a name in the host',()=>{
   for(const [line,yes,no] of [
-    ['||ads*.cdn.test^',['https://ads.cdn.test/x','https://ads7.cdn.test/','https://a.ads7.cdn.test:8443/x'],
-      ['https://ads.other.test/?u=https://x.cdn.test/','https://ads.other.test/x.cdn.test/','https://ads.one.cdn.test/x','https://img.cdn.test/x']],
-    ['||collector-*.cdn.test/js/*.js',['https://collector-eu.cdn.test/js/a.js'],['https://collector-eu.cdn.test/css/a.js','https://collector-x.test/a.cdn.test/js/a.js']]
+    ['||ads*.cdn.test^',['https://ads.cdn.test/x','https://ads7.cdn.test/','https://a.ads7.cdn.test:8443/x','https://ads.one.cdn.test/x','https://ads.other.test/x.cdn.test/'],
+      ['https://bads.cdn.test/x','https://img.cdn.test/ads.cdn.test/','https://img.cdn.test/x']],
+    ['||collector-*.cdn.test/js/*.js',['https://collector-eu.cdn.test/js/a.js'],['https://collector-eu.cdn.test/css/a.js','https://x.test/collector-eu.cdn.test/js/a.js']]
   ]) {
     for(const url of yes) assert.equal(acts(line,{url}),'block',line+' '+url);
     for(const url of no) assert.equal(acts(line,{url}),undefined,line+' '+url);
