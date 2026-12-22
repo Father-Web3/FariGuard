@@ -80,7 +80,8 @@ def site(tmp):
 <script src="https://cdn.linked-list.test/linked.js"></script>
 <script src="https://cdn.fresh-easylist.test/fresh.js"></script>
 <script src="https://www.mykadri.tv/preroll/ad.js"></script>
-<script src="https://mykadri.unrelated.test/preroll/unrelated.js"></script>
+<script src="https://mykadri.elsewhere.test/v2/preroll/deeper.js"></script>
+<script src="https://notmykadri.test/preroll/unrelated.js"></script>
 <script src="https://star-entity.test/custompath/foo.js"></script>
 <a id="pop" href="https://allpopup.test/" target="_blank">open</a>''')
     (www / 'service.html').write_text('''<!doctype html><title>Service</title>
@@ -107,6 +108,8 @@ add(0,30);</script>''')
     (www / 'prebid.js').write_text('window.prebidLoaded=1;')
     (www / 'preroll').mkdir()
     (www / 'preroll' / 'ad.js').write_text('window.prerollLoaded=1;')
+    (www / 'v2' / 'preroll').mkdir(parents=True)
+    (www / 'v2' / 'preroll' / 'deeper.js').write_text('window.deeperPrerollLoaded=1;')
     (www / 'preroll' / 'unrelated.js').write_text('window.unrelatedPrerollLoaded=1;')
     (www / 'custompath').mkdir()
     (www / 'custompath' / 'foo.js').write_text('window.starEntityLoaded=1;')
@@ -237,9 +240,11 @@ def languages(ctx, page, settings, ext_id, send):
     popup.wait_for_timeout(500)
     check(popup.inner_text('#protect') == words['Protection'] and popup.inner_text('#state') == words['Protected'] and
           popup.inner_text('#description').startswith(words['Block known ads, trackers and selected ad placements.']), 'the popup is in Georgian')
+    # The tool keeps its words in a closed part of the page, so read what it is sent.
+    popup.evaluate("(()=>{const send=chrome.tabs.sendMessage;chrome.tabs.sendMessage=(id,m)=>{window.sent=m;return send.call(chrome.tabs,id,m);};window.close=()=>{};})()")
     popup.click('#pick')
     tab.wait_for_timeout(300)
-    hint = tab.evaluate('document.documentElement.lastElementChild.textContent')
+    hint = ' '.join((popup.evaluate('window.sent?.words') or {}).values())
     check(words['Click to hide on this site'] in hint or words['Tap what you want to hide'] in hint, f'so is the tool that hides elements ({hint})')
     popup.close()
     tab.close()
@@ -640,7 +645,8 @@ def main():
         check(not loaded('adLoaded'), 'ad script blocked (doubleclick)')
         check(not loaded('trackerLoaded'), 'tracker blocked (google-analytics)')
         check(not loaded('prerollLoaded'), 'a ||name.*/path filter blocks (Georgian preroll rule)')
-        check(loaded('unrelatedPrerollLoaded'), 'a ||name.*/path filter does not match an unrelated parent domain')
+        check(not loaded('deeperPrerollLoaded'), 'a ||name.*/path filter covers more of the host name and deeper folders')
+        check(loaded('unrelatedPrerollLoaded'), 'a ||name.*/path filter does not match a name that only ends alike')
         check(page.evaluate('getComputedStyle(document.getElementById("banner")).display') == 'none', 'ad container hidden')
         check(page.evaluate('getComputedStyle(document.getElementById("text")).display') != 'none', 'page text stays visible')
         tid = tab_id('https://news.test/')
@@ -745,7 +751,7 @@ def main():
         # Stand-in for a blocked tag script, with its custom data layer name.
         load('https://shop.test/tag.html')
         check(not page.evaluate('window.realTagManager===1'), 'real Tag Manager script blocked')
-        check(page.evaluate('Array.isArray(window.myLayer) && !!window.myLayer[Symbol.for("fari.tagLayer")]'), 'local stand-in runs with the page data layer name')
+        check(page.evaluate('Array.isArray(window.myLayer) && Object.hasOwn(window.myLayer,"push")'), 'local stand-in runs with the page data layer name')
         stand_in = next(p.name for p in (EXT / 'stand-ins').iterdir())
         reachable = page.evaluate('u=>fetch(u).then(()=>true,()=>false)', f'chrome-extension://{ext_id}/stand-ins/{stand_in}')
         check(not reachable, 'pages can’t probe for the stand-in files')

@@ -12,10 +12,17 @@ PAGE = f'<!doctype html><title>News</title><style>body{{min-height:600px}}</styl
 FAIL = '''globalThis.full=false;{const area=chrome.storage.local, set=area.set.bind(area);
 area.set=async data=>{if(full) throw Error('IO error: disk full');return set(data);};}
 '''
+
+
+def change(name, text):
+    # The page can't read the tool's label. In this copy the test can.
+    return FAIL + text if name == 'background.js' else text.replace("mode:'closed'", "mode:'open'") if name == 'content.js' else text
+
+
 storage = {'config': {'autoDefault': True, 'auto': False, 'hidden': {'many.test': [f'#item{i}' for i in range(100)]}}}
 pages = {'news.test/': PAGE, 'many.test/': PAGE}
 
-with Chrome(pages, change=lambda name, text: FAIL + text if name == 'background.js' else text, storage=storage) as chrome:
+with Chrome(pages, change=change, storage=storage) as chrome:
     # ---------- The language ----------
     settings = chrome.open('settings.html')
     chrome.until(lambda: settings.evaluate("!document.getElementById('save').disabled"))
@@ -54,7 +61,7 @@ with Chrome(pages, change=lambda name, text: FAIL + text if name == 'background.
         chrome.until(lambda: popup.evaluate("!document.getElementById('sitePanel').hidden"))
         popup.click('#pick')
         page.bring_to_front()
-        texts = "()=>[...document.querySelectorAll('*:not([data-page])')].map(e=>e.textContent).join(' ').trim()"
+        texts = "()=>[...document.querySelectorAll('*:not([data-page])')].map(e=>(e.shadowRoot||e).textContent).join(' ').trim()"
         assert chrome.until(lambda: PICK.search(page.evaluate(texts))), 'the hide tool did not start'
         if element:
             page.click(element)

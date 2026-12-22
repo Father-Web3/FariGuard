@@ -15,10 +15,17 @@ PAGE = f'<!doctype html><title>News</title><style>body{{min-height:600px}}</styl
 FAIL = '''globalThis.full=false;{const area=browser.storage.local, set=area.set.bind(area);
 area.set=async data=>{if(full) throw Error('An unexpected error occurred');return set(data);};}
 '''
+
+
+def change(name, text):
+    # The page can't read the tool's label. In this copy the test can.
+    return FAIL + text if name == 'background.js' else text.replace("mode:'closed'", "mode:'open'") if name == 'content.js' else text
+
+
 storage = {'config': {'autoDefault': True, 'auto': False, 'hidden': {'many.test': [f'#item{i}' for i in range(100)]}}}
 pages = {'news.test/': PAGE, 'many.test/': PAGE}
 
-with Fox(pages, change=lambda name, text: FAIL + text if name == 'background.js' else text, storage=storage) as fox:
+with Fox(pages, change=change, storage=storage) as fox:
     # ---------- The language ----------
     settings = fox.open('settings.html', active=False)
     fox.until(lambda: fox.page(settings, "return !document.getElementById('save').disabled"))
@@ -52,7 +59,7 @@ with Fox(pages, change=lambda name, text: FAIL + text if name == 'background.js'
         fox.driver.execute_script("for(const e of document.querySelectorAll('*')) e.setAttribute('data-page','')")
         popup = fox.open('popup.html', active=False)
         fox.until(lambda: fox.page(popup, "return !document.getElementById('sitePanel').hidden"))
-        texts = "return [...document.querySelectorAll('*:not([data-page])')].map(e=>e.textContent).join(' ').trim()"
+        texts = "return [...document.querySelectorAll('*:not([data-page])')].map(e=>(e.shadowRoot||e).textContent).join(' ').trim()"
 
         def started():
             # The tool answers once the page has finished loading.

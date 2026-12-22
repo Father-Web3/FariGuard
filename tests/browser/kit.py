@@ -171,6 +171,7 @@ class Fox:
                         # A background page that started again keeps its name.
                         if page == 'background':
                             name = page
+                            fox.turns[page] = fox.turns.get(page, 0) + 1
                         fox.known.append(name)
                         fox.jobs.setdefault(name, [])
                         fox.ready.notify_all()
@@ -304,6 +305,15 @@ class Fox:
         return self.run('background', js, timeout)
 
     page = run
+
+    def restart(self):
+        """Starts the background page again on the same storage, as the next
+        start of the browser does."""
+        turn = self.turns['background']
+        self.background('setTimeout(()=>location.reload(),20)')
+        with self.ready:
+            if not self.ready.wait_for(lambda: self.turns['background'] > turn, 20):
+                raise TimeoutError('the background page did not start again')
 
     def open(self, page, active=True):
         """Opens settings.html, or popup.html beside the page in front. Returns

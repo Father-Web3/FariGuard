@@ -55,6 +55,10 @@ function fillDomains(config,keepEdits) {
 }
 // The banner says that settings couldn't be loaded or read.
 let trouble=false;
+// The page has one banner. The review of a settings file comes back after
+// another question is answered.
+let conflict=false;
+const settle=()=>file?review():banner('');
 function banner(text,actions=[],lines=[]) {
   $('banner').hidden=!text;$('bannerText').textContent=text||'';
   $('bannerList').hidden=!lines.length;
@@ -85,8 +89,8 @@ function apply(r,action) {
   for(const c of writers()) c.disabled=!loaded;
   if(r.recovery) banner(t('Fari Guard can’t read its saved settings right now. The built-in lists still protect you. Nothing can be changed until the settings can be read again, so none of them are lost.'),
     [[t('Try again'),()=>run('info'),true]]);
-  else if(file) review();
-  else if(fresh || trouble) banner('');
+  else if(fresh || trouble) {conflict=false;settle();}
+  else if(file && !conflict) review();
   trouble=!!r.recovery;
 }
 async function run(action,extras={}) {
@@ -335,9 +339,10 @@ function showRules(r) {
 }
 function rulesConflict(custom) {
   $('customRules').scrollIntoView({block:'nearest'});window.scrollTo(0,0);
+  conflict=true;
   banner(t('My filters were changed in another Settings tab, so nothing was saved. Your text is still in the editor.'),
-    [[t('Replace them with my text'),()=>{banner('');shownRules=custom;saveRules();},true],
-     [t('Show the saved filters'),()=>{banner('');$('customRules').value=shownRules=custom;}]]);
+    [[t('Replace them with my text'),()=>{conflict=false;settle();shownRules=custom;saveRules();},true],
+     [t('Show the saved filters'),()=>{conflict=false;settle();$('customRules').value=shownRules=custom;}]]);
 }
 async function listAction(action,extra={}) {
   busy(true);acting=true;

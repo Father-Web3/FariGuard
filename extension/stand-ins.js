@@ -7,17 +7,19 @@
  *
  * Every body below is serialized with Function.prototype.toString, so it must
  * be self-contained: no references to anything outside its own function.
+ * A page may load the same script twice. The first run marks its object with an
+ * unnamed symbol, so the second one leaves it alone.
  */
 'use strict';
 const StandIns=(()=>{
   // analytics.js. Supports custom global names, named trackers, ready
   // callbacks that receive a tracker, and hitCallback on every send form.
   function analytics() {
-    const mark=Symbol.for('fari.analytics');
+    const known=o=>Object.getOwnPropertySymbols(o).some(s=>s.description===undefined && o[s]===true);
     const configured=window.GoogleAnalyticsObject;
     const name=typeof configured==='string' && /^[A-Za-z_$][\w$]{0,63}$/.test(configured)?configured:'ga';
     const previous=window[name];
-    if(previous && previous[mark]) return;
+    if(previous && known(previous)) return;
     const queue=previous && Array.isArray(previous.q)?previous.q.slice():[];
     const later=(fn,...args)=>{if(typeof fn==='function') setTimeout(()=>fn(...args),0);};
     const trackers=new Map();
@@ -73,7 +75,7 @@ const StandIns=(()=>{
     ga.remove=trackerName=>{trackers.delete(trackerName);};
     ga.loaded=true;
     ga.l=previous && previous.l || Date.now();
-    Object.defineProperty(ga,mark,{value:true});
+    Object.defineProperty(ga,Symbol(),{value:true});
     window[name]=ga;
     for(const entry of queue) {
       try {ga(...entry);} catch(error) {setTimeout(()=>{throw error;},0);}
@@ -83,10 +85,10 @@ const StandIns=(()=>{
   // gtag.js and gtm.js share one data layer. gtag() pushes argument lists,
   // Tag Manager pushes objects. Both styles can carry callbacks.
   function tagLayer(options) {
-    const mark=Symbol.for('fari.tagLayer');
+    const known=o=>Object.getOwnPropertySymbols(o).some(s=>s.description===undefined && o[s]===true);
     const name=options.layer;
     const layer=Array.isArray(window[name])?window[name]:(window[name]=[]);
-    if(layer[mark]) return;
+    if(known(layer)) return;
     const seen=new WeakSet();
     const later=(fn,...args)=>{if(typeof fn==='function') setTimeout(()=>fn(...args),0);};
     const isArguments=v=>Object.prototype.toString.call(v)==='[object Arguments]';
@@ -112,7 +114,7 @@ const StandIns=(()=>{
       for(const item of items) handle(item);
       return push.apply(this,items);
     }});
-    Object.defineProperty(layer,mark,{value:true});
+    Object.defineProperty(layer,Symbol(),{value:true});
   }
 
   // Google Publisher Tag. Implements the documented surface page code relies
@@ -120,9 +122,9 @@ const StandIns=(()=>{
   // reports every slot as empty and honors the publisher's own
   // collapse-empty-div choice. Unknown slot or service methods chain safely.
   function publisherTag() {
-    const mark=Symbol.for('fari.publisherTag');
+    const known=o=>Object.getOwnPropertySymbols(o).some(s=>s.description===undefined && o[s]===true);
     const tag=window.googletag && typeof window.googletag==='object'?window.googletag:(window.googletag={});
-    if(tag[mark]) return;
+    if(known(tag)) return;
     const pending=Array.isArray(tag.cmd)?tag.cmd.slice():[];
     const later=(fn,...args)=>{if(typeof fn==='function') setTimeout(()=>fn(...args),0);};
     const run=fn=>{
@@ -274,7 +276,7 @@ const StandIns=(()=>{
         TrafficSource:{ORGANIC:0,PURCHASED:1}
       }
     });
-    Object.defineProperty(tag,mark,{value:true});
+    Object.defineProperty(tag,Symbol(),{value:true});
     for(const fn of pending) run(fn);
   }
 

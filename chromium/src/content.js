@@ -225,6 +225,10 @@
     const hint=document.createElement('div');
     hint.textContent=['Fari Guard',...(touch?[t('Tap what you want to hide')]:[t('Click to hide on this site'),t('Esc to cancel')])].join('   ·   ');
     hint.style.cssText='position:fixed;top:12px;left:50%;transform:translateX(-50%);background:#103e39;color:white;padding:10px 18px;z-index:2147483647;pointer-events:none;border-radius:12px;font:600 14px system-ui;max-width:90vw;text-align:center';
+    // In a closed shadow root, so the page's own styles and scripts leave the
+    // words alone.
+    const host=document.createElement('div'), root=host.attachShadow({mode:'closed'});
+    host.style.cssText='all:initial';root.append(hint);
     const bar=document.createElement('div');
     bar.style.cssText='position:fixed;left:12px;right:12px;bottom:16px;display:flex;gap:8px;z-index:2147483647;font:600 15px system-ui';
     const button=(label,primary)=>{
@@ -234,7 +238,7 @@
       bar.append(b);return b;
     };
     const hideButton=touch&&button(t('Hide'),true), largerButton=touch&&button(t('Larger')), cancelButton=touch&&button(t('Cancel'));
-    document.documentElement.append(box,hint);
+    document.documentElement.append(box,host);
     let chosen=null;
     const show=el=>{
       const r=el.getBoundingClientRect();
@@ -242,7 +246,7 @@
     };
     const move=e=>{if(!touch) show(e.target);};
     const stop=()=>{
-      box.remove();hint.remove();bar.remove();active=false;
+      box.remove();host.remove();active=false;
       for(const [type,fn] of handlers) window.removeEventListener(type,fn,true);
     };
     // Says why an item wasn't hidden, in the label, for a few seconds. The
@@ -250,10 +254,10 @@
     const tell=text=>{
       const [start,...rest]=text.replace(/\.$/,'').split(': '), known=words?.[start+': {why}'];
       const said=!words?text:known?known.replace('{why}',()=>rest.join(': ')):words[text.replace(/\.$/,'')]||t('Something went wrong: {why}').replace('{why}',()=>text);
-      hint.textContent='Fari Guard   ·   '+said;
-      document.documentElement.append(hint);
+      bar.remove();hint.textContent='Fari Guard   ·   '+said;
+      document.documentElement.append(host);
       const timer=setTimeout(()=>untell(),6000);
-      untell=()=>{clearTimeout(timer);hint.remove();untell=()=>{};};
+      untell=()=>{clearTimeout(timer);host.remove();untell=()=>{};};
     };
     const hide=async(el,click)=>{
       const s=selector(el);
@@ -267,18 +271,19 @@
     };
     const click=e=>{
       if(!e.isTrusted) return;
-      if(touch && bar.contains(e.target)) {
+      if(touch && e.target===host) {
         e.preventDefault();e.stopImmediatePropagation();
-        if(e.target===hideButton && chosen) hide(chosen,e);
-        else if(e.target===largerButton && chosen?.parentElement && chosen.parentElement!==document.body && chosen.parentElement!==document.documentElement) {chosen=chosen.parentElement;show(chosen);}
-        else if(e.target===cancelButton) stop();
+        const on=e.detail?root.elementFromPoint(e.clientX,e.clientY):root.activeElement;
+        if(on===hideButton && chosen) hide(chosen,e);
+        else if(on===largerButton && chosen?.parentElement && chosen.parentElement!==document.body && chosen.parentElement!==document.documentElement) {chosen=chosen.parentElement;show(chosen);}
+        else if(on===cancelButton) stop();
         return;
       }
       e.preventDefault();e.stopImmediatePropagation();
       if(!touch) {hide(e.target,e);return;}
       chosen=e.target;show(chosen);
       hint.textContent='Fari Guard   ·   '+t('Hide this? Tap again to choose another');
-      if(!bar.isConnected) document.documentElement.append(bar);
+      if(!bar.isConnected) root.append(bar);
     };
     const scroll=()=>{if(chosen) show(chosen);};
     const key=e=>{if(e.key==='Escape'){e.preventDefault();stop();}};

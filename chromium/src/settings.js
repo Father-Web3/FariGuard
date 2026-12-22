@@ -56,6 +56,30 @@ function fillDomains(config,keepEdits) {
 }
 // The banner says that settings couldn't be loaded or read.
 let trouble=false;
+// Only an unpacked copy can have its files replaced behind the browser's back.
+// Then the worker still runs the scripts from before. Restarting is up to the
+// person: some browsers turn off an unpacked copy that restarts while developer
+// mode is off.
+let replaced=false;
+async function restart() {
+  const r=await browser.runtime.sendMessage({action:'idle'}).catch(()=>{});
+  // A worker from before this version doesn't know the question.
+  if(r?.error==='Another filter update is running') return note(Lang.said(r.error));
+  chrome.runtime.reload();
+}
+async function compare(code) {
+  const {version}=chrome.runtime.getManifest();
+  replaced=code!==version && (await chrome.management?.getSelf().catch(()=>null))?.installType==='development';
+  if(replaced && !trouble && !file && !conflict) settle();
+}
+// The page has one banner. A question that is open goes before the notice about
+// replaced files, which comes back once it is answered.
+let conflict=false;
+function settle() {
+  if(file) review();
+  else if(replaced) banner(t('The files of Fari Guard were replaced, but the browser still runs part of the old version. Restart Fari Guard to finish. This page will close.'),[[t('Restart Fari Guard'),restart,true]]);
+  else banner('');
+}
 function banner(text,actions=[],lines=[]) {
   $('banner').hidden=!text;$('bannerText').textContent=text||'';
   $('bannerList').hidden=!lines.length;
@@ -87,9 +111,10 @@ function apply(r,action) {
   for(const c of writers()) c.disabled=!loaded;
   if(r.recovery) banner(t('Fari Guard can’t read its saved settings right now. The built-in lists still protect you. Nothing can be changed until the settings can be read again, so none of them are lost.'),
     [[t('Try again'),()=>run('info'),true]]);
-  else if(file) review();
-  else if(fresh || trouble) banner('');
+  else if(fresh || trouble) {conflict=false;settle();}
+  else if(file && !conflict) review();
   trouble=!!r.recovery;
+  compare(r.code);
 }
 async function run(action,extras={}) {
   const key=action==='flag'?extras.key:null;
@@ -351,9 +376,10 @@ function showRules(r) {
 }
 function rulesConflict(custom) {
   $('customRules').scrollIntoView({block:'nearest'});window.scrollTo(0,0);
+  conflict=true;
   banner(t('My filters were changed in another Settings tab, so nothing was saved. Your text is still in the editor.'),
-    [[t('Replace them with my text'),()=>{banner('');shownRules=custom;saveRules();},true],
-     [t('Show the saved filters'),()=>{banner('');$('customRules').value=shownRules=custom;}]]);
+    [[t('Replace them with my text'),()=>{conflict=false;settle();shownRules=custom;saveRules();},true],
+     [t('Show the saved filters'),()=>{conflict=false;settle();$('customRules').value=shownRules=custom;}]]);
 }
 async function listAction(action,extra={}) {
   busy(true);acting=true;
