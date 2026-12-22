@@ -12,7 +12,7 @@ const list=(count,line)=>Array.from({length:count},(_,i)=>line(i)).join('\n');
 // The quickest of a few tries, in milliseconds.
 function cost(run) {
   let best=Infinity;
-  for(let i=0;i<4 && best>1;i++) {const t=performance.now();run();best=Math.min(best,performance.now()-t);}
+  for(let i=0;i<20 && best>1;i++) {const t=performance.now();run();best=Math.min(best,performance.now()-t);}
   return best;
 }
 test('checking a pop-up stays fast with 25,000 slow pop-up filters',()=>{

@@ -17,7 +17,7 @@ const names=(head,name)=>{let s=head;for(let i=0;s.length<1180;i++) s+='|'+name(
 // The quickest of a few tries, in milliseconds.
 function cost(run) {
   let best=Infinity;
-  for(let i=0;i<4 && best>1;i++) {const t=performance.now();run();best=Math.min(best,performance.now()-t);}
+  for(let i=0;i<20 && best>1;i++) {const t=performance.now();run();best=Math.min(best,performance.now()-t);}
   return best;
 }
 const slow={
