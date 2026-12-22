@@ -93,3 +93,76 @@ def judge(check, show, wait=0.7):
             wanted = without
         found = show(name, wait)
         check(found == wanted, f'{name}: {rule} ({json.dumps(found)}, not {json.dumps(wanted)})' if found != wanted else f'{name}: {rule}')
+
+
+# ---------- When they run ----------
+STATE = 'state.test##+js(set, answered, true)\nstate.test##+js(set-cookie, cookie_consent, no)\nstate.test##+js(rc, no-scroll, body)'
+LOOK = "[window.answered,document.cookie.includes('cookie_consent=no'),document.body.className]"
+ON, NONE = [True, True, 'a'], [None, False, 'no-scroll a']
+
+
+def state_pages(late):
+    """state.test asks again on its server whether its cookie is there."""
+    def page(request):
+        body = html('window.first=window.answered', late)
+        return (200, {**body[1], 'X-Method': request.method}, body[2] + f'<i>{"answered" if "again_c=1" in (request.headers.get("Cookie") or "") else "asks"}</i>')
+    return {'state.test/': page, 'other.test/': lambda r: html('', late), 'again.test/': page, 'again.test/form': page}
+
+
+def judge_state(check, browser):
+    """browser: open(url), look() for LOOK, back(), send(message) from Settings."""
+    b = browser
+    b.open('https://state.test/')
+    check(b.look() == ON, f'a page gets its scriptlets ({b.look()})')
+    b.open('http://state.test/')
+    check(b.look()[::2] == ON[::2], f'over http too ({b.look()})')
+    b.clear_cookies()
+    b.open('https://other.test/')
+    check(b.look() == NONE, f'another site gets nothing ({b.look()})')
+
+    def with_change(label, message, undo, wanted=NONE):
+        reply = b.send(message)
+        assert not (reply or {}).get('error'), reply
+        b.clear_cookies()
+        b.open('https://state.test/')
+        check(b.look() == wanted, f'{label} ({b.look()})')
+        b.send(undo)
+    with_change('nothing runs with hiding switched off', {'action': 'flag', 'key': 'cosmetic', 'value': False}, {'action': 'flag', 'key': 'cosmetic', 'value': True})
+    rules = lambda text: {'action': 'rules', 'custom': text}
+    with_change('#@#+js() turns all of them off', rules(STATE + '\nstate.test#@#+js()'), rules(STATE))
+    with_change('an exception turns one off', rules(STATE + '\nstate.test#@#+js(set-constant, answered, true)'), rules(STATE), [None, True, 'a'])
+    with_change('$elemhide is about hiding and leaves them on', rules(STATE + '\n@@||state.test^$elemhide'), rules(STATE), ON)
+    with_change('a changed value counts at the next load', rules(STATE.replace('answered, true', 'answered, 7')), rules(STATE), [7, True, 'a'])
+    b.clear_cookies()
+    b.open('https://state.test/')
+    check(b.look() == ON, f'and they are back ({b.look()})')
+    b.profile('off')
+    b.clear_cookies()
+    b.open('https://state.test/')
+    check(b.look() == NONE, f'a site set to Off gets nothing ({b.look()})')
+    b.profile('balanced')
+    b.open('https://state.test/')
+    b.open('https://other.test/')
+    b.back()
+    check(b.look() == ON, f'a page from the back button still has them ({b.look()})')
+
+    # A cookie the server reads: the page loads again once, and only once.
+    asked = lambda path='/': sum(h == 'https://again.test' + path for h in b.hits())
+    b.send(rules('again.test##+js(set-cookie, again_c, 1, , reload, 1)'))
+    b.clear_cookies()
+    b.open('https://again.test/')
+    b.wait(1)
+    check(asked() == 2 and b.text('i') == 'answered', f'a new cookie the site reads itself loads the page again, once ({asked()}, {b.text("i")})')
+    b.open('https://again.test/')
+    b.wait(0.6)
+    check(asked() == 3, f'not when it is there already ({asked()})')
+    b.clear_cookies()
+    b.open('https://again.test/')
+    b.wait(0.6)
+    check(asked() == 4, f'and not twice for a site in the same tab ({asked()})')
+    b.new_tab()
+    b.clear_cookies()
+    b.open('https://other.test/')
+    b.form('https://again.test/form')
+    b.wait(1)
+    check(asked('/form') == 1, f'a page that a form was sent to is never loaded again ({asked("/form")})')
