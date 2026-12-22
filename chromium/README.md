@@ -25,7 +25,6 @@ Use one ad blocker at a time.
 | `src/causes.js` | Ranks the rows in Fix this site, the most likely cause first, and says what allowing one lets through. |
 | `src/compat.js` | The `browser.*` API the pages use, made from `chrome.*`. |
 | `build.js` | Builds `dist/unpacked/`, `dist/FariGuard-chromium.zip` and `dist/SHA256SUMS`. |
-| `update_lists.py` | Refreshes the built-in EasyList, EasyPrivacy and malware list in `src/`. |
 | `tests/dnr.test.js` | Unit tests for the rules and for lists added by link. |
 | `tests/worker.test.js` | The service worker against a stand-in for Chrome: inherited profiles, a save failing at every step, unreadable settings, the filter behind each block. |
 | `tests/shared.test.js` | The [cases both builds must decide the same way](../tests/shared/decisions.json), with the known differences. `tests/model.js` reads rules as Chrome does. |
@@ -50,6 +49,6 @@ python3 -m venv .venv && .venv/bin/pip install playwright==1.66.1 && .venv/bin/p
 Both builds go out together, in one GitHub release with one version. The steps are in [CONTRIBUTING.md](../CONTRIBUTING.md#release-and-signing). For this build:
 
 1. Raise `version` in `src/manifest.json`, also when only the Firefox build changed.
-2. Refresh the built-in lists: run `python3 chromium/update_lists.py`, or push a branch commit with `[lists-chromium]` in its message.
+2. Refresh the built-in lists: run `python3 update_lists.py` at the top of the repository, or push a branch commit with `[lists]` in its message. Both builds get the same copies.
 3. Give the version a dated section in [CHANGELOG.md](CHANGELOG.md).
 4. After the release, upload `FariGuard-chromium.zip` to the Chrome Web Store and to Edge Add-ons. The listing text and the answers to their privacy questions are in [STORE.md](STORE.md).

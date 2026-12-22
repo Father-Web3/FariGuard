@@ -23,6 +23,13 @@ for(const name of Object.keys(files)) {
   });
 }
 
+test('both builds hold the same built-in data, and say so',()=>{
+  const names=[...Object.values(files),'georgian.txt','malware.txt','light.txt','public_suffix_list.dat'];
+  for(const name of names) assert.ok(fs.readFileSync('extension/'+name).equals(fs.readFileSync('chromium/src/'+name)),name);
+  const block=text=>/<!-- built-in lists -->.+<!-- \/built-in lists -->/s.exec(text)[0];
+  assert.equal(block(fs.readFileSync('chromium/src/NOTICE.md','utf8')),block(notice));
+});
+
 test('both copies are packaged',()=>{
   const build=fs.readFileSync('build.py','utf8');
   for(const file of Object.values(files)) assert.ok(build.includes("'"+file+"'"),file);

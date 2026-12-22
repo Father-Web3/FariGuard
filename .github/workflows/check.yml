@@ -28,6 +28,7 @@ jobs:
           for file in extension/*.js; do node --check "$file"; done
           node --test tests/*.test.js
           python3 tests/test_compare.py
+          python3 tests/test_update_lists.py
           python3 build.py
       - name: Test temporary installation in Firefox
         run: |

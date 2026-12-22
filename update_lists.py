@@ -1,10 +1,11 @@
-"""Refresh the built-in lists. Python 3.9+, no dependencies.
+"""Refresh the built-in lists of both builds. Python 3.9+, no dependencies.
 
 Downloads EasyList and EasyPrivacy from easylist.to, Fari List from its GitHub
-repository and the malware domain list from malware-filter, checks them with the
-same rules the extension uses, and only when all four pass writes them unmodified to extension/ and records each
-version and SHA-256 in extension/NOTICE.md. Redirects are refused, and a copy
-older than the one already in extension/ is never written.
+repository and the malware domain list from malware-filter, each once, and
+checks them with the same rules the extension uses. Only when all four pass, it
+writes the same unmodified copies to extension/ and chromium/src/, and records
+each version and SHA-256 in the NOTICE.md of both. Redirects are refused, and a
+copy older than the one in either build is never written.
 Run before a release, or push a commit with [lists] in its message to have
 GitHub Actions run it on that branch (see .github/workflows/lists.yml).
 """
@@ -15,7 +16,7 @@ import sys
 import urllib.request
 
 root = Path(__file__).resolve().parent
-src = root / 'extension'
+BUILDS = [root / 'extension', root / 'chromium' / 'src']
 LISTS = {
     'EasyList': ('easylist.txt', 'https://easylist.to/easylist/easylist.txt'),
     'EasyPrivacy': ('easyprivacy.txt', 'https://easylist.to/easylist/easyprivacy.txt'),
@@ -145,13 +146,14 @@ def notice(entries):
     return '\n'.join(lines)
 
 
-def current(path, pattern):
-    """The version or update time of the copy already shipped, or ''."""
-    try:
-        match = re.search(pattern, path.read_text()[:4000], re.M)
-    except FileNotFoundError:
-        return ''
-    return match.group(1) if match else ''
+def current(file, pattern, key=str):
+    """The version or update time of the newest copy the builds hold, or ''."""
+    found = ['']
+    for src in BUILDS:
+        if (src / file).exists():
+            match = re.search(pattern, (src / file).read_text()[:4000], re.M)
+            found.append(match.group(1) if match else '')
+    return max(found, key=key)
 
 
 def main():
@@ -161,7 +163,7 @@ def main():
     for name, (file, url) in LISTS.items():
         data = fetch(url)
         version = check(name, data)
-        shipped = current(src / file, r'^! Version: (\d{12})\s*$')
+        shipped = current(file, r'^! Version: (\d{12})\s*$')
         if shipped and version < shipped:
             raise SystemExit(f'{name}: download {version} is older than the shipped {shipped}')
         staged[file] = data
@@ -169,7 +171,7 @@ def main():
         print(f'{name} {version} {len(data)} bytes {entries[name][1]}')
     data = fetch(FARI[1])
     version = check_fari(data)
-    shipped = current(src / FARI[0], FARI_VERSION.pattern)
+    shipped = current(FARI[0], FARI_VERSION.pattern, order)
     if order(version) < order(shipped):
         raise SystemExit(f'Fari List: download {version} is older than the shipped {shipped}')
     staged[FARI[0]] = data
@@ -177,22 +179,23 @@ def main():
     print(f'Fari List {version} {len(data)} bytes {entries["Fari List"][1]}')
     data = fetch(MALWARE[1])
     updated, count = check_malware(data)
-    shipped = current(src / MALWARE[0], UPDATED.pattern)
+    shipped = current(MALWARE[0], UPDATED.pattern)
     if shipped and updated < shipped:
         raise SystemExit(f'Malware list: download {updated} is older than the shipped {shipped}')
     staged[MALWARE[0]] = data
     entries['malware'] = (updated, hashlib.sha256(data).hexdigest(), count)
     print(f'Malware list {updated} {count} domains {len(data)} bytes')
-    for file, data in staged.items():
-        (src / file).write_bytes(data)
-    path = src / 'NOTICE.md'
-    text = path.read_text()
     block = notice(entries)
-    if START in text:
-        text = re.sub(re.escape(START) + r'.*?' + re.escape(END), lambda _: block, text, flags=re.S)
-    else:
-        text = text.rstrip('\n') + '\n\n' + block + '\n'
-    path.write_text(text)
+    for src in BUILDS:
+        for file, data in staged.items():
+            (src / file).write_bytes(data)
+        path = src / 'NOTICE.md'
+        text = path.read_text()
+        if START in text:
+            text = re.sub(re.escape(START) + r'.*?' + re.escape(END), lambda _: block, text, flags=re.S)
+        else:
+            text = text.rstrip('\n') + '\n\n' + block + '\n'
+        path.write_text(text)
 
 
 if __name__ == '__main__':

@@ -1,6 +1,6 @@
 name: Built-in lists
 # Refreshes easylist.txt, easyprivacy.txt, georgian.txt (Fari List) and
-# malware.txt in extension/ from their publishers.
+# malware.txt from their publishers, the same copies for both builds.
 # On a branch: push a commit with [lists] in its message and the refresh is
 # committed to that branch. Run by hand on main: the refresh goes to a new
 # lists-refresh-<run> branch, ready for a pull request.
@@ -14,7 +14,7 @@ jobs:
   refresh:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[lists]')
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
@@ -25,19 +25,26 @@ jobs:
           persist-credentials: false
       - name: Download and check the four lists
         run: python3 update_lists.py
-      - name: Check the copies, their notice and the rules they compile to
+      - name: Check the copies, their notices and the rules both builds make of them
         # Every test, the malware reader included, so the branch never holds
         # a list the extension would reject.
-        run: node --test tests/*.test.js
+        run: |
+          python3 tests/test_update_lists.py
+          node --test tests/*.test.js
+          node --test chromium/tests/*.test.js
+          python3 build.py
+          node chromium/build.js
       - name: Commit the refreshed copies
         env:
           TOKEN: ${{ github.token }}
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add extension/easylist.txt extension/easyprivacy.txt extension/georgian.txt extension/malware.txt extension/NOTICE.md
+          for src in extension chromium/src; do
+            git add $src/easylist.txt $src/easyprivacy.txt $src/georgian.txt $src/malware.txt $src/NOTICE.md
+          done
           if git diff --cached --quiet; then echo 'Built-in lists are already current.'; exit 0; fi
-          git commit -q -m 'Refresh built-in lists for Firefox'
+          git commit -q -m 'Refresh the built-in lists'
           auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
           push() { git -c http.https://github.com/.extraheader="$auth" push "https://github.com/$GITHUB_REPOSITORY.git" "$1"; }
           if [ "$GITHUB_REF_NAME" = main ]; then
