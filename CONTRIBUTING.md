@@ -25,7 +25,8 @@ Fork the repository, create a branch, make a focused change and open a pull requ
 - extension/engine.js implements matching and link cleaning.
 - extension/syntax.js evaluates bounded list conditions and ASCII patterns.
 - extension/rules.js parses and indexes the supported text filter subset.
-- extension/feeds.js handles fixed filter sources and validation.
+- extension/prepare.js compiles the lists in a worker for the next start (Filters.prepare and Filters.load in rules.js).
+- extension/feeds.js handles fixed filter sources, lists added by link and validation.
 - extension/dns.js handles bounded Firefox DNS alias lookups.
 - extension/background.js connects Firefox request events, settings and per-tab state.
 - extension/content.js handles page cleanup and element selection.
@@ -33,7 +34,7 @@ Fork the repository, create a branch, make a focused change and open a pull requ
 
 Start with the [Firefox quality report](QUALITY.md). For matching changes, include a reproducer, negative controls and a comparison using identical lists. Review any changed decisions and skipped-rule counts. Keep the live checks separate from offline unit tests.
 
-Run `node --test tests/*.test.js` and `python3 build.py`. For the integration check, install Selenium 4.35.0 in a virtual environment with Firefox and geckodriver available, then run `python tests/firefox.py`. The check compares the same local page with and without the extension in a disposable browser profile.
+Run `node --test tests/*.test.js` and `python3 build.py`. For the integration check, install Selenium 4.35.0 in a virtual environment with Firefox and geckodriver available, then run `python tests/firefox.py`. The check compares the same local page with and without the extension in a disposable browser profile. `python tests/startup.py` times how long Firefox waits for the extension at startup; give it an older FariGuard.zip first to compare.
 
 Manually verify profile changes, exceptions, element hiding and undo, list update failure, and settings import/export. Test legitimate sign-in, payment and video flows using sample sites. Never post tokens, account details or raw browsing logs. Report security issues privately, as described in [SECURITY.md](SECURITY.md).
 

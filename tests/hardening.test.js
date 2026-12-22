@@ -55,7 +55,7 @@ test('a selector the browser rejects skips only its own rule',async()=>{
   let reply;
   const context=vm.createContext({document,setTimeout,clearTimeout,
     window:{addEventListener(){}},
-    MutationObserver:class {observe(){} disconnect(){}},
+    MutationObserver:class {observe(){} disconnect(){} takeRecords(){return [];}},
     matchMedia:()=>({matches:false}),
     browser:{runtime:{onMessage:{addListener(){}},sendMessage:async()=>{
       reply=Promise.resolve();

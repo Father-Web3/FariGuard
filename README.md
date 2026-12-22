@@ -18,7 +18,7 @@ Fari (ფარი) means shield in Georgian. Fari Guard blocks ads, trackers an
 - **23 more lists, one switch away.** Cookie notices, social buttons, annoying pop-ups and 11 regional lists are in Settings, ready to turn on.
 - **Private windows.** Fari Guard protects them once you allow it, and saves nothing from them.
 - **Firefox for Android too.** The same extension runs on Android phones and tablets, with a phone-sized popup and touch-friendly hiding.
-- **Chrome and Edge too.** A separate build runs in Chrome, Edge, Brave, Opera and Vivaldi, with the same profiles, Fix this site and filter lists. It can also add a filter list from its link, which comes to Firefox in the next update.
+- **Chrome and Edge too.** A separate build runs in Chrome, Edge, Brave, Opera and Vivaldi, with the same profiles, Fix this site and filter lists.
 
 ## Install
 
@@ -81,7 +81,7 @@ Open **Settings → Filter lists**. Lists are grouped into ads, privacy, cookie 
 
 The cookie lists hide consent banners without answering them, so sites treat you as not having agreed.
 
-In Chrome and Edge, **Add a list by link** at the top of Filter lists takes an HTTPS link to an Adblock-style list, a hosts file or a domain list, up to 10 of them. Each one updates with the daily check. Only add lists from publishers you trust.
+**Add a list by link** at the top of Filter lists takes an HTTPS link to an Adblock-style list, a hosts file or a domain list, up to 10 of them. Each one updates with the daily check. Only add lists from publishers you trust.
 
 ### Block or allow a domain yourself
 

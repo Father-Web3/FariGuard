@@ -4,6 +4,8 @@ from pathlib import Path
 from threading import Thread
 import base64
 import json
+import ssl
+import subprocess
 import zipfile
 import shutil
 import tempfile
@@ -20,6 +22,16 @@ class Fixture(BaseHTTPRequestHandler):
         if self.path.startswith('/navigation-'):
             mime = 'text/html'
             data = b'<!doctype html><article id="reached">Navigation reached the fixture</article>'
+        elif self.path == '/feed':
+            # A long page that keeps loading.
+            mime = 'text/html'
+            data = b'''<!doctype html><main id="feed"></main><script>
+            const feed=document.getElementById('feed');
+            const add=(from,count)=>{const all=document.createDocumentFragment();for(let i=from;i<from+count;i++) {
+              const card=document.createElement('div');card.className='feed-card';card.id='c'+i;
+              card.innerHTML='<b>Story '+i+'</b><span>'+(i%10===3?'Sponsored':'New')+'</span>';all.append(card);}feed.append(all);};
+            const hidden=()=>[...document.querySelectorAll('.feed-card')].filter(c=>!c.offsetHeight).map(c=>+c.id.slice(1)).join();
+            add(0,30);</script>'''
         elif self.path == '/':
             mime = 'text/html'
             data = b'''<!doctype html><div class="ad-banner" style="display:block!important">ad</div><div id="news" class="should-stay">news</div>
@@ -51,12 +63,38 @@ class Fixture(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 
+class Lists(BaseHTTPRequestHandler):
+    """Filter lists over HTTPS, one of them behind a redirect to plain http."""
+    def do_GET(self):
+        hits.append('secure:' + self.path)
+        if self.path == '/hop.txt':
+            self.send_response(302)
+            self.send_header('Location', plain + 'over-plain-http.txt')
+            self.end_headers()
+            return
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/plain')
+        self.end_headers()
+        self.wfile.write(b'! Title: Fixture list\n||linked-fixture.test^\n127.0.0.1##.linked-box\n')
+
+
 addon_id = '{cf7140b7-59ab-4586-b3d5-f633bf9f31cb}'
 options = Options()
 options.add_argument('-headless')
-with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.TemporaryDirectory() as td:
+options.accept_insecure_certs = True
+with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, ThreadingHTTPServer(('127.0.0.1', 0), Lists) as lists, \
+        tempfile.TemporaryDirectory() as td:
     Thread(target=server.serve_forever, daemon=True).start()
-    url = 'http://127.0.0.1:%d/' % server.server_port
+    url = plain = 'http://127.0.0.1:%d/' % server.server_port
+    key, cert = Path(td) / 'key.pem', Path(td) / 'cert.pem'
+    subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', str(key), '-out', str(cert),
+                    '-days', '2', '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1'], check=True, capture_output=True)
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.minimum_version = ssl.TLSVersion.TLSv1_2
+    tls.load_cert_chain(cert, key)
+    lists.socket = tls.wrap_socket(lists.socket, server_side=True)
+    Thread(target=lists.serve_forever, daemon=True).start()
+    secure = 'https://127.0.0.1:%d/' % lists.server_port
     with webdriver.Firefox(options=options) as driver:
         driver.get(url)
         assert '/pagead/fixture.js' in hits and '/normal.js' in hits, hits
@@ -94,7 +132,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.Temporar
                          'browser.runtime.onInstalled.addListener(() => browser.runtime.openOptionsPage());')
             # Firefox isolates extension documents from WebDriver. A packaged test
             # fixture in this disposable copy exercises the extension's own UI.
-            out.writestr('check-settings.js', 'const callbackURL='+json.dumps(url)+';\n'+r'''
+            out.writestr('check-settings.js', 'const callbackURL='+json.dumps(url)+',listURL='+json.dumps(secure)+';\n'+r'''
 (async()=>{
   const until=async check=>{
     for(let i=0;i<200;i++) {
@@ -138,7 +176,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.Temporar
     '127.0.0.1#?#h3:contains(/^Sponsored$/):upward(1)',
     '127.0.0.1#%#//scriptlet("remove-class", "noscroll", "#layout")',
     '/noop-test.js$script,redirect=noopjs',
-    '127.0.0.1##.sponsor-box', '127.0.0.1#@#.ad-banner',
+    '127.0.0.1##.sponsor-box', '127.0.0.1#@#.ad-banner', '127.0.0.1##.feed-card:has-text(Sponsored)',
     '##.should-stay', '@@||127.0.0.1^$generichide',
     '127.0.0.1#$#.promo[style*="color: red;"] { display:none !important; }',
     '127.0.0.1#?#aside:has(> .paid)',
@@ -154,7 +192,14 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.Temporar
     '127.0.0.1#$##legitimate { color:red; display:none !important; }'
   ].join('\n');
   id('saveRules').click();
-  await until(()=>id('report').textContent.includes('26 active') && id('report').textContent.includes('2 skipped'));
+  await until(()=>id('report').textContent.includes('27 active') && id('report').textContent.includes('2 skipped'));
+  // A list added by link in Settings, and one that would leave HTTPS.
+  id('linkUrl').value=listURL+'list.txt';id('addLink').click();
+  await until(()=>document.querySelector('[data-list=Link1]')?.textContent.includes('Fixture list'));
+  const added=await browser.runtime.sendMessage({action:'filters'});
+  if(added.links.length!==1 || added.stats.Link1.network!==1 || added.stats.Link1.cosmetic!==1) throw Error('The linked list was not used');
+  const hop=await browser.runtime.sendMessage({action:'addLink',url:listURL+'hop.txt'});
+  if(!hop.error) throw Error('A list was taken over plain http');
   // Report cancellation from Firefox itself. Waiting for a blocked page
   // to load can otherwise stall WebDriver until its page-load timeout.
   browser.webRequest.onErrorOccurred.addListener(d=>{
@@ -163,13 +208,15 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.Temporar
     }
   },{urls:['http://127.0.0.1/*']});
   await fetch(callbackURL+'settings-passed');
-})().catch(()=>fetch(callbackURL+'settings-failed'));
+})().catch(e=>fetch(callbackURL+'settings-failed').then(()=>fetch(callbackURL+'why-'+encodeURIComponent(e.message))));
 ''')
         original = driver.current_window_handle
         driver.install_addon(str(test_copy), temporary=True)
         wait = WebDriverWait(driver, 20)
         wait.until(lambda _: '/settings-passed' in hits or '/settings-failed' in hits)
         assert '/settings-passed' in hits, hits
+        assert 'secure:/hop.txt' in hits and '/over-plain-http.txt' not in hits, hits
+        print('Firefox passed adding a list by link, and never followed it to plain http')
         driver.switch_to.window(original)
         hits.clear()
         driver.get(url)
@@ -216,6 +263,19 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.Temporar
         assert '/campaign-71.js' not in hits and '/campaign-news.js' in hits
         assert '/fixture-tracker.js' not in hits and '/normal.js' in hits, hits
         print('Firefox passed settings, custom network rules and cosmetic exception checks')
+        # New items, changed items and items that come back, on a growing page.
+        driver.get(url+'feed')
+        shows = lambda *cards: wait.until(lambda d: d.execute_script('return hidden()') == ','.join(map(str, cards)))
+        shows(3, 13, 23)
+        driver.execute_script('add(30,60)')
+        shows(3, 13, 23, 33, 43, 53, 63, 73, 83)
+        driver.execute_script('''c3.lastChild.textContent='New';c5.lastChild.textContent='Sponsored';
+          window.away=c13;away.remove();c23.remove()''')
+        shows(5, 33, 43, 53, 63, 73, 83)
+        driver.execute_script('''away.lastChild.textContent='New';feed.append(away)''')
+        driver.execute_script('add(90,30)')
+        shows(5, 33, 43, 53, 63, 73, 83, 93, 103, 113)
+        print('Firefox passed text filters on a page that keeps loading')
         driver.get(url+'navigation-allowed')
         assert driver.find_element('id','reached').is_displayed()
         driver.execute_script("setTimeout(()=>location.assign('/navigation-denied'), 50)")

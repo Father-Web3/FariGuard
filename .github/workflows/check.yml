@@ -247,6 +247,17 @@ jobs:
           .venv/bin/python tests/video_recovery.py
           .venv/bin/python tests/test_youtube.py
           .venv/bin/python tests/firefox.py
+      - name: Time startup, next to main for a pull request
+        run: |
+          if [[ "${{ github.event_name }}" == pull_request ]]; then
+            git fetch -q --depth 1 origin main
+            mkdir -p "$RUNNER_TEMP/main"
+            git archive FETCH_HEAD extension build.py package.json | tar -x -C "$RUNNER_TEMP/main"
+            python3 "$RUNNER_TEMP/main/build.py"
+            .venv/bin/python tests/startup.py "$RUNNER_TEMP/main/dist/FariGuard.zip" dist/FariGuard.zip
+          else
+            .venv/bin/python tests/startup.py
+          fi
       - name: Verify blocking and legitimate controls on loopback
         run: .venv/bin/python tests/effectiveness.py
       - name: Exercise local accounts, cart, checkout and widgets
