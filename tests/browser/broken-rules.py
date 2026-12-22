@@ -105,7 +105,7 @@ with Fox({'news.test/': PAGE}) as fox:
         const css=Cosmetics.build({extra:index.styles('news.test'),ads:true,hidden:['.picked'],marker:'data-m'}), kept=[];
         let whole=true;
         for(const text of [css.generic,css.specific]) {
-          const sheet=new CSSStyleSheet();sheet.replaceSync(text);kept.push(...[...sheet.cssRules].map(r=>r.selectorText));
+          const sheet=new CSSStyleSheet();sheet.replaceSync(text);kept.push(...[...sheet.cssRules].flatMap(r=>r.selectorText.split(', ')));
           whole&&=text.split('\\n').includes(s+'{display:none!important}') && sheet.cssRules.length===text.split('\\n').length;
         }
         out.push([s,['.first','.own','.more','.site','.picked','[data-m]'].filter(x=>!kept.includes(x)),whole]);

@@ -193,9 +193,9 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     if(seenDocs.size>=500) seenDocs.delete(seenDocs.values().next().value);
     seenDocs.add(docId);
   }
-  // Pop-ups that are still blank, or on a page of the same site. Written at once and on their own: Chrome may
-  // stop the worker before the pop-up goes anywhere, and a write that waits
-  // could bring back one that was used.
+  // Pop-ups that are still blank, or on a page of the same site. Written at once
+  // and on their own: Chrome may stop the worker before the pop-up goes anywhere,
+  // and a write that waits could bring back one that was used.
   function keepTargets() {
     const now=Date.now();
     for(const [id,t] of targets) if(t.until<=now) targets.delete(id);
