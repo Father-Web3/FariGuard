@@ -14,7 +14,7 @@ Text and answers to paste when submitting `FariGuard-chromium.zip`. The same ZIP
 
 **Description:**
 
-> Fari (ფარი) means shield in Georgian. Fari Guard blocks ads, trackers, pop-ups and known malware sites with its own filtering engine. Everything happens on your computer. There's no account, no analytics and no ads.
+> Fari (ფარი) means shield in Georgian. Fari Guard blocks ads, trackers, pop-ups and known malware sites. Everything happens on your computer. There's no account, no analytics and no ads.
 >
 > • Protects from the first page. EasyList, EasyPrivacy, HaGeZi's list of ad and tracker domains and a malware list are built in.
 > • A profile for every site: Balanced, Streaming, Strict, Maximum or Custom, or turn protection off for just that site or a whole domain.
@@ -32,7 +32,7 @@ Text and answers to paste when submitting `FariGuard-chromium.zip`. The same ZIP
 **Support:** https://github.com/Father-Web3/FariGuard/issues
 **Privacy policy:** https://github.com/Father-Web3/FariGuard/blob/main/chromium/PRIVACY.md
 
-**Screenshots** (1280×800 or 640×400): the popup on a news site, Fix this site, and Settings → Filter lists. Take them from the unpacked build in Chrome.
+**Screenshots** (1280×800 or 640×400): the popup on a news site, Fix this site, and Settings → Filter lists. `python tests/screenshots.py store` takes them in Chromium, on a made-up news page, and puts them in `dist/store/`.
 
 ## Privacy practices (Chrome Web Store)
 
