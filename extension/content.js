@@ -185,7 +185,7 @@
     fallback(p.fallback);
     if(p.ads && p.tasks?.length) watch(p.tasks,p.marker);
   }).catch(()=>{});
-  let active=false;
+  let active=false, untell=()=>{};
   function selector(node) {
     const path=[];
     while(node && node!==document.body && node!==document.documentElement) {
@@ -201,13 +201,24 @@
     }
     return path.length ? 'body > '+path.join(' > ') : '';
   }
+  // The second click of the double click that picked an item would reach the
+  // page, and open the link that was picked. Only a pointer's click on the same
+  // spot is dropped, and only one.
+  function swallowSecond({clientX:x,clientY:y}) {
+    const drop=e=>{
+      if(!e.isTrusted || !e.detail || Math.abs(e.clientX-x)>8 || Math.abs(e.clientY-y)>8) return;
+      e.preventDefault();e.stopImmediatePropagation();end();
+    };
+    const end=()=>window.removeEventListener('click',drop,true);
+    window.addEventListener('click',drop,true);setTimeout(end,400);
+  }
   // words: these texts in the language chosen in Settings, from the popup.
-  function pick(words={}) {
+  function pick(words) {
     if(active) return;
-    active=true;
+    active=true;untell();
     // A touch screen has no pointer to hover with: the first tap selects,
     // then the bar below asks to hide it, pick the larger box or cancel.
-    const t=text=>words[text]||text;
+    const t=text=>words?.[text]||text;
     const touch=matchMedia('(hover: none)').matches;
     const box=document.createElement('div');
     box.style.cssText='position:fixed;pointer-events:none;z-index:2147483647;border:2px solid #1dd5a2;box-sizing:border-box;background:#00c98a30';
@@ -238,25 +249,38 @@
       box.remove();host.remove();active=false;
       for(const [type,fn] of handlers) window.removeEventListener(type,fn,true);
     };
-    const hide=async el=>{
+    // Says why an item wasn't hidden, in the label, for a few seconds. The
+    // browser's own words come after a sentence of ours.
+    const tell=text=>{
+      const [start,...rest]=text.replace(/\.$/,'').split(': '), known=words?.[start+': {why}'];
+      const said=!words?text:known?known.replace('{why}',()=>rest.join(': ')):words[text.replace(/\.$/,'')]||t('Something went wrong: {why}').replace('{why}',()=>text);
+      bar.remove();hint.textContent='Fari Guard   ·   '+said;
+      document.documentElement.append(host);
+      const timer=setTimeout(()=>untell(),6000);
+      untell=()=>{clearTimeout(timer);host.remove();untell=()=>{};};
+    };
+    const hide=async(el,click)=>{
       const s=selector(el);
-      stop();
-      if(!s || document.querySelector(s)!==el) return;
-      const reply=await send({action:'hide',selector:s});
-      if(reply?.ok) fallback(reply.fallback);
+      stop();swallowSecond(click);
+      if(!s || document.querySelector(s)!==el) return tell('This item can’t be hidden');
+      try {
+        const reply=await send({action:'hide',selector:s});
+        if(reply?.ok) fallback(reply.fallback);
+        else if(reply?.error) tell(reply.error);
+      } catch(e) {tell('Something went wrong: '+e.message);}
     };
     const click=e=>{
       if(!e.isTrusted) return;
       if(touch && e.target===host) {
         e.preventDefault();e.stopImmediatePropagation();
         const on=e.detail?root.elementFromPoint(e.clientX,e.clientY):root.activeElement;
-        if(on===hideButton && chosen) hide(chosen);
+        if(on===hideButton && chosen) hide(chosen,e);
         else if(on===largerButton && chosen?.parentElement && chosen.parentElement!==document.body && chosen.parentElement!==document.documentElement) {chosen=chosen.parentElement;show(chosen);}
         else if(on===cancelButton) stop();
         return;
       }
       e.preventDefault();e.stopImmediatePropagation();
-      if(!touch) {hide(e.target);return;}
+      if(!touch) {hide(e.target,e);return;}
       chosen=e.target;show(chosen);
       hint.textContent='Fari Guard   ·   '+t('Hide this? Tap again to choose another');
       if(!bar.isConnected) root.append(bar);

@@ -43,7 +43,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   // Chrome allows 30,000 dynamic rules, 5,000 of them redirects. A margin
   // stays free for settings and saved sites.
   const LIMIT=30000, MARGIN=1500, UNSAFE=5000, REGEX=1000;
-  const pages=new Map(), tests=new Map(), timers=new Map(), passes=new Map();
+  const pages=new Map(), tests=new Map(), timers=new Map(), passes=new Map(), passing=new Map();
   const types=['script','sub_frame','image','media','font','xmlhttprequest','websocket','beacon','ping','object'];
   // saved.lists is null while the downloaded texts are still in storage only.
   const fresh=()=>({lists:{},custom:'',dates:{},off:{},links:{}});
@@ -172,7 +172,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     // The prepared index is big, so it is only written when it changed.
     const text=base.packaged?null:{key:base.key,text:base.text};
     const change=shelved!==(text?.key||'')?{prepared:text}:{};
-    await db.set({...extra,...change,wake:wakeRecord()});
+    await db.set({...extra,...change,wake:wakeRecord()}).catch(unsaved);
     shelved=text?.key||'';
   }
 
@@ -370,6 +370,8 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   let unreadable=true;
   const UNREADABLE='Fari Guard can’t read its saved settings right now, so nothing was changed. Protection stays on.';
   const writable=()=>{if(unreadable) throw Error(UNREADABLE);};
+  // The reason comes from the browser, in English.
+  const unsaved=e=>{throw Error('The browser couldn’t save this: '+e.message);};
   async function readStored(waits,keys=['config','wake','prepared']) {
     for(const wait of waits) {
       if(wait) await new Promise(done=>setTimeout(done,wait));
@@ -768,7 +770,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
         if(zeroChanged) {delete unknown.zero;unknown.zeroCount=0;}
         try {await db.set({dnr:unknown});}
         catch(e) {
-          if(strict) {sure=exact;throw e;}
+          if(strict) {sure=exact;unsaved(e);}
           distrust=true;
         }
       }
@@ -785,7 +787,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       if(renewed) try {await db.set({dnr:state});distrust=false;}
       catch(e) {
         distrust=true;
-        if(strict) throw e;
+        if(strict) unsaved(e);
         console.warn('Rule record not saved',e.message);
       }
       const enabled=new Set(await net.getEnabledRulesets());
@@ -1079,10 +1081,12 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   // only: just these two lists or one of them. failed gets the names of those
   // that couldn't be downloaded.
   const update=(reset,only,failed)=>changing(()=>judged(checks=>updateDomains(checks,reset,only,failed)));
+  // The reply says why the malware list wasn't updated, when it wasn't.
   async function updateDomains(checks,reset=false,only=['HaGeZi','malware'],failed=[]) {
     writable();
     if(updating) throw Error('Update in progress');
     updating=true;
+    let unchanged;
     try {
       if(reset) {
         const t=Dnr.trustedDomains(await read('light.txt'));
@@ -1101,11 +1105,11 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
           checks.over.HaGeZi=Feeds.surpassed(built.HaGeZi,Object.values(built));
           await swap('pack',{version:candidate.version,count:candidate.set.size,source:'downloaded',set:candidate.set},{list:raw,checks});
         })().catch(note('HaGeZi'));
-        const malware=config.malware && only.includes('malware')?refreshMalware(checks).catch(note('malware')).catch(e=>console.warn('Malware list unchanged',e.message)):null;
+        const malware=config.malware && only.includes('malware')?refreshMalware(checks).catch(note('malware')).catch(e=>{console.warn('Malware list unchanged',e.message);unchanged=e.message;}):null;
         const [result]=await Promise.allSettled([domains,malware]);
         if(result.status==='rejected') {compile();await sync();throw result.reason;}
       }
-      compile();await sync();announce('config');return info();
+      compile();await sync();announce('config');return {...info(),unchanged};
     } finally {updating=false;}
   }
   // Rule counts per list, from the build and from the last full compile. Only
@@ -1248,7 +1252,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     writable();
     const before=config;
     config=next;compile();
-    try {await sync(true);await db.set({config:next});}
+    try {await sync(true);await db.set({config:next}).catch(unsaved);}
     catch(e) {
       config=before;compile();
       await sync().catch(()=>{});
@@ -1261,6 +1265,20 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   function domains(s) {
     if(typeof s!=='string' || s.length>200000) throw Error('Rule list too long');
     return [...Engine.list(s,false).set];
+  }
+  // What a settings file would change in the domain lists. warned: the domains
+  // it allows whose sites, or sites below them, get the warning page today.
+  async function review({block,allow}) {
+    const change=(now,text)=>{
+      const next=domains(text), before=new Set(now), after=new Set(next);
+      return {added:next.filter(d=>!before.has(d)),removed:now.filter(d=>!after.has(d)).length};
+    };
+    const blocked=change(config.block,block), allowed=change(config.allow,allow);
+    const listed=new Set([...(await dangerInFull()).set,...facts?.scams||[]]), fresh=new Set(allowed.added);
+    const warned=new Set(allowed.added.filter(d=>Engine.suffix(d,listed)));
+    if(fresh.size) for(const h of listed) {const d=Engine.suffix(h,fresh);if(d) warned.add(d);}
+    const count=({added,removed})=>({added:added.length,removed});
+    return {block:count(blocked),allow:count(allowed),warned:[...warned]};
   }
   // Applies one editor's changes to a saved domain list: what was added and
   // removed there since it loaded (was). Changes saved elsewhere stay.
@@ -1293,10 +1311,16 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       const {set}=await dangerInFull();
       if(!(/^\d+(?:\.\d+){3}$/.test(h)?set.has(h):Engine.suffix(h,set)||Engine.suffix(h,new Set(facts.scams)))) throw Error('Fari Guard doesn’t warn about this site');
       if(!passes.has(tabId)) passes.set(tabId,new Map());
-      if(!passes.get(tabId).has(h)) {
-        const rule=await sessionId();
-        await net.updateSessionRules({addRules:[{id:rule,...Dnr.pass(tabId,h)}]});
-        passes.get(tabId).set(h,rule);persist();
+      // Asked twice at once, there is still one rule, so closing the tab
+      // removes all there is.
+      const mine=passes.get(tabId), key=tabId+' '+h;
+      if(!mine.has(h)) {
+        if(!passing.has(key)) passing.set(key,(async()=>{
+          const rule=await sessionId();
+          await net.updateSessionRules({addRules:[{id:rule,...Dnr.pass(tabId,h)}]});
+          mine.set(h,rule);persist();
+        })().finally(()=>passing.delete(key)));
+        await passing.get(key);
       }
       return {ok:true};
     }
@@ -1324,6 +1348,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       }
       // A settings file, reviewed by the person. Switches it doesn't name keep
       // their saved value.
+      if(m.action==='review') return review(m);
       if(m.action==='import') {
         for(const key of flagKeys) if(typeof m.flags?.[key]==='boolean') next[key]=m.flags[key];
         setDomains(next,domains(m.block),domains(m.allow));
@@ -1353,7 +1378,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       return inject(id,page);
     }
     if(!internal && m.action==='hide') {
-      if(typeof m.selector!=='string' || !m.selector || m.selector.length>800 || /[{}@;\\]|\/\*|\*\//.test(m.selector)) throw Error('Invalid selector');
+      if(typeof m.selector!=='string' || !m.selector || m.selector.length>800 || /[{}@;\\]|\/\*|\*\//.test(m.selector)) throw Error('This item can’t be hidden');
       const list=next.hidden[site]||[];
       if(list.length>=100) throw Error('100 hidden items reached');
       next.hidden[site]=[...new Set([...list,m.selector])];

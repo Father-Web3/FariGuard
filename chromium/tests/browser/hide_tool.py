@@ -8,7 +8,9 @@ PAGE = """<!doctype html><meta charset=utf-8><title>News</title><style>div{filte
 LOOK = "return [...document.querySelectorAll('section,#ad')].map(e=>getComputedStyle(e).display==='none'?'hidden':'shown').join()+' '+(document.documentElement.children.length-2)"
 HOVER = "return matchMedia('(hover: none)').matches"
 # What is pressed on a touch screen after the element, and what it leads to.
-TOUCH = {'hide': (['Hide'], 'shown,hidden 0'), 'larger': (['Larger', 'Hide'], 'hidden,shown 0'), 'cancel': (['Cancel'], 'shown,shown 0')}
+TOUCH = {'hide': (['Hide'], 'shown,hidden 0'), 'larger': (['Larger', 'Hide'], 'hidden,shown 0'), 'cancel': (['Cancel'], 'shown,shown 0'),
+         # Nothing that can be hidden: the label stays for a moment and says so.
+         'nothing': (['Hide'], 'shown,shown 1')}
 PLACES = {'Hide': 0, 'Larger': 1, 'Cancel': 2}
 
 
@@ -30,7 +32,8 @@ def run(touch, names, args=()):
 
             check(page.evaluate(f'()=>{{{HOVER}}}') == touch, f'{name}: {"a touch screen" if touch else "a mouse"}')
             chrome.ask(f"const [tab]=await chrome.tabs.query({{url:'https://{name}.test/*'}});return chrome.tabs.sendMessage(tab.id,{{action:'pick',words:{{}}}})")
-            page.mouse.click(200, 150)
+            page.evaluate('()=>{window.got=0;addEventListener("click",()=>{got++;});}')
+            page.mouse.click(200, 150 if name != 'nothing' else 450)
             if not touch:
                 after('a click hides the element', 'shown,hidden 0')
                 continue
@@ -38,6 +41,10 @@ def run(touch, names, args=()):
             after(f'{name}: a tap only selects', 'shown,shown 2')
             for button in buttons:
                 page.mouse.click(*place(button, *page.evaluate('[innerWidth,innerHeight]')))
+            if name == 'hide':  # a double tap
+                page.mouse.click(*place('Hide', *page.evaluate('[innerWidth,innerHeight]')))
+                got = page.evaluate('got')
+                check(got == 0, f'the second tap of a double tap stays off the page ({got})')
             after(f'{name}: then {", ".join(buttons)}', wanted)
 
 

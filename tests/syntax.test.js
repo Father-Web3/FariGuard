@@ -43,7 +43,7 @@ test('unbalanced conditions fail the entire edit and retain previous rules',asyn
   for (const custom of ['!#else','!#endif','!#if env_firefox\n||a.test^',
     '!#if env_firefox\n!#else\n!#else\n!#endif',
     '!#if env_firefox\n!#elif env_mobile\n!#endif','!#if env_firefox\n'.repeat(17)]) {
-    await assert.rejects(Feeds.edit(saved,{action:'rules',custom}),/filter|conditional/i);
+    await assert.rejects(Feeds.edit(saved,{action:'rules',custom}),/!#(?:if|else|endif|elif)/);
   }
   assert.equal(query(Feeds.build(saved),'https://ads.test/a'),false);
 });
@@ -160,7 +160,7 @@ test('upgrade isolates unsupported saved filters and never overwrites the failin
   assert.equal(query(index,'https://broken.test/'),undefined);
   assert.equal(Feeds.report(saved,index).custom,invalid);
   assert.deepEqual(saved,before);
-  await assert.rejects(Feeds.edit(saved,{action:'rules',custom:invalid},index),/Unclosed/);
+  await assert.rejects(Feeds.edit(saved,{action:'rules',custom:invalid},index),/has no !#endif/);
   const repaired=await Feeds.edit(saved,{action:'rules',custom:'||fixed.test^'},index);
   assert.deepEqual(Object.keys(repaired.index.failures),['Turkish']);
   assert.equal(repaired.next.lists.Turkish,'!#else');

@@ -41,37 +41,40 @@ input[type=checkbox]{accent-color:var(--brand);width:16px;height:16px;margin:0;f
 /* ---------- Popup ---------- */
 .panel{width:372px;max-height:600px;overflow:auto;background:var(--bg)}
 .panel header{display:flex;align-items:center;gap:9px;padding:10px 10px 10px 16px;font-size:15px;letter-spacing:-.2px}
-.panel main{padding:0 14px 12px}
+.panel main{padding:0 14px 8px}
 .panel #status:not([hidden]){margin-bottom:10px;padding:11px 12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);font-size:13px}
-.site{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:13px 14px 12px}
+.site{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:11px 14px 10px}
 .domain{display:flex;align-items:center;gap:8px;min-width:0}
 .domain b{flex:1 1 38%;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .state{margin-left:auto;flex:0 1 auto;max-width:62%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;font-weight:650;color:var(--green);background:var(--brand-soft);padding:3px 8px 3px 20px;border-radius:999px;position:relative}
 .state::before{content:"";position:absolute;left:8px;top:50%;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;background:currentColor}
 .state.off{color:var(--red);background:color-mix(in srgb,var(--red) 14%,transparent)}
-.metrics{display:grid;grid-template-columns:repeat(3,1fr);margin-top:11px;padding-top:10px;border-top:1px solid var(--line)}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);margin-top:9px;padding-top:8px;border-top:1px solid var(--line)}
 .metrics div{display:flex;flex-direction:column;padding-left:10px;border-left:3px solid var(--hue)}
 .metrics div+div{margin-left:8px}
 .metrics strong{font-size:21px;line-height:1.15;font-variant-numeric:tabular-nums;letter-spacing:-.5px;color:var(--hue)}
 .metrics span{font-size:11.5px;color:var(--muted)}
 .m-blocked{--hue:var(--green)}.m-popups{--hue:var(--amber)}.m-cleaned{--hue:var(--blue)}
-.tabs{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;margin:12px 0;background:var(--raised);border:1px solid var(--line);border-radius:var(--radius)}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;margin:8px 0;background:var(--raised);border:1px solid var(--line);border-radius:var(--radius)}
 .tabs button{border:0;background:none;border-radius:7px;padding:7px;color:var(--muted)}
 .tabs button[aria-pressed=true]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgb(0 0 0/.12)}
-.modes{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-.modes button{display:flex;align-items:center;gap:7px;padding:9px 9px;font-size:12.5px;text-align:left;color:var(--ink);--hue:var(--slate)}
+.modes{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.modes button{display:flex;align-items:center;gap:5px;padding:9px 7px;font-size:12.5px;text-align:left;color:var(--ink);--hue:var(--slate)}
 .modes svg{width:20px;height:20px;flex:none;color:var(--hue)}
+/* The Georgian names are longer. Three of them still fit beside a scroll bar. */
+.panel:not(.mobile) .modes:lang(ka) button{padding:9px 5px;gap:4px;font-size:11.5px}
+.panel:not(.mobile) .modes:lang(ka) svg{width:17px;height:17px}
 .modes button[aria-checked=true]{border-color:var(--hue);background:color-mix(in srgb,var(--hue) 13%,var(--surface));box-shadow:inset 0 0 0 1px var(--hue)}
 .p-balanced{--hue:var(--green)!important}.p-streaming{--hue:var(--blue)!important}.p-strict{--hue:var(--violet)!important}
 .p-maximum{--hue:var(--red)!important}.p-custom{--hue:var(--amber)!important}.p-off{--hue:var(--slate)!important}
-.panel #description{margin:9px 0 6px;min-height:36px}
+.panel #description{margin:7px 0 4px;min-height:36px}
 #custom{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;margin:6px 0 8px;padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)}
 #custom label{display:flex;gap:8px;align-items:center;font-size:12.5px}
-.panel #apply{width:100%;margin:10px 0 8px;padding:11px;background:var(--surface);border-color:var(--strong-line);color:var(--ink)}
+.panel #apply{width:100%;margin:8px 0 6px;padding:11px;background:var(--surface);border-color:var(--strong-line);color:var(--ink)}
 .panel #apply.ready{background:var(--brand);border-color:var(--brand);color:var(--brand-ink)}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .pair button{font-weight:550;color:var(--muted)}
-.panel footer{text-align:center;font-size:11.5px;color:var(--muted);margin:12px 0 0}
+.panel footer{text-align:center;font-size:11.5px;color:var(--muted);margin:8px 0 0}
 .row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line);font-size:12.5px;overflow-wrap:anywhere}
 .row small{display:block;color:var(--muted);font-size:11.5px;margin-top:2px}
 .row button{padding:5px 10px;font-size:12px;flex:none}
@@ -96,7 +99,8 @@ input[type=checkbox]{accent-color:var(--brand);width:16px;height:16px;margin:0;f
 .panel.mobile .tabs button,.panel.mobile .pair button,.panel.mobile #apply{min-height:44px}
 .panel.mobile .check{padding:9px 0;font-size:14px}
 .panel.mobile .row button{min-height:36px;padding:6px 14px}
-@media(max-width:420px){.panel .modes{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:340px){.panel.mobile .metrics div{padding-left:6px}.panel.mobile .metrics div+div{margin-left:4px}.panel.mobile .metrics span{font-size:10.5px}}
+@media(max-width:420px){.panel.mobile .modes{grid-template-columns:repeat(2,1fr)}}
 
 /* ---------- Settings ---------- */
 .settings{min-height:100vh}
@@ -145,6 +149,7 @@ input[type=checkbox].switch:checked{background:var(--brand)}
 input[type=checkbox].switch:disabled{opacity:.5;cursor:default}
 @media(prefers-reduced-motion:reduce){.switch,.switch::after{transition:none}}
 /* Filter lists */
+.listbar+#searchHint{margin:-6px 0 14px}
 .listbar{display:flex;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
 .search{flex:1 1 260px;display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--surface);border-radius:var(--radius);padding:0 12px}
 .search svg{width:16px;height:16px;color:var(--muted);flex:none}
@@ -183,7 +188,7 @@ input[type=checkbox].switch:disabled{opacity:.5;cursor:default}
 #sites .row:first-child{border-top:0}
 #sites:empty::before,#sites .none{display:block;padding:16px 18px;color:var(--muted)}
 .banner{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:0 0 20px;padding:12px 16px;border-radius:12px;border:1px solid var(--amber);background:color-mix(in srgb,var(--amber) 12%,var(--surface))}
-.banner p{flex:1 1 300px;font-size:13px}.banner .actions{margin:0}
+.banner .said{flex:1 1 300px;min-width:0;font-size:13px}.banner ul{margin:8px 0 0;padding-left:18px;overflow-wrap:anywhere}.banner .first{color:var(--red);font-weight:650}.banner .actions{margin:0}
 .settings #status:not([hidden]){position:fixed;right:24px;bottom:24px;max-width:420px;padding:11px 15px;border-radius:var(--radius);background:var(--ink);color:var(--bg);font-size:13px;box-shadow:0 8px 24px rgb(0 0 0/.18);z-index:5}
 @media(max-width:820px){
   /* minmax(0,1fr): the scrolling section row must not widen the page. */

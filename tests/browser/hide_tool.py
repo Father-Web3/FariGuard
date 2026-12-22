@@ -10,7 +10,9 @@ PAGE = """<!doctype html><meta charset=utf-8><title>News</title><style>div{filte
 LOOK = "return [...document.querySelectorAll('section,#ad')].map(e=>getComputedStyle(e).display==='none'?'hidden':'shown').join()+' '+(document.documentElement.children.length-2)"
 HOVER = "return matchMedia('(hover: none)').matches"
 # What is pressed on a touch screen after the element, and what it leads to.
-TOUCH = {'hide': (['Hide'], 'shown,hidden 0'), 'larger': (['Larger', 'Hide'], 'hidden,shown 0'), 'cancel': (['Cancel'], 'shown,shown 0')}
+TOUCH = {'hide': (['Hide'], 'shown,hidden 0'), 'larger': (['Larger', 'Hide'], 'hidden,shown 0'), 'cancel': (['Cancel'], 'shown,shown 0'),
+         # Nothing that can be hidden: the label stays for a moment and says so.
+         'nothing': (['Hide'], 'shown,shown 1')}
 PLACES = {'Hide': 0, 'Larger': 1, 'Cancel': 2}
 
 
@@ -37,7 +39,8 @@ def run(touch, names):
             fox.driver.get(f'https://{name}.test/')
             check(fox.driver.execute_script(HOVER) == touch, f'{name}: {"a touch screen" if touch else "a mouse"}')
             fox.background("const [tab]=await browser.tabs.query({active:true});return browser.tabs.sendMessage(tab.id,{action:'pick',words:{}})")
-            click(200, 150)
+            fox.driver.execute_script('window.got=0;addEventListener("click",()=>{got++;})')
+            click(200, 150 if name != 'nothing' else 450)
             if not touch:
                 after('a click hides the element', 'shown,hidden 0')
                 continue
@@ -45,6 +48,10 @@ def run(touch, names):
             after(f'{name}: a tap only selects', 'shown,shown 2')
             for button in buttons:
                 click(*place(button, *fox.driver.execute_script('return [innerWidth,innerHeight]')))
+            if name == 'hide':  # a double tap
+                click(*place('Hide', *fox.driver.execute_script('return [innerWidth,innerHeight]')))
+                got = fox.driver.execute_script('return got')
+                check(got == 0, f'the second tap of a double tap stays off the page ({got})')
             after(f'{name}: then {", ".join(buttons)}', wanted)
 
 

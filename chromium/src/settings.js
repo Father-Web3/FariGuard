@@ -70,10 +70,22 @@ async function restart() {
 async function compare(code) {
   const {version}=chrome.runtime.getManifest();
   replaced=code!==version && (await chrome.management?.getSelf().catch(()=>null))?.installType==='development';
-  if(replaced && !trouble) banner(t('The files of Fari Guard were replaced, but the browser still runs part of the old version. Restart Fari Guard to finish. This page will close.'),[[t('Restart Fari Guard'),restart,true]]);
+  if(replaced && !trouble && !file && !conflict) settle();
 }
-function banner(text,actions=[]) {
+// The page has one banner. A question that is open goes before the notice about
+// replaced files, which comes back once it is answered.
+let conflict=false;
+function settle() {
+  if(file) review();
+  else if(replaced) banner(t('The files of Fari Guard were replaced, but the browser still runs part of the old version. Restart Fari Guard to finish. This page will close.'),[[t('Restart Fari Guard'),restart,true]]);
+  else banner('');
+}
+function banner(text,actions=[],lines=[]) {
   $('banner').hidden=!text;$('bannerText').textContent=text||'';
+  $('bannerList').hidden=!lines.length;
+  $('bannerList').replaceChildren(...lines.map(([line,first])=>{
+    const item=document.createElement('li');item.textContent=line;if(first) item.className='first';return item;
+  }));
   $('bannerActions').replaceChildren(...actions.map(([label,fn,primary])=>{
     const b=document.createElement('button');b.textContent=label;b.onclick=fn;if(primary) b.className='primary';return b;
   }));
@@ -90,7 +102,7 @@ function apply(r,action) {
   showBudget(r.rules);
   sites(r.config);
   const fresh=['info','import'].includes(action);
-  if(fresh) preview=null;
+  if(fresh) preview=file=null;
   if(!preview) {
     for(const k of flags) if(!waiting[k]) $(k).checked=r.config[k];
     fillDomains(r.config,!fresh && action!=='domains');
@@ -99,7 +111,8 @@ function apply(r,action) {
   for(const c of writers()) c.disabled=!loaded;
   if(r.recovery) banner(t('Fari Guard can’t read its saved settings right now. The built-in lists still protect you. Nothing can be changed until the settings can be read again, so none of them are lost.'),
     [[t('Try again'),()=>run('info'),true]]);
-  else if((fresh || trouble) && !replaced) banner('');
+  else if(fresh || trouble) {conflict=false;settle();}
+  else if(file && !conflict) review();
   trouble=!!r.recovery;
   compare(r.code);
 }
@@ -125,7 +138,8 @@ async function run(action,extras={}) {
   }
   if(key) waiting[key]--;
   apply(r,action);
-  if(action!=='info') note(t({update:'Domain list checked.',rollback:'Built-in domain list restored.',forget:'Site reset.',flag:'Saved.'}[action]||'Settings saved.'));
+  if(action==='update' && r.unchanged) note(Lang.join(t('Domain list checked.'),t('The malware list wasn’t updated: {why}.',{why:Lang.why(r.unchanged)})));
+  else if(action!=='info') note(t({update:'Domain list checked.',rollback:'Built-in domain list restored.',forget:'Site reset.',flag:'Saved.'}[action]||'Settings saved.'));
 }
 // Another Settings tab, or the toolbar button, changed something: show it.
 async function follow(changed) {
@@ -159,7 +173,7 @@ function sites(config) {
 for(const c of writers()) c.disabled=true;
 for(const k of flags) {
   $(k).onchange=()=>{
-    if(preview) {preview.add(k);return;}
+    if(preview) {preview.add(k);review();return;}
     if(loaded) run('flag',{key:k,value:$(k).checked});
   };
 }
@@ -169,13 +183,36 @@ $('save').onclick=()=>{
   if(preview) run('import',{...lists,flags:Object.fromEntries([...preview].map(k=>[k,$(k).checked]))});
   else run('domains',{...lists,was:base});
 };
-for(const k of ['update','rollback']) $(k).onclick=()=>run(k);
+for(const k of ['update','rollback']) $(k).onclick=async()=>{
+  $('update').disabled=$('rollback').disabled=true;
+  try {await run(k);} finally {$('update').disabled=$('rollback').disabled=false;}
+};
 $('export').onclick=()=>{
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([JSON.stringify(values(),null,2)],{type:'application/json'}));
   a.download='FariGuard-settings.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 };
 $('import').onclick=()=>$('file').click();
+// What the settings file changes, each switch by its own name. What stops a
+// warning comes first. file: what the review needs to know about it.
+const title=k=>$(k).closest('.setting').querySelector('b').textContent;
+const some=names=>names.slice(0,5).join(', ')+(names.length>5?'…':'');
+let file=null;
+function review() {
+  const first=[], rest=[];
+  for(const k of flags) if(preview.has(k) && $(k).checked!==saved[k])
+    (k==='malware' && !$(k).checked?first:rest).push(t($(k).checked?'Turns on: {name}':'Turns off: {name}',{name:title(k)}));
+  if(file.warned.length && (saved.malware || $('malware').checked)) first.push(t('Opens without a warning ({n}): {names}',{n:Lang.number(file.warned.length),names:some(file.warned)}));
+  for(const [k,label] of [['block','Block'],['allow','Allow']]) {
+    const {added,removed}=file[k];
+    if(added || removed) rest.push(t('{list}: {added} added, {removed} removed',{list:t(label),added:Lang.number(added),removed:Lang.number(removed)}));
+  }
+  if(!first.length && !rest.length) rest.push(t('This file changes nothing.'));
+  if(file.ignored.length) rest.push(t('Not taken from the file: {names}',{names:some(file.ignored.map(k=>flags.includes(k)?title(k):k))}));
+  banner(t('These imported settings are shown but not saved. Switches won’t save one by one until you decide.'),
+    [[t('Save settings'),()=>$('save').click(),true],[t('Discard'),()=>run('info')]],
+    [...first.map(line=>[line,true]),...rest.map(line=>[line])]);
+}
 $('file').onchange=async()=>{
   try{
     const f=$('file').files[0];
@@ -185,13 +222,17 @@ $('file').onchange=async()=>{
     // without a local choice. Switches it doesn't name keep their value.
     const named=flags.filter(k=>k in data && !['auto','documents'].includes(k));
     if(!named.every(k=>typeof data[k]==='boolean') || !editors.every(k=>typeof data[k]==='string')) throw Error();
+    const found=await browser.runtime.sendMessage({action:'review',block:data.block,allow:data.allow});
+    if(found.error) {note(Lang.said(found.error));return;}
+    // Named in the review: what the file has and Settings doesn't take from it.
+    const ignored=Object.keys(data).filter(k=>!named.includes(k) && !editors.includes(k) && data[k]!==saved[k]);
+    file={...found,ignored};
     preview=new Set(named);
     for(const k of named) $(k).checked=data[k];
     for(const k of editors) $(k).value=data[k];
-    banner(t('These imported settings are shown but not saved. Switches won’t save one by one until you decide.'),
-      [[t('Save settings'),()=>$('save').click(),true],[t('Discard'),()=>run('info')]]);
+    review();window.scrollTo(0,0);
   }catch{note(t('Invalid settings file.'));}
-  $('file').value='';
+  finally {$('file').value='';}
 };
 
 // ---------- Filter lists ----------
@@ -335,9 +376,10 @@ function showRules(r) {
 }
 function rulesConflict(custom) {
   $('customRules').scrollIntoView({block:'nearest'});window.scrollTo(0,0);
+  conflict=true;
   banner(t('My filters were changed in another Settings tab, so nothing was saved. Your text is still in the editor.'),
-    [[t('Replace them with my text'),()=>{banner('');shownRules=custom;saveRules();},true],
-     [t('Show the saved filters'),()=>{banner('');$('customRules').value=shownRules=custom;}]]);
+    [[t('Replace them with my text'),()=>{conflict=false;settle();shownRules=custom;saveRules();},true],
+     [t('Show the saved filters'),()=>{conflict=false;settle();$('customRules').value=shownRules=custom;}]]);
 }
 async function listAction(action,extra={}) {
   busy(true);acting=true;
@@ -386,7 +428,8 @@ $('rulesFile').onchange=async()=>{
   if(!f) return;
   $('rulesFile').value='';
   if(f.size>800000) return note(t('File too large.'));
-  const text=await f.text();
+  let text;
+  try {text=await f.text();} catch(e) {return note(Lang.said(e.message));}
   if(text.length>200000) return note(t('Limit 200,000 characters.'));
   $('customRules').value=text;note(t('Review your text and select Apply filters to save it.'));
 };
@@ -409,8 +452,9 @@ function words() {
 }
 $('language').onchange=async()=>{
   const next=$('language').value;
-  try {await Lang.use(next);} catch(e) {note(Lang.said(e.message));}
-  $('status').hidden=true;words();
+  try {if(!await Lang.use(next)) return;$('status').hidden=true;}
+  catch(e) {note(Lang.said(e.message));}
+  words();
 };
 // Another Settings tab changed it. Not storage.onChanged: the browser would
 // send this page a copy of everything that is saved, each time.
