@@ -1,6 +1,6 @@
 {
   "Reading this tab…": "Leyendo esta pestaña…",
-  "blocked": "bloqueados",
+  "blocked": "bloqueos",
   "popups": "emergentes",
   "links cleaned": "enlaces limpios",
   "Private window: Fari Guard blocks here too and keeps nothing after you close it. Site changes can only be saved from a normal window.": "Ventana privada: Fari Guard también bloquea aquí y no guarda nada al cerrarla. Los cambios del sitio solo se pueden guardar desde una ventana normal.",
@@ -88,7 +88,7 @@
   "Fari Guard is free and stays free. Donations are optional, help keep it updated and don’t unlock anything.": "Fari Guard es gratis y lo seguirá siendo. Los donativos son opcionales, ayudan a mantenerlo al día y no desbloquean nada.",
   "Support Father Lab": "Apoyar a Father Lab",
   "Found a site Fari Guard breaks, or an ad it misses?": "¿Fari Guard rompe un sitio o se le escapa un anuncio?",
-  "Report it on GitHub": "Avisa en GitHub",
+  "Report it on GitHub.": "Avisa en GitHub.",
   "Settings sections": "Secciones de ajustes",
   "Language": "Idioma",
   "Link to a filter list": "Enlace a una lista de filtros",
@@ -398,8 +398,8 @@
   "This file changes nothing.": "Este archivo no cambia nada.",
   "Turns on: {name}": "Se activa: {name}",
   "Turns off: {name}": "Se desactiva: {name}",
-  "Opens without a warning ({n}): {names}": "Se abre sin advertencia ({n}): {names}",
-  "{list}: {added} added, {removed} removed": "{list}: {added} añadidos, {removed} quitados",
+  "Opens without a warning ({n}): {names}": "Se abre sin aviso ({n}): {names}",
+  "{list}: {added} added, {removed} removed": "{list}: se añaden {added}, se quitan {removed}",
   "Not taken from the file: {names}": "No se toma del archivo: {names}",
   "The files of Fari Guard were replaced, but the browser still runs part of the old version. Restart Fari Guard to finish. This page will close.": "Se han reemplazado los archivos de Fari Guard, pero el navegador aún ejecuta parte de la versión anterior. Reinicia Fari Guard para terminar. Esta página se cerrará.",
   "Restart Fari Guard": "Reiniciar Fari Guard"
