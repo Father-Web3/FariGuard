@@ -7,6 +7,8 @@
 //   uses(host)           whether the lists in use block this host
 //   pass(ms)             time goes by, and alarms go off when they are due
 //   restart()            the browser starts again with the same storage
+//   upgrade(files)       so does a newer Fari Guard with these lists inside
+//   db                   what is in storage
 //   serve                address: text, a status number, or null for no connection
 //   asked, next()        what was downloaded, and when the next alarm is due
 const assert=require('node:assert/strict');
@@ -90,10 +92,15 @@ module.exports=(test,start)=>{
   });
 
   test('daily check: the next right copy follows a built-in one with a date far ahead',async t=>{
-    const now=Date.now(), g=await start({now,files:packaged(LATER,'ahead')});
-    for(const k of builtIn) g.serve[lists[k].url]=lists[k].text(now,hostOf(k,'right'));
-    await g.pass(2*DAY);
-    await each(t,builtIn,kind=>assert.equal(inUse(g,kind),'right'));
+    await each(t,builtIn,async kind=>{
+      const now=Date.now(), {file,url,text}=lists[kind], g=await start({now,files:{...packaged(now-DAY),[file]:text(LATER,hostOf(kind,'ahead'))}});
+      for(const copy of ['next','right']) {
+        g.serve[url]=text(now+g.moved(),hostOf(kind,copy));await g.pass(DAY);
+        assert.equal(inUse(g,kind),copy);
+      }
+      await g.restart();assert.equal(inUse(g,kind),'right','after a restart');
+      await g.pass(2*DAY);await g.upgrade(packaged(now+3*DAY));assert.equal(inUse(g,kind),'packaged','a newer version with the date put right');
+    });
   });
 
   test('daily check: a normal copy follows a much longer one, within three days',async t=>{
@@ -124,11 +131,35 @@ module.exports=(test,start)=>{
     await each(t,back,kind=>assert.equal(g.copy(kind),'first'));
   });
 
+  test('a list that went back below the built-in version stays there, until a newer Fari Guard brings a newer one',async t=>{
+    const now=Date.now(), g=await start({now,files:packaged(now-DAY)});
+    for(const k of builtIn) g.serve[lists[k].url]=lists[k].text(now-6*DAY,hostOf(k,'first'));
+    await g.pass(3*DAY);
+    for(const kind of builtIn) assert.equal(inUse(g,kind),'first',kind);
+    await g.restart();
+    await t.test('after a browser restart',()=>{for(const kind of builtIn) assert.equal(inUse(g,kind),'first',kind);});
+    await g.upgrade(packaged(now-DAY));
+    await t.test('after a new version with the same lists',()=>{for(const kind of builtIn) assert.equal(inUse(g,kind),'first',kind);});
+    for(const k of builtIn) g.serve[lists[k].url]=lists[k].text(now-5*DAY,hostOf(k,'next'));
+    await g.pass(DAY);
+    await t.test('its next version is used at once',()=>{for(const kind of builtIn) assert.equal(inUse(g,kind),'next',kind);});
+    await g.upgrade(packaged(now+3*DAY));
+    await t.test('a newer built-in copy',()=>{for(const kind of builtIn) assert.equal(inUse(g,kind),'packaged',kind);});
+  });
+
   // ---------- What must stay as it is ----------
   test('a new version of Fari Guard: its built-in copy follows a longer one from before',async()=>{
     const now=Date.now(), kinds=builtIn.filter(k=>lists[k].name), g=await start({now,files:packaged(now-DAY),db:{filters:{custom:'',off:{},links:{},
       lists:Object.fromEntries(kinds.map(k=>[lists[k].name,lists[k].text(now-4*DAY,hostOf(k,'long'),3000)])),dates:Object.fromEntries(kinds.map(k=>[lists[k].name,now-4*DAY]))}}});
     for(const kind of kinds) assert.equal(inUse(g,kind),'packaged',kind);
+  });
+
+  test('lists saved by an earlier version stay in use, as they were saved',async()=>{
+    const now=Date.now(), text=k=>lists[k].text(now-DAY,hostOf(k,'first')), named=builtIn.filter(k=>lists[k].name);
+    const filters={custom:'||mine.test^',off:{},links:{},lists:Object.fromEntries(named.map(k=>[lists[k].name,text(k)])),dates:Object.fromEntries(named.map(k=>[lists[k].name,now-DAY]))};
+    const g=await start({now,files:packaged(now-3*DAY),db:{list:text('HaGeZi Light'),malware:text('the malware list'),filters:structuredClone(filters)}});
+    for(const kind of builtIn) assert.equal(inUse(g,kind),'first',kind);
+    assert.ok(g.uses('mine.test'));assert.deepEqual(g.db.filters,filters);
   });
 
   test('one old or half-empty copy in between changes nothing',async()=>{
@@ -190,8 +221,9 @@ module.exports=(test,start)=>{
       const g=await ready();
       g.publish(g.now(),'next');g.serve[lists[down].url]=503;await g.pass(DAY);
       for(const kind of all) assert.equal(g.has(kind,'next'),kind!==down,kind);
-      g.publish(g.now(),'next',[down]);await g.pass(6*HOUR);
+      g.publish(g.now(),'next',[down]);g.asked.length=0;await g.pass(6*HOUR);
       assert.ok(g.has(down,'next'),'it is up to date again');
+      assert.deepEqual(g.asked,[lists[down].url],'and only it was asked');
     });
   });
 

@@ -405,7 +405,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     recalled=!!local && await recall(local);
     let all=null;
     if(local && !recalled) {
-      all=await readStored([0,150,600],['config','wake','prepared','filters','list','malware','dnr']);
+      all=await readStored([0,150,600],['config','wake','prepared','filters','list','malware','dnr','checks']);
       unreadable=!all;
     }
     config=normalize({...config,...(all||local)?.config});
@@ -439,7 +439,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   }
   // Starts from the saved texts: after an install or update, and whenever
   // the record doesn't fit.
-  async function rebuild({filters,wake,prepared,list,malware,dnr}) {
+  async function rebuild({filters,wake,prepared,list,malware,dnr,checks}) {
     const packaged=await kit().catch(()=>null);
     packagedId=packaged?.id||'';
     pack={...packaged?.domains,source:'built in'};danger={...packaged?.hosts,source:'built in'};
@@ -451,13 +451,14 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       const t=Feeds.readMalware(await read('malware.txt'));
       danger={updated:t.updated,count:t.set.size,source:'built in',set:t.set};
     } catch(e) {console.warn('Malware list unusable',e.message);}
+    const known=[pack.version,danger.updated], over=checks?.over||{};
     if(malware) try {
       const t=Feeds.readMalware(malware);
-      if(t.updated>danger.updated) danger={updated:t.updated,count:t.set.size,source:'downloaded',set:t.set};
+      if(Feeds.keeps(t.updated,danger.updated,over.malware,known)) danger={updated:t.updated,count:t.set.size,source:'downloaded',set:t.set};
     } catch(e) {console.warn('Malware list unusable',e.message);}
     if(list) try {
       const t=Engine.list(list);
-      if(t.version>=pack.version) pack={version:t.version,count:t.set.size,source:'downloaded',set:t.set};
+      if(t.version===pack.version || Feeds.keeps(t.version,pack.version,over.HaGeZi,known)) pack={version:t.version,count:t.set.size,source:'downloaded',set:t.set};
     } catch {}
     // What Settings shows about Chrome's rules until the first sync finishes.
     if(dnr?.slots) dnrInfo={...dnrInfo,used:Object.values(dnr.slots).reduce((n,x)=>n+(x.size?.total||0),dnr.zeroCount||0),
@@ -506,7 +507,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     const was=saved, {filters,wake}=await db.get(['filters','wake']);
     const next=current(filters,wake), full=await whole(next);
     if(writing || saved!==was) return;
-    const plain=({custom,dates,off,links})=>[custom,dates,off,links];
+    const plain=({custom,dates,off,links,over={}})=>[custom,dates,off,links,over];
     const found=Feeds.facts(full,describe);
     if(equal(plain(next),plain(saved)) && equal(found,facts)) return;
     repairing=(async()=>{
@@ -978,18 +979,51 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   }
 
   // ---------- Lists and updates ----------
+  const DAY=86400000;
   async function schedule() {
     await api.alarms.clear('list');
-    if(!config.auto) return;
+    if(!config.auto) return db.remove(['retry']);
     const now=Date.now(), {nextUpdate}=await db.get('nextUpdate');
     const when=Number.isFinite(nextUpdate)?Math.min(now+86400000,Math.max(now+1000,nextUpdate)):now+86400000;
     await db.set({nextUpdate:when});
     api.alarms.create('list',{when,periodInMinutes:1440});
   }
-  async function refreshMalware() {
-    const text=await Feeds.downloadMalware(), next=Feeds.readMalware(text);
-    if(next.updated<=danger.updated) return;
-    await swap('danger',{updated:next.updated,count:next.set.size,source:'downloaded',set:next.set},{malware:text});
+  // After a check: the next one a day later, or sooner for the lists that
+  // couldn't be downloaded, after 1, 2 and 4 hours. retry: those lists, the
+  // tries so far, and when the daily check is due.
+  async function plan(failed,last) {
+    if(!config.auto) return;
+    const now=Date.now(), tries=last?.tries||0, daily=last?.daily>now?last.daily:now+DAY;
+    const soon=failed.length && tries<3?now+3600000*2**tries:0, when=soon && soon<daily?soon:daily;
+    if(when===daily) await db.remove(['retry']);
+    await db.set({nextUpdate:when,...(when===daily?{}:{retry:{names:failed,tries:tries+1,daily}})});
+    if(config.auto) api.alarms.create('list',{when,periodInMinutes:1440});
+  }
+  // refused: since when a list's publisher has served a copy that looks wrong.
+  // over: the packaged version that the saved domain or malware list replaced.
+  const loadChecks=once(async()=>{
+    const {checks}=await db.get('checks');
+    return {refused:{...checks?.refused},over:{...checks?.over}};
+  });
+  // Runs with these, and saves them when they changed.
+  async function judged(work) {
+    writable();
+    const checks=await loadChecks(), before=JSON.stringify(checks);
+    try {return await work(checks);}
+    finally {if(JSON.stringify(checks)!==before) await db.set({checks}).catch(e=>console.warn('Refused lists not saved',e.message));}
+  }
+  // The versions of the packaged domain and malware lists.
+  const shipped=once(async()=>{
+    const {domains,hosts}=await kit().catch(()=>({}));
+    return {HaGeZi:domains?.version || Dnr.trustedDomains(await read('light.txt')).version,
+      malware:hosts?.updated || Feeds.readMalware(await read('malware.txt')).updated};
+  });
+  async function refreshMalware(checks) {
+    const text=await Feeds.downloadMalware(), next=Feeds.readMalware(text), built=await shipped();
+    if(next.updated===danger.updated) {delete checks.refused.malware;return;}
+    if(!Feeds.takes('malware',next.updated,danger.updated,Object.values(built),checks.refused)) return;
+    checks.over.malware=Feeds.surpassed(built.malware,Object.values(built));
+    await swap('danger',{updated:next.updated,count:next.set.size,source:'downloaded',set:next.set},{malware:text,checks});
   }
   // Uses another domain or malware list, saved together with the record.
   async function swap(which,next,extra) {
@@ -1001,8 +1035,10 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     catch(e) {put(before);throw e;}
     compile();
   }
-  const update=reset=>changing(()=>updateDomains(reset));
-  async function updateDomains(reset=false) {
+  // only: just these two lists or one of them. failed gets the names of those
+  // that couldn't be downloaded.
+  const update=(reset,only,failed)=>changing(()=>judged(checks=>updateDomains(checks,reset,only,failed)));
+  async function updateDomains(checks,reset=false,only=['HaGeZi','malware'],failed=[]) {
     writable();
     if(updating) throw Error('Update in progress');
     updating=true;
@@ -1011,16 +1047,20 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
         const t=Dnr.trustedDomains(await read('light.txt'));
         await swap('pack',{version:t.version,count:t.set.size,source:'built in',set:t.set});
         await db.remove(['list']);
+        delete checks.over.HaGeZi;delete checks.refused.HaGeZi;
       }
       else {
-        const domains=(async()=>{
+        const note=name=>e=>{if(e.download) failed.push(name);throw e;};
+        const domains=!only.includes('HaGeZi')?null:(async()=>{
           const raw=await Feeds.readBase();
           const candidate=Engine.list(raw);
-          if(candidate.version<pack.version) throw Error('Older list rejected');
-          if(candidate.version===pack.version) return;
-          await swap('pack',{version:candidate.version,count:candidate.set.size,source:'downloaded',set:candidate.set},{list:raw});
-        })();
-        const malware=config.malware?refreshMalware().catch(e=>console.warn('Malware list unchanged',e.message)):null;
+          if(candidate.version===pack.version) {delete checks.refused.HaGeZi;return;}
+          const built=await shipped();
+          if(!Feeds.takes('HaGeZi',candidate.version,pack.version,Object.values(built),checks.refused)) throw Error('Older list rejected');
+          checks.over.HaGeZi=Feeds.surpassed(built.HaGeZi,Object.values(built));
+          await swap('pack',{version:candidate.version,count:candidate.set.size,source:'downloaded',set:candidate.set},{list:raw,checks});
+        })().catch(note('HaGeZi'));
+        const malware=config.malware && only.includes('malware')?refreshMalware(checks).catch(note('malware')).catch(e=>console.warn('Malware list unchanged',e.message)):null;
         const [result]=await Promise.allSettled([domains,malware]);
         if(result.status==='rejected') {compile();await sync();throw result.reason;}
       }
@@ -1097,7 +1137,8 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
         const alone=personalOnly(m.custom);
         if(alone) {await commit(alone.next,alone.change,alone.stats);return await report();}
       }
-      const {index,next,unchanged}=await Feeds.edit(await whole(),m,{failures});
+      const texts=await whole();
+      const {index,next,unchanged}=await judged(({refused})=>Feeds.edit(texts,m,{failures},refused));
       if(!unchanged) await commit(next,await changed(next,index),index.stats);
       return await report();
     } finally {writing=false;}
@@ -1107,22 +1148,24 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     const found=Feeds.facts(next,describe), index=await indexFor(next,found,failures);
     return {rules:Filters.join(own(failures.Personal?'':next.custom),index.index),facts:found,failures,base:index};
   }
-  async function refreshLists(scheduled=false) {
+  async function refreshLists(scheduled=false,only) {
     writable();
     if(repairing) await repairing.catch(()=>{});
     if(writing) throw Error('Another filter update is running');
     writing=true;
     try {
-      const {index,next,errors,updated}=await Feeds.refresh(await whole(),{failures},undefined,scheduled?()=>!config.auto:undefined);
+      const texts=await whole();
+      const {index,next,errors,failed,updated}=await judged(({refused})=>
+        Feeds.refresh(texts,{failures},undefined,scheduled?()=>!config.auto:undefined,{refused,only}));
       if(updated.length) {
         try {await commit(next,await changed(next,index),index.stats);}
         catch(e) {
           // Too many rules for Chrome, or not saved: keep the copies in use.
           for(const name of updated) errors[name]=e.message.replace(/\.$/,'');
-          return {...await report(),errors,updated:[]};
+          return {...await report(),errors,failed,updated:[]};
         }
       }
-      return {...await report(),errors,updated};
+      return {...await report(),errors,failed,updated};
     } finally {writing=false;}
   }
   api.alarms.onAlarm.addListener(a=>whenReady(async()=>{
@@ -1133,9 +1176,12 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     }
     if(a.name==='recover') return recover();
     if(a.name!=='list' || unreadable || !config.auto) return;
-    await db.set({nextUpdate:Date.now()+86400000});
-    await update().catch(e=>console.warn('List unchanged',e.message));
-    if(config.auto) await refreshLists(true).catch(e=>console.warn('Lists unchanged',e.message));
+    // A check that is cut short is followed by a full one a day later.
+    const {retry}=await db.get('retry'), failed=[];
+    await db.set({nextUpdate:Date.now()+DAY});await db.remove(['retry']);
+    await update(false,retry?.names,failed).catch(e=>console.warn('List unchanged',e.message));
+    if(config.auto) await refreshLists(true,retry?.names).then(r=>failed.push(...r.failed),e=>console.warn('Lists unchanged',e.message));
+    await plan(failed,retry);
   }));
   const info=()=>({version:pack.version || 'Unavailable',count:pack.count || 0,config,platform:'chromium',
     malware:{count:danger.count || 0,updated:danger.updated,source:danger.source},scams:facts.scams,rules:dnrInfo,recovery:unreadable});

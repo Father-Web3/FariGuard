@@ -13,9 +13,10 @@ const packagedSets={easylist:'easylist.txt',easyprivacy:'easyprivacy.txt',georgi
 const stored=v=>Array.isArray(v)?v.map(stored):v && typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,stored(v[k])])):v;
 
 module.exports=async function start({now,files,db={}}) {
-  let moved=0, listeners;
+  let moved=0, listeners, version=1;
   const alarms=new Map(), asked=[], serve={}, clock=()=>now+moved, dynamic=new Map(), session=new Map(), sets=new Set(['core',...Object.keys(packagedSets)]);
-  const lines=Object.fromEntries(Object.entries(packagedSets).map(([set,file])=>[set,new Set(files[file].split('\n').map(l=>l.replace(/^\|\||\^$/g,'')))]));
+  const read=()=>Object.fromEntries(Object.entries(packagedSets).map(([set,file])=>[set,new Set(files[file].split('\n').map(l=>l.replace(/^\|\||\^$/g,'')))]));
+  let lines=read();
   const event=k=>({addListener:fn=>{listeners[k]=fn;}});
   const update=map=>async({removeRuleIds=[],addRules=[]})=>{
     for(const id of removeRuleIds) map.delete(id);
@@ -24,7 +25,7 @@ module.exports=async function start({now,files,db={}}) {
   const area=data=>({get:async keys=>structuredClone(Object.fromEntries([].concat(keys).filter(k=>k in data).map(k=>[k,data[k]]))),
     set:async o=>{Object.assign(data,stored(structuredClone(o)));},remove:async keys=>{for(const k of [].concat(keys)) delete data[k];}});
   const chrome={
-    runtime:{id:'ext',getManifest:()=>({version:'1.0'}),getURL:f=>page+f,onMessage:event('message'),onInstalled:event('installed'),onStartup:event('startup'),sendMessage:async()=>{}},
+    runtime:{id:'ext',getManifest:()=>({version:version+'.0'}),getURL:f=>page+f,onMessage:event('message'),onInstalled:event('installed'),onStartup:event('startup'),sendMessage:async()=>{}},
     storage:{local:area(db)},
     declarativeNetRequest:{updateDynamicRules:update(dynamic),updateSessionRules:update(session),getDynamicRules:async()=>[...dynamic.values()],getEnabledRulesets:async()=>[...sets],
       updateEnabledRulesets:async({enableRulesetIds,disableRulesetIds})=>{for(const x of enableRulesetIds) sets.add(x);for(const x of disableRulesetIds) sets.delete(x);},
@@ -77,8 +78,13 @@ module.exports=async function start({now,files,db={}}) {
     moved=end;
   }
   // allow, block or warn, as in tests/shared/decisions.json.
-  const does=(url,type)=>outcome(winner([...dynamic.values()],{url,type,site:'news.test'}),url);
+  const does=(url,type)=>{
+    const rule=winner([...dynamic.values()],{url,type,site:'news.test'});
+    return !rule && type!=='main_frame' && sets.has('malware') && lines.malware.has(new URL(url).hostname)?'block':outcome(rule,url);
+  };
   await restart();
-  return {send,pass,restart,serve,asked,moved:()=>moved,next:()=>Math.min(...[...alarms.values()].map(a=>a.when)),
+  // A newer Fari Guard with these lists takes over.
+  const upgrade=next=>{files=next;lines=read();version++;return restart();};
+  return {send,pass,restart,upgrade,db,serve,asked,moved:()=>moved,next:()=>Math.min(...[...alarms.values()].map(a=>a.when)),
     does,uses:host=>[...sets].some(set=>lines[set]?.has(host)) || does('https://'+host+'/x.js','script')==='block'};
 };
