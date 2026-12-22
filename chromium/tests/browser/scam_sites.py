@@ -65,7 +65,7 @@ def anyway(chrome, host):
 
 with Chrome(PAGES) as chrome:
     print('Chrome', chrome.version)
-    chrome.news, chrome.settings = chrome.context.new_page(), chrome.open('settings.html')
+    chrome.news, chrome.settings = chrome.context.new_page(), chrome.open('settings.html#lists')
     chrome.pages[LISTS['Georgian'][1]] = copy(chrome.package, 'Georgian', 'today') + ''.join(f'||{h}^$document\n' for h in BROAD)
     print('Settings says:', update(chrome))
     opened = {host: visit(chrome, host) for host in [*BROAD.values(), 'gov.ge']}

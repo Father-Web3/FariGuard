@@ -26,7 +26,8 @@ Use one ad blocker at a time.
 | `src/causes.js` | Ranks the rows in Fix this site, the most likely cause first, and says what allowing one lets through. |
 | `src/backup.js`, `src/restore.js` | Check a settings file, and show in Settings what it changes. |
 | `src/report.js` | Writes the text for Report a problem. |
-| `src/compat.js` | The `browser.*` API the pages use, made from `chrome.*`. |
+| `src/compat.js` | The `browser.*` API the worker and the warning page use, made from `chrome.*`. |
+| `src/opening.js` | What the popup and Settings ask the worker when they open. |
 | `build.js` | Builds `dist/unpacked/`, `dist/FariGuard-chromium.zip` and `dist/SHA256SUMS`. |
 | `tests/dnr.test.js` | Unit tests for the rules and for lists added by link. |
 | `tests/worker.test.js` | The service worker against a stand-in for Chrome: inherited profiles, a save failing at every step, unreadable settings, the filter behind each block. |

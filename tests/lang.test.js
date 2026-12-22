@@ -13,16 +13,16 @@ const values=text=>[...text.matchAll(/\{\w+\}/g)].map(m=>m[0]).sort();
 const forms=entry=>typeof entry==='string'?[entry]:Object.values(entry);
 
 // lang.js in a page: a document without text, and the files of one build.
-function page({saved,hint,offer,dir='extension',broken}={}) {
+function page({saved,hint,offer,dir='extension',broken,kept,version='1.0'}={}) {
   const scripts=[];
-  const later=[], fetched=[], store={...(saved?{language:saved}:{}),...(offer?{offer}:{})}, local=new Map(hint?[['language',hint]]:[]);
+  const later=[], fetched=[], store={...(saved?{language:saved}:{}),...(offer?{offer}:{})}, local=new Map([...(hint?[['language',hint]]:[]),...(kept?[['words',kept]]:[])]);
   const root={style:{},lang:'en'};
   const context=vm.createContext({console,Intl,setTimeout:fn=>later.push(fn),location:{reload:()=>later.push('reload')},NodeFilter:{SHOW_TEXT:4},BroadcastChannel:class {postMessage() {}},...(broken?{console:{warn() {}}}:{}),
-    localStorage:{getItem:k=>local.get(k)??null,setItem:(k,v)=>local.set(k,v)},
+    localStorage:{getItem:k=>local.get(k)??null,setItem:(k,v)=>local.set(k,v),removeItem:k=>local.delete(k)},
     document:{documentElement:root,createTreeWalker:()=>({nextNode:()=>false}),querySelectorAll:()=>[],getElementById:()=>null,createElement:tag=>({tag}),
       body:{matches:()=>true,append:e=>scripts.push(e.src)}},
-    fetch:async name=>{fetched.push(name);if(broken) throw Error('unreadable');return {json:async()=>JSON.parse(fs.readFileSync(dir+'/'+name,'utf8'))};},
-    browser:{storage:{local:{get:async()=>store,set:async v=>{Object.assign(store,v);}}}}});
+    fetch:async name=>{fetched.push(name);if(broken) throw Error('unreadable');return {text:async()=>fs.readFileSync(dir+'/'+name,'utf8')};},
+    browser:{runtime:{getManifest:()=>({version})},storage:{local:{get:async()=>store,set:async v=>{Object.assign(store,v);}}}}});
   vm.runInContext(fs.readFileSync(dir+'/lang.js','utf8')+';globalThis.Lang=Lang;',context);
   return {Lang:context.Lang,fetched,store,local,root,later,scripts};
 }
@@ -116,6 +116,28 @@ test('the page’s own note of the language is only a shortcut: the saved choice
   await same.Lang.ready;await same.later[0]();assert.equal(same.later.length,1);
   const changed=page({saved:'ru',hint:'ru'});
   await changed.Lang.ready;await changed.Lang.use('fr');await changed.later[0]();assert.equal(changed.later.length,1);assert.equal(changed.Lang.code,'fr');
+});
+
+test('the next page has the texts of the language at once, without its file',async()=>{
+  const first=page({saved:'ka',hint:'ka'});
+  await first.Lang.ready;
+  const kept=first.local.get('words'), remove=words('ka').Remove;
+  const next=page({saved:'ka',hint:'ka',kept,broken:true});
+  assert.equal(next.Lang.t('Remove'),remove,'before anything is awaited');assert.ok(!next.root.style.visibility);
+  await next.Lang.ready;assert.deepEqual(next.fetched,[]);
+  // Another version, another language, or damaged: the file is read, and kept.
+  for(const other of [kept.replace('1.0','0.9'),kept.replace(' ka',' de'),kept.slice(0,300),'1.0 ka\nnull','{']) {
+    const p=page({saved:'ka',hint:'ka',kept:other});
+    assert.equal(p.root.style.visibility,'hidden');
+    await p.Lang.ready;
+    assert.equal(p.Lang.t('Remove'),remove);assert.deepEqual(p.fetched,['language-ka.json']);assert.equal(p.local.get('words'),kept);
+  }
+  // Same version, other texts, as in an unpacked copy: the page after that has them.
+  const old=page({saved:'ka',hint:'ka',kept:kept.replace(remove,'x')});
+  await old.Lang.ready;assert.equal(old.Lang.t('Remove'),'x');
+  await old.later[1]();assert.equal(old.local.get('words'),kept);
+  // English keeps none.
+  await next.Lang.use('en');assert.equal(next.local.has('words'),false);
 });
 
 test('a language that is gone, or can’t be read, leaves English',async()=>{

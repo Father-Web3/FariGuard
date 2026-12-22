@@ -47,7 +47,10 @@ with Fox(pages, change=change, storage=storage) as fox:
     def popup(site, button):
         fox.driver.get(f'http://{site}.test/')
         who = fox.open('popup.html', active=False)
-        fox.until(lambda: fox.page(who, f"return !document.getElementById('sitePanel').hidden && !!({button})"))
+        fox.until(lambda: fox.page(who, "return !document.getElementById('sitePanel').hidden"))
+        if 'saved' in button:
+            fox.page(who, "document.getElementById('repair').click()")
+        fox.until(lambda: fox.page(who, f'return !!({button})'))
         twice(who, button)
         fox.until(lambda: not fox.background("return (await browser.tabs.query({})).some(t=>t.url?.includes('popup.html'))"), 5)
         time.sleep(0.5)

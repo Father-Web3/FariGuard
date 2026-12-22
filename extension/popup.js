@@ -2,6 +2,34 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const api=browser, t=Lang.t;
+// The background page runs in the same process, so when this page opens, calling
+// it is faster than a message. A private window can't, and sends one.
+const ask=async m=>{
+  const answer=browser.extension.getBackgroundPage()?.answer;
+  return answer?structuredClone(await answer(m)):browser.runtime.sendMessage(m);
+};
+// The popup acts on the page in its own window. On Firefox for Android it is
+// a full screen sheet, and the active tab can be the popup itself: only there,
+// use the web page the person was on, private or not like the popup.
+const web=t=>/^https?:/.test(t?.url||'');
+const android=Promise.resolve(api.runtime.getPlatformInfo?.()).then(info=>info?.os==='android').catch(()=>false);
+async function pageTab() {
+  const [tab]=await api.tabs.query({active:true,currentWindow:true});
+  if(web(tab) || !await android) return tab;
+  const others=(await api.tabs.query({active:true})).filter(web);
+  return others.find(t=>!!t.incognito===!!tab?.incognito)||others[0]||tab;
+}
+// The tab, and what the background knows about its page. It gets the tab with
+// the question, so it doesn't have to look for it again. Asked before the rest
+// of this file runs, so the answer is there sooner.
+async function look() {
+  const tab=await pageTab();
+  if(!web(tab)) return {};
+  const {id,url,incognito}=tab;
+  return {tab,data:await ask({action:'read',id,tab:{url,incognito}})};
+}
+const opened=look();
+opened.catch(()=>{});
 // The texts in these tables are translated where they are shown.
 const help={
   balanced:'Block known ads, trackers and selected ad placements.',
@@ -66,7 +94,12 @@ async function change(action,extra) {
   try {await send(action,extra);await api.tabs.reload(id);window.close();}
   catch(e){changing=false;message(Lang.said(e.message));}
 }
+// Fix this site is drawn when it is opened. causes.js loads after this file,
+// because nothing before that needs it.
+let fix;
+const parsed=new Promise(done=>document.addEventListener('DOMContentLoaded',done,{once:true}));
 function view(repair) {
+  if(repair) {parsed.then(fix).catch(e=>message(Lang.said(e.message)));fix=undefined;}
   $('protect').setAttribute('aria-pressed',String(!repair));$('repair').setAttribute('aria-pressed',String(repair));
   $('protection').hidden=repair;$('troubleshoot').hidden=!repair;
 }
@@ -107,17 +140,6 @@ $('pick').onclick=async()=>{
   try {await api.tabs.sendMessage(id,{action:'pick',words},{frameId:0});window.close();}
   catch {message(t('Reload the page first. Firefox restricts extensions on some sites.'));}
 };
-// The popup acts on the page in its own window. On Firefox for Android it is
-// a full screen sheet, and the active tab can be the popup itself: only there,
-// use the web page the person was on, private or not like the popup.
-const web=t=>/^https?:/.test(t?.url||'');
-const android=Promise.resolve(api.runtime.getPlatformInfo?.()).then(info=>info?.os==='android').catch(()=>false);
-async function pageTab() {
-  const [tab]=await api.tabs.query({active:true,currentWindow:true});
-  if(web(tab) || !await android) return tab;
-  const others=(await api.tabs.query({active:true})).filter(web);
-  return others.find(t=>!!t.incognito===!!tab?.incognito)||others[0]||tab;
-}
 android.then(yes=>{if(yes) document.body.classList.add('mobile');});
 // What blocked a row: each list or setting, with the filter or domain in it.
 function causes(parent,row) {
@@ -152,13 +174,27 @@ function showRows(data) {
     if(likely) b.className='primary';
   }
 }
+// Everything in Fix this site: what was blocked, and the saved exceptions.
+function drawFix(data,locked) {
+  showRows(data);
+  if(data.rules.length) text($('saved'),t('Saved exceptions'),'h3');
+  for(const k of data.rules) {
+    const item=text($('saved'),'','div');item.className='row';
+    const blocked=data.blocks.includes(k);
+    text(item,(blocked?t('Blocked')+' · ':'')+typed(k),'b');
+    if(!blocked) button(item,t('Block'),()=>change('block',{key:k})).disabled=locked;
+    button(item,t('Remove'),()=>change('remove',{key:k})).disabled=locked;
+  }
+}
 async function load() {
-  const tab=await pageTab();
-  if(!web(tab)) throw Error('Fari Guard isn’t available on this page. Open a regular website and try again.');
-  id=tab.id;
-  const data=await send('read'), {origin,pathname}=new URL(tab.url);site=data.site;
+  const {tab,data}=await opened;
+  if(!tab) throw Error('Fari Guard isn’t available on this page. Open a regular website and try again.');
+  if(data?.error) throw Error(data.error);
+  const {origin,pathname}=new URL(tab.url);
+  id=tab.id;site=data.site;
   about={site,family:data.family,mode:data.mode,rows:data.rows,address:origin+pathname};
   await Lang.ready;
+  if(data.test) await parsed;
   message('');$('sitePanel').hidden=false;$('domain').textContent=site;
   for(const k of ['blocked','popups','cleaned']) $(k).textContent=Lang.number(data[k]);
   $('list').textContent=data.count?t('{n} blocked domains, filtered on this device',{n:Lang.number(data.count)}):t('Domain list unavailable');
@@ -186,6 +222,7 @@ async function load() {
   // per-type checkboxes created above included.
   if(locked) for(const control of $('protection').querySelectorAll('select,input,button')) control.disabled=true;
   saved={mode:data.mode,clean:data.clean,family:$('family').checked,types:data.types};pending();
+  fix=()=>drawFix(data,locked);
   if(data.test) {
     view(true);const trial=$('trial');
     const what=typed(data.test.key);
@@ -199,15 +236,6 @@ async function load() {
       text(trial,what+' · '+(data.test.until?t('until {time}',{time:Lang.time(data.test.until)}):t('this tab')));
       button(trial,t('Keep on site'),()=>change('keep')).disabled=locked;button(trial,t('Undo'),()=>change('undo'));
     }
-  }
-  showRows(data);
-  if(data.rules.length) text($('saved'),t('Saved exceptions'),'h3');
-  for(const k of data.rules) {
-    const item=text($('saved'),'','div');item.className='row';
-    const blocked=data.blocks.includes(k);
-    text(item,(blocked?t('Blocked')+' · ':'')+typed(k),'b');
-    if(!blocked) button(item,t('Block'),()=>change('block',{key:k})).disabled=locked;
-    button(item,t('Remove'),()=>change('remove',{key:k})).disabled=locked;
   }
 }
 load().catch(async e=>{await Lang.ready;message(Lang.said(e.message));});

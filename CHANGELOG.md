@@ -13,6 +13,7 @@
 - **Report a problem** writes a GitHub report with the version, the browser, the lists in use and what was blocked. You see all of it first, and the site isn't named unless you tick the box.
 - **Frames that stay as they are.** Firefox lets no extension into frames from `data:` and `blob:` addresses, or into sandboxed ones without an address.
 - **Tested in Firefox 140 too**, the oldest version Fari Guard supports, with every change and release.
+- **The popup and Settings open faster.** Settings by about 5 ms and the popup by about 2 ms. Another language no longer waits for its file each time.
 
 ## 0.6.1 · December 22, 2026
 

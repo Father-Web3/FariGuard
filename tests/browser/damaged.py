@@ -63,7 +63,7 @@ with Fox({'news.test/': PAGE}) as fox:
         fox.background("return (await browser.runtime.getPlatformInfo()).os")
         driver.get('https://news.test/')
         loaded = driver.execute_async_script('look(arguments[0]).then(arguments[1])', HOSTS)
-        settings = fox.page(fox.open('settings.html'), SETTINGS.replace('API', 'browser'))
+        settings = fox.page(fox.open('settings.html#lists'), SETTINGS.replace('API', 'browser'))
         fox.background("const [tab]=await browser.tabs.query({url:'https://news.test/*'});await browser.tabs.update(tab.id,{active:true});")
         popup = fox.page(fox.open('popup.html', active=False), POPUP)
         fox.background("for(const tab of await browser.tabs.query({})) if(tab.url?.startsWith('moz-extension:')) await browser.tabs.remove(tab.id);")

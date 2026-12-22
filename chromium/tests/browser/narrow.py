@@ -61,7 +61,7 @@ with Chrome(pages, storage=storage) as chrome:
                 found = page.evaluate('async()=>{const view=window, look=()=>{%s};%s return look();}' % (CUT, js))
                 if found:
                     cut.setdefault(where, {}).setdefault(code, []).extend(x for x in found if x not in cut[where].get(code, []))
-            page = chrome.open('settings.html')
+            page = chrome.open('settings.html#lists')
             page.set_viewport_size({'width': width, 'height': 740})
             assert chrome.until(lambda: page.evaluate("document.querySelectorAll('#sources .list').length>5 && !document.getElementById('save').disabled")), 'Settings is not ready'
             for pane in PANES:

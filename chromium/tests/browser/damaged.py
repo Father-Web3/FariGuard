@@ -68,7 +68,7 @@ with Chrome({'news.test/': PAGE}) as chrome:
         page.wait_for_timeout(800)  # Chrome's rules follow a moment later
         page.reload()
         loaded = page.evaluate('hosts=>look(hosts)', HOSTS)
-        tab = chrome.open('settings.html')
+        tab = chrome.open('settings.html#lists')
         settings = tab.evaluate('async()=>{' + SETTINGS.replace('API', 'chrome') + '}')
         tab.close()
         tab = chrome.popup('https://news.test/')

@@ -13,7 +13,7 @@ from copies import LATER, LISTS, NAMES, copy, host, page, stored
 @contextmanager
 def fresh(**options):
     with Fox({'news.test/': page(['ahead', 'long', 'right'])}, **options) as fox:
-        fox.open('settings.html', active=False)
+        fox.open('settings.html#lists', active=False)
         fox.until(lambda: fox.page('settings', "return document.querySelectorAll('[data-list]').length"), 20)
         yield fox
 

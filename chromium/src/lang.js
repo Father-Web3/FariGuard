@@ -88,7 +88,29 @@ const Lang=(()=>{
     if(code!=='en') fixed??=collect();
     for(const [text,put] of fixed||[]) put(t(text));
   }
-  const read=async next=>next==='en'?null:(await fetch('language-'+next+'.json')).json();
+  // The page's own storage keeps the texts of the language in use, so the next
+  // page has them at once and doesn't wait for the file. Each version of Fari
+  // Guard reads its own file again.
+  let source='';
+  const label=next=>browser.runtime.getManifest().version+' '+next+'\n';
+  function keep(next) {
+    try {
+      if(next==='en') localStorage.removeItem('words');
+      else if(source.startsWith(label(next)) && localStorage.getItem('words')!==source) localStorage.setItem('words',source);
+    } catch {}
+  }
+  function kept(next) {
+    try {
+      const text=localStorage.getItem('words'), start=label(next);
+      return text.startsWith(start)?JSON.parse(text.slice(start.length)):null;
+    } catch {return null;}
+  }
+  async function read(next) {
+    if(next==='en') return null;
+    const text=await (await fetch('language-'+next+'.json')).text(), found=JSON.parse(text);
+    source=label(next)+text;
+    return found;
+  }
   // Each choice gets a number. One that is no longer the newest when its file
   // or its save is done isn't shown, so the last choice is the one that stays.
   let turn=0;
@@ -108,7 +130,7 @@ const Lang=(()=>{
     try {forms=new Intl.PluralRules(next);} catch {forms=new Intl.PluralRules('en');}
     page();
     // For the next page. See hint below.
-    remember(next);
+    remember(next);keep(next);
   }
   // Settings pages tell each other. One channel for a page, because a second one
   // would hear the first. What counts is the saved choice, which can be newer
@@ -154,11 +176,14 @@ const Lang=(()=>{
   let hint;
   try {hint=localStorage.getItem('language');} catch {}
   if(!Object.hasOwn(names,hint||'')) hint='';
-  const root=document.documentElement;
-  if(hint && hint!=='en') root.style.visibility='hidden';
-  const ready=(hint==='en'?Promise.resolve():hint?load(hint):first().then(load)).catch(failed).finally(()=>{root.style.visibility='';});
+  const root=document.documentElement, early=hint && hint!=='en'?kept(hint):null;
+  if(early) put(hint,early);
+  else if(hint && hint!=='en') root.style.visibility='hidden';
+  const ready=(hint==='en' || early?Promise.resolve():hint?load(hint):first().then(load)).catch(failed).finally(()=>{root.style.visibility='';});
   if(hint) setTimeout(()=>saved().then(next=>{if(next===hint || next===code) return;
     // Settings shows it in place, so unsaved text stays.
     return changed?check():load(next).then(()=>location.reload());}).catch(failed),1000);
+  // The file can differ in the same version, in an unpacked copy.
+  if(early) setTimeout(()=>{const mine=code;return read(mine).then(()=>{if(mine===code) keep(mine);}).catch(failed);},2000);
   return {names,t,count,number,date,time,name,said,why,join,load,use,follow,decide,ready,get code() {return code;}};
 })();

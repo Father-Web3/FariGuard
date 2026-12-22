@@ -68,7 +68,12 @@ async function change(action,extra) {
   try {await send(action,extra);await api.tabs.reload(id);window.close();}
   catch(e){changing=false;message(Lang.said(e.message));}
 }
+// Fix this site is drawn when it is opened. causes.js loads after this file,
+// because nothing before that needs it.
+let fix;
+const parsed=new Promise(done=>document.addEventListener('DOMContentLoaded',done,{once:true}));
 function view(repair) {
+  if(repair) {parsed.then(fix).catch(e=>message(Lang.said(e.message)));fix=undefined;}
   $('protect').setAttribute('aria-pressed',String(!repair));$('repair').setAttribute('aria-pressed',String(repair));
   $('protection').hidden=repair;$('troubleshoot').hidden=!repair;
 }
@@ -110,18 +115,7 @@ $('pick').onclick=async()=>{
   try {await api.tabs.sendMessage(id,{action:'pick',words},{frameId:0});window.close();}
   catch {message(t('Reload the page first. The browser keeps extensions off some pages, like its web store.'));}
 };
-// The popup acts on the page in its own window. On Firefox for Android it is
-// a full screen sheet, and the active tab can be the popup itself: only there,
-// use the web page the person was on, private or not like the popup.
-const web=t=>/^https?:/.test(t?.url||'');
-const android=Promise.resolve(api.runtime.getPlatformInfo?.()).then(info=>info?.os==='android').catch(()=>false);
-async function pageTab() {
-  const [tab]=await api.tabs.query({active:true,currentWindow:true});
-  if(web(tab) || !await android) return tab;
-  const others=(await api.tabs.query({active:true})).filter(web);
-  return others.find(t=>!!t.incognito===!!tab?.incognito)||others[0]||tab;
-}
-android.then(yes=>{if(yes) document.body.classList.add('mobile');});
+opening.android.then(yes=>{if(yes) document.body.classList.add('mobile');});
 // What blocked a row: each list or setting, with the filter or domain in it.
 // The browser doesn't say which one it used, so most are a best match.
 function causes(parent,row) {
@@ -160,13 +154,35 @@ function showRows(data,rows) {
   }
   if(rows.some(r=>r.by.some(b=>b.best))) text(place,t('The browser doesn’t say which filter blocked a request. Best match is the filter in use that fits it. If several fit, the browser may have used another.')).className='hint';
 }
+// Everything in Fix this site: what was blocked, and the saved exceptions.
+function drawFix(data,locked,explained) {
+  if(explained) {
+    text($('rows'),t('Looking up what blocked each one…')).className='hint';
+    explained.then(rows=>showRows(data,rows));
+  } else showRows(data,data.rows);
+  if(data.rules.length || data.inherited?.length) text($('saved'),t('Saved exceptions'),'h3');
+  for(const k of data.rules) {
+    const item=text($('saved'),'','div');item.className='row';
+    const blocked=data.blocks.includes(k);
+    text(item,(blocked?t('Blocked')+' · ':'')+typed(k),'b');
+    if(!blocked) button(item,t('Block'),()=>change('block',{key:k})).disabled=locked;
+    button(item,t('Remove'),()=>change('remove',{key:k})).disabled=locked;
+  }
+  // Saved on a name above this one. They apply here too, and are changed there.
+  for(const {key,value,name} of data.inherited||[]) {
+    const detail=text(text($('saved'),'','div'),'','div');detail.parentElement.className='row';
+    text(detail,(value==='block'?t('Blocked')+' · ':'')+typed(key),'b');text(detail,t('Set on {site}',{site:name}),'small');
+  }
+}
 async function load() {
-  const tab=await pageTab();
-  if(!web(tab)) throw Error('Fari Guard isn’t available on this page. Open a regular website and try again.');
-  id=tab.id;
-  const data=await send('read'), {origin,pathname}=new URL(tab.url);site=data.site;
+  const {tab,data}=await opening.page;
+  if(!tab) throw Error('Fari Guard isn’t available on this page. Open a regular website and try again.');
+  if(data?.error) throw Error(data.error);
+  const {origin,pathname}=new URL(tab.url);
+  id=tab.id;site=data.site;
   about={site,family:data.family,mode:data.mode,rows:data.rows,address:origin+pathname};
   await Lang.ready;
+  if(data.test) await parsed;
   message('');$('sitePanel').hidden=false;$('domain').textContent=site;
   for(const k of ['blocked','popups','cleaned']) $(k).textContent=Lang.number(data[k]);
   $('list').textContent=data.count?t('{n} blocked domains, filtered on this device',{n:Lang.number(data.count)}):t('Domain list unavailable');
@@ -201,6 +217,10 @@ async function load() {
   // per-type checkboxes created above included.
   if(locked) for(const control of $('protection').querySelectorAll('select,input,button')) control.disabled=true;
   saved={mode:data.mode,clean:data.clean,family:$('family').checked,types:data.types};pending();
+  // Finding the filters takes a moment, so the popup doesn't wait for it. It
+  // starts now, to be done when someone opens Fix this site.
+  const explained=data.rows.some(r=>!r.named)?send('explain').then(r=>r.rows,()=>data.rows):null;
+  fix=()=>drawFix(data,locked,explained);
   if(data.test) {
     view(true);const trial=$('trial');
     const what=typed(data.test.key);
@@ -214,24 +234,6 @@ async function load() {
       text(trial,what+' · '+(data.test.until?t('until {time}',{time:Lang.time(data.test.until)}):t('this tab')));
       button(trial,t('Keep on site'),()=>change('keep')).disabled=locked;button(trial,t('Undo'),()=>change('undo'));
     }
-  }
-  // Finding the filters takes a moment, so the rest of the popup doesn't wait.
-  if(data.rows.some(r=>!r.named)) {
-    text($('rows'),t('Looking up what blocked each one…')).className='hint';
-    send('explain').then(r=>showRows(data,r.rows),()=>showRows(data,data.rows));
-  } else showRows(data,data.rows);
-  if(data.rules.length || data.inherited?.length) text($('saved'),t('Saved exceptions'),'h3');
-  for(const k of data.rules) {
-    const item=text($('saved'),'','div');item.className='row';
-    const blocked=data.blocks.includes(k);
-    text(item,(blocked?t('Blocked')+' · ':'')+typed(k),'b');
-    if(!blocked) button(item,t('Block'),()=>change('block',{key:k})).disabled=locked;
-    button(item,t('Remove'),()=>change('remove',{key:k})).disabled=locked;
-  }
-  // Saved on a name above this one. They apply here too, and are changed there.
-  for(const {key,value,name} of data.inherited||[]) {
-    const detail=text(text($('saved'),'','div'),'','div');detail.parentElement.className='row';
-    text(detail,(value==='block'?t('Blocked')+' · ':'')+typed(key),'b');text(detail,t('Set on {site}',{site:name}),'small');
   }
 }
 load().catch(async e=>{await Lang.ready;message(Lang.said(e.message));});

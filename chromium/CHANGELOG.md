@@ -14,6 +14,7 @@ The Firefox changelog is in [CHANGELOG.md](../CHANGELOG.md) at the top of the re
 - **Your language.** A new install asks once whether to use the browser's language. Nothing switches by itself.
 - **Report a problem** writes a GitHub report with the version, the browser, the lists in use and what was blocked. You see all of it first, and the site isn't named unless you tick the box.
 - **Scriptlets start a few milliseconds after the page.** A script written into the top of the page can run before them. Firefox can hold the page back, Chrome and Edge can't.
+- **The popup and Settings open faster.** Each by about 2 ms. Another language no longer waits for its file each time. They no longer show a moment of English first.
 
 ## 0.6.1 · December 22, 2026
 

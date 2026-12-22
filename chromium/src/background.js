@@ -1595,7 +1595,8 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
     }
     const id=internal ? m.id : sender.tab?.id;
     if(!Number.isInteger(id) || id<0) throw Error('No active tab');
-    const tab=await api.tabs.get(id), site=Engine.host(tab.url);
+    // The popup sends the tab along when it opens.
+    const tab=internal && m.action==='read' && m.tab || await api.tabs.get(id), site=Engine.host(tab.url);
     if(!site || Object.hasOwn(Object.prototype,site) || (m.site && site!==m.site)) throw Error('Open a regular website and try again.');
     if(!internal && (sender.frameId!==0 || Engine.host(sender.url)!==site)) return;
     if(tab.incognito && ['hide','profile','keep','block','remove','unhide'].includes(m.action))
