@@ -238,12 +238,6 @@ class Fox:
 
     def start(self):
         options = Options()
-        # On newer macOS, Firefox 140 can't give an add-on's file to a web process
-        # that starts after the install, so no page gets the content script.
-        # There, one process that is started first serves every page.
-        binary = os.environ.get('FARI_FIREFOX')
-        old = bool(binary) and ' 140.' in subprocess.run([binary, '--version'], capture_output=True, text=True).stdout
-        one = {'fission.autostart': False, 'dom.ipc.processCount': 1, 'dom.ipc.processPrelaunch.enabled': False} if old else {}
         if os.environ.get('FARI_HEADED') != '1':
             options.add_argument('-headless')
         if os.environ.get('FARI_FIREFOX'):
@@ -252,13 +246,18 @@ class Fox:
         if self.profile:
             options.add_argument('-profile')
             options.add_argument(str(self.profile))
+        # Here, Firefox 140 runs content scripts only in a process that was there
+        # before the extension. So it gets one process, with a page in it.
+        binary = os.environ.get('FARI_FIREFOX')
+        old = binary and ' 140.' in subprocess.run([binary, '--version'], capture_output=True, text=True).stdout
         for name, value in {
+                **({'fission.autostart': False, 'dom.ipc.processPrelaunch.enabled': False} if old else {}),
                 'network.proxy.type': 1, 'network.proxy.http': '127.0.0.1', 'network.proxy.http_port': self.port,
                 'network.proxy.ssl': '127.0.0.1', 'network.proxy.ssl_port': self.port, 'dom.security.https_first': False,
                 'extensions.webextensions.keepStorageOnUninstall': True, 'extensions.webextensions.keepUuidOnUninstall': True,
                 'network.captive-portal-service.enabled': False, 'network.connectivity-service.enabled': False,
                 'browser.safebrowsing.malware.enabled': False, 'browser.safebrowsing.phishing.enabled': False,
-                'dom.disable_open_during_load': False, 'privacy.trackingprotection.annotate_channels': False, **one, **self.prefs}.items():
+                'dom.disable_open_during_load': False, 'privacy.trackingprotection.annotate_channels': False, **self.prefs}.items():
             options.set_preference(name, value)
         self.driver = webdriver.Firefox(options=options)
         self.version = self.driver.capabilities['browserVersion']
