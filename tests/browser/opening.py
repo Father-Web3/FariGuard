@@ -121,7 +121,7 @@ with Fox({'news.test/': PAGE, 'fari-guard-check.adjarabet.top/': 'x'}, storage=S
 # ---------- A private window ----------
 # It can't reach the background page itself, so it asks with messages.
 with Allowed({'news.test/': PAGE}, storage=STORAGE) as fox:
-    fox.background("const w=await browser.windows.create({incognito:true,url:'http://news.test/'});globalThis.privateWindow=w.id;for(let i=0;i<60 && !(t=>t.url.includes('news.test') && t.status==='complete')((await browser.tabs.query({windowId:w.id}))[0]);i++) await new Promise(done=>setTimeout(done,50))")
+    fox.background("const w=await browser.windows.create({incognito:true,url:'http://news.test/'});globalThis.privateWindow=w.id;for(let i=0;i<60 && !(t=>t.url?.includes('news.test') && t.status==='complete')((await browser.tabs.query({windowId:w.id}))[0]);i++) await new Promise(done=>setTimeout(done,50))")
     for page, look in (('popup.html', "return !document.getElementById('sitePanel').hidden && [document.getElementById('domain').textContent,document.getElementById('privateNote').hidden,browser.extension.getBackgroundPage()]"),
                        ('settings.html#lists', "return !document.getElementById('save').disabled && last && [document.querySelectorAll('#sources .list').length>5,false,browser.extension.getBackgroundPage()]")):
         before = len(fox.known)
