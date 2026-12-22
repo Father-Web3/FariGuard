@@ -98,7 +98,11 @@ const Lang=(()=>{
     if(mine===turn) put(next,found);
     return mine===turn;
   }
-  const remember=next=>{try {localStorage.setItem('language',next);} catch {}};
+  // undecided: a new install where nobody chose a language yet. The popup and
+  // Settings then offer the browser's own (welcome.js), once and for all.
+  let undecided=false;
+  const remember=next=>{if(!undecided) try {localStorage.setItem('language',next);} catch {}};
+  const decide=()=>{undecided=false;remember(code);document.getElementById('offer')?.remove();};
   function put(next,found) {
     code=next;words=found;locale=next==='en'?undefined:known(next);made.clear();
     try {forms=new Intl.PluralRules(next);} catch {forms=new Intl.PluralRules('en');}
@@ -117,7 +121,7 @@ const Lang=(()=>{
     look=false;
     const mine=++turn, next=await saved();
     if(mine!==turn || next!==code && !await load(next)) return;
-    remember(next);changed?.();
+    decide();changed?.();
   }
   const follow=then=>{changed=then;others().onmessage=({data})=>{if(choosing && data>chosen) turn++;check().catch(failed);};};
   // Saves a choice, then shows it. Answers whether it is still the newest.
@@ -129,6 +133,7 @@ const Lang=(()=>{
       if(mine!==turn) return false;
       await browser.storage.local.set({language:next}).catch(e=>{look=true;throw Error('The browser couldn’t save this: '+e.message);});
       others().postMessage(at);
+      decide();
       if(mine===turn) put(next,found);
       return mine===turn;
     } finally {if(!--choosing && look) check().catch(failed);}
@@ -137,14 +142,23 @@ const Lang=(()=>{
   // The saved choice is read afterwards, and wins if the two differ.
   const saved=()=>browser.storage.local.get('language').then(({language})=>Object.hasOwn(names,language||'')?language:'en');
   const failed=e=>console.warn('Language not loaded',e.message);
+  async function first() {
+    const {language,offer}=await browser.storage.local.get(['language','offer']);
+    if(undecided=language===undefined && offer===true) ready.then(()=>{
+      if(!document.body?.matches('.panel,.settings')) return;
+      const script=document.createElement('script');
+      script.src='welcome.js';document.body.append(script);
+    });
+    return Object.hasOwn(names,language||'')?language:'en';
+  }
   let hint;
   try {hint=localStorage.getItem('language');} catch {}
   if(!Object.hasOwn(names,hint||'')) hint='';
   const root=document.documentElement;
   if(hint && hint!=='en') root.style.visibility='hidden';
-  const ready=(hint==='en'?Promise.resolve():hint?load(hint):saved().then(load)).catch(failed).finally(()=>{root.style.visibility='';});
+  const ready=(hint==='en'?Promise.resolve():hint?load(hint):first().then(load)).catch(failed).finally(()=>{root.style.visibility='';});
   if(hint) setTimeout(()=>saved().then(next=>{if(next===hint || next===code) return;
     // Settings shows it in place, so unsaved text stays.
     return changed?check():load(next).then(()=>location.reload());}).catch(failed),1000);
-  return {names,t,count,number,date,time,name,said,why,join,load,use,follow,ready,get code() {return code;}};
+  return {names,t,count,number,date,time,name,said,why,join,load,use,follow,decide,ready,get code() {return code;}};
 })();

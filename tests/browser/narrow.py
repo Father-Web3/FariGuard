@@ -1,9 +1,20 @@
 """On a phone 360 px wide, and on one of 320 px, no text is cut off or runs out
 of its box: in Settings, the popup and the warning page, in every language. The
 popup shows the profiles in two columns."""
+from pathlib import Path
+import json
+import sys
+
 from kit import Fox, check, finish
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'shared'))
+from settings_file import FILE
 
 CODES = ['en', 'de', 'es', 'fr', 'ka', 'pl', 'pt-BR', 'ru', 'tr', 'uk', 'zh-CN', 'zh-TW']
+# What opens only when someone uses it: the review of a settings file, and the report.
+UNTIL = "for(let i=0;i<100 && !view.document.querySelector('%s');i++) await new Promise(done=>setTimeout(done,30));if(!view.document.querySelector('%s')) throw Error('%s is not there');"
+MORE = {'domains': "const files=new view.DataTransfer();files.items.add(new view.File([" + json.dumps(json.dumps(FILE)) + "],'a.json'));const input=view.document.getElementById('file');"
+                   "input.files=files.files;input.dispatchEvent(new view.Event('change'));" + UNTIL.replace('%s', '#bannerList li') + "view.document.querySelectorAll('#bannerList details').forEach(d=>{d.open=true;});",
+        'support': "view.document.getElementById('problem').click();" + UNTIL.replace('%s', '#reportBox pre')}
 PANES = ['protection', 'lists', 'malware', 'browsing', 'filters', 'domains', 'sites', 'support']
 # What is cut off or runs out of its box in the window `view`. The bar with the
 # sections scrolls sideways, and long lines in an editor wrap.
@@ -37,7 +48,7 @@ def judge(width, page, cut):
     check(not cut, f'{page} at {width} px: nothing is cut off in any language' + ''.join(f'\n     {code}: {"; ".join(what)}' for code, what in cut.items()))
 
 
-storage = {'config': {'autoDefault': True, 'auto': False, 'hidden': {'news.test': ['#a']}, 'sites': {'news.test': {'mode': 'strict', 'rules': {'cdn.taboola.com|script': 'allow'}}}}}
+storage = {'config': {'autoDefault': True, 'auto': False, 'hidden': {'news.test': ['#a', 'body > ' + ' > '.join(f'article:nth-of-type({n})' for n in range(1, 13))]}, 'sites': {'news.test': {'mode': 'strict', 'rules': {'cdn.taboola.com|script': 'allow'}}}}}
 pages = {'news.test/': '<title>News</title><script src="https://cdn.taboola.com/a.js"></script><script src="https://ads.doubleclick.net/b.js"></script>', 'fari-guard-check.adjarabet.top/': 'x'}
 # Firefox's window can't be this narrow, so each page is in a frame of that width.
 FRAME = '''document.getElementById('phone')?.remove();const frame=document.createElement('iframe');frame.id='phone';
@@ -59,10 +70,10 @@ with Fox(pages, storage=storage, prefs={'dom.min_background_timeout_value': 10, 
                     cut.setdefault(page, {}).setdefault(code, []).extend(x for x in found if x not in cut[page].get(code, []))
             fox.page(host, FRAME % (width, 'settings.html', "view.document.querySelectorAll('#sources .list').length>5 && !view.document.getElementById('save').disabled"), timeout=20)
             for pane in PANES:
-                look('Settings', 'view.location.hash="%s";view.document.querySelectorAll(\'details\').forEach(d=>{d.open=true;});await new Promise(done=>setTimeout(done,60));' % pane)
+                look('Settings', 'view.location.hash="%s";view.document.querySelectorAll(\'details\').forEach(d=>{d.open=true;});await new Promise(done=>setTimeout(done,60));' % pane + MORE.get(pane, ''))
             fox.page(host, FRAME % (width, 'popup.html', "!view.document.getElementById('sitePanel').hidden"), timeout=20)
             for tab in (0, 1):
-                look('the popup', "view.document.body.classList.add('mobile');view.document.querySelectorAll('.tabs button')[%d].click();" % tab)
+                look('the popup', "view.document.body.classList.add('mobile');view.document.querySelectorAll('.tabs button')[%d].click();" % tab + ("view.document.getElementById('report').click();" + UNTIL.replace('%s', '#reportBox pre') if tab else ''))
             fox.page(host, FRAME % (width, 'blocked.html#https://fari-guard-check.adjarabet.top/', f"view.document.documentElement.lang==='{code}'"), timeout=20)
             look('the warning page')
         for page in ('Settings', 'the popup', 'the warning page'):

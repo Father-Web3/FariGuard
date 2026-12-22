@@ -70,7 +70,7 @@ function start(db,{version='1.0',network={},fail=()=>false}={}) {
       if(network[url]===undefined) throw Error('offline');
       return new Response(network[url]);
     }});
-  for(const name of ['syntax','layout','rules','dns','feeds','cosmetics','background']) vm.runInContext(text(name+'.js'),context);
+  for(const name of ['syntax','layout','rules','dns','feeds','backup','cosmetics','background']) vm.runInContext(text(name+'.js'),context);
   const send=(action,extra={})=>listeners.message[0]({action,...extra},{url:'moz-extension://test/settings.html'});
   const filter=d=>listeners.filter.at(-1)({tabId:1,type:'script',thirdParty:true,incognito:false,documentUrl:'https://news.test/',...d});
   const blocks=async host=>!!(await filter({url:'https://'+host+'/x.js'})).cancel;

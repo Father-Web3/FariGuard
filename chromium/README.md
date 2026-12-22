@@ -23,6 +23,8 @@ Use one ad blocker at a time.
 | `src/dnr.js` | Turns filters and settings into Chrome's declarativeNetRequest rules, with priorities that follow the Firefox engine. |
 | `src/explain.js` | Finds the filter behind a blocked request when Fix this site asks, because Chrome doesn't say which one it used. |
 | `src/causes.js` | Ranks the rows in Fix this site, the most likely cause first, and says what allowing one lets through. |
+| `src/backup.js`, `src/restore.js` | Check a settings file, and show in Settings what it changes. |
+| `src/report.js` | Writes the text for Report a problem. |
 | `src/compat.js` | The `browser.*` API the pages use, made from `chrome.*`. |
 | `build.js` | Builds `dist/unpacked/`, `dist/FariGuard-chromium.zip` and `dist/SHA256SUMS`. |
 | `tests/dnr.test.js` | Unit tests for the rules and for lists added by link. |

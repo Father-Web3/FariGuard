@@ -33,7 +33,7 @@ function start({get,set,network}={}) {
       if(network) return network(url);
       throw Error('offline');
     }});
-  for(const name of ['syntax','layout','rules','dns','feeds','cosmetics','background'])
+  for(const name of ['syntax','layout','rules','dns','feeds','backup','cosmetics','background'])
     vm.runInContext(fs.readFileSync('extension/'+name+'.js','utf8'),context);
   const settingsPage={url:'moz-extension://test/settings.html'};
   const info=()=>listeners.message({action:'info'},settingsPage);
