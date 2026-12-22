@@ -191,8 +191,8 @@
       for(const node of next) if(!previous.has(node)) node.setAttribute(marker,'');
       previous=next;
       for(const {matches,key,mutation} of mutations) for(const node of match(matches)) {
-        if(mutation==='attr') node.removeAttribute(key);
-        else if(node.classList.contains(key)) node.classList.remove(key);
+        if(mutation==='attr') for(const name of key.split('|')) node.removeAttribute(name);
+        else for(const name of key.split('|')) if(node.classList.contains(name)) node.classList.remove(name);
       }
       for(const {matches} of removals) for(const node of match(matches))
         if(node!==document.body && node!==document.head && node!==document.documentElement) node.remove();
@@ -201,7 +201,7 @@
     }
     const attributes=new Set(['class','id']);
     if(pings) attributes.add('ping');
-    for(const t of mutations) if(t.mutation==='attr') attributes.add(t.key);
+    for(const t of mutations) if(t.mutation==='attr') for(const name of t.key.split('|')) attributes.add(name);
     for(const {base,relative='',selector,remove} of tasks) {
       if(!base && !selector && !remove) continue;
       for(const attr of ((base||selector||remove)+' '+relative).matchAll(/\[([\w-]+)/g)) attributes.add(attr[1].toLowerCase());

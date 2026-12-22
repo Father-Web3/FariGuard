@@ -100,8 +100,17 @@
   const compile=()=>{
     if(mineOf!==saved.custom) mine=Engine.exceptions(mineOf=saved.custom);
     decide=Engine.compile(config,pack?.set,rules,profile,danger.set,facts?.scams,mine);
+    fixes.clear();
   };
   const mode=site=>profile(site)?.mode || config.mode;
+  // The scriptlets for a site. They stop with Off and with the hiding switch.
+  const fixes=Fixes(api), scriptsFor=site=>config.cosmetic && mode(site)!=='off'?rules.scripts(site):null;
+  function answer(d) {
+    const result=filter(d);
+    if(d.type!=='main_frame' || d.tabId<0 || result.cancel || result.redirectUrl) return result;
+    const h=Engine.host(d.url), wait=h && fixes.before(d.tabId,h,d.method,scriptsFor(h));
+    return wait?wait.then(()=>result):result;
+  }
   function source(d,p) {
     if(d.type==='main_frame') return Engine.host(d.url);
     const top=d.frameAncestors?.find(frame=>frame.frameId===0);
@@ -443,7 +452,7 @@
   api.webRequest.onBeforeRequest.addListener(d=>Feeds.following() && d.tabId<0 && (d.originUrl||d.documentUrl||'').startsWith(ownPages)?{upgradeToSecure:true}:{},
     {urls:['http://*/*'],types:['xmlhttprequest']},['blocking']);
   Feeds.followRedirects(true);
-  api.webRequest.onBeforeRequest.addListener(d=>loaded?filter(d):ready.then(()=>filter(d)),
+  api.webRequest.onBeforeRequest.addListener(d=>loaded?answer(d):ready.then(()=>answer(d)),
     {urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},['blocking']);
   api.webRequest.onBeforeRedirect.addListener(d=>{
     if(!config.redirects || d.tabId<0 || d.statusCode<300 || d.statusCode>=400 ||
@@ -457,7 +466,7 @@
   api.tabs.onRemoved.addListener(id=>{
     cleaned.delete(id);targets.delete(id);redirects.delete(id);
     for(const [key,t] of targets) if(t.id===id) targets.delete(key);
-    pages.delete(id);tests.delete(id);tried.delete(id);passes.delete(id);markers.delete(id);tabPrivacy.delete(id);clearTimeout(timers.get(id));timers.delete(id);
+    pages.delete(id);tests.delete(id);tried.delete(id);passes.delete(id);fixes.gone(id);markers.delete(id);tabPrivacy.delete(id);clearTimeout(timers.get(id));timers.delete(id);
   });
   // One random marker per tab. A cached injection from the previous
   // document and the fresh one inserted at commit must always agree, even
@@ -764,7 +773,7 @@
     if(internal && ['rules','fetchList','goBack','drop','enable','addLink','removeLink'].includes(m.action)) return changeLists(m);
     if(internal && m.action==='refreshLists') return refreshLists();
     if(internal && m.action==='import') return importFile(m);
-    const next=['styles','info','read','update','rollback'].includes(m.action)?null:normalize(structuredClone(config));
+    const next=['styles','again','info','read','update','rollback'].includes(m.action)?null:normalize(structuredClone(config));
     if(internal) {
       if(m.action==='info') return info();
       if(m.action==='update' || m.action==='rollback') return update(m.action==='rollback');
@@ -803,6 +812,7 @@
     // would store the site's name. Temporary tests still work there.
     if(tab.incognito && ['hide','profile','keep','block','remove','unhide'].includes(m.action))
       throw Error('Changes can’t be saved from a private window. Open this site in a normal window to change its settings.');
+    if(!internal && m.action==='again') return fixes.again(id,site,scriptsFor(site));
     if(!internal && m.action==='styles') {
       const page=pages.get(id);
       if(page?.site===site) return inject(id,page);
@@ -857,7 +867,7 @@
   }
   api.runtime.onMessage.addListener((m,sender)=>{
     const run=()=>handle(m,sender).catch(e=>({error:e.message}));
-    if(['read','styles','info','update','rollback','filters','import','goBack','fetchList','drop','enable','rules','refreshLists','pass','addLink','removeLink'].includes(m.action)) return run();
+    if(['read','styles','again','info','update','rollback','filters','import','goBack','fetchList','drop','enable','rules','refreshLists','pass','addLink','removeLink'].includes(m.action)) return run();
     return inTurn(run);
   });
 })();

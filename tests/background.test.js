@@ -26,7 +26,7 @@ const context=vm.createContext({Engine:engine,browser,console,structuredClone,se
     const path=u.pathname.slice(1);
     return {text:async()=>builtIn[path]??fs.readFileSync('extension/'+path,'utf8')};
   }});
-for (const name of ['syntax','layout','rules','dns','feeds','backup','cosmetics','background']) vm.runInContext(fs.readFileSync('extension/'+name+'.js','utf8'),context);
+for (const name of ['syntax','layout','scriptlets','rules','dns','feeds','backup','cosmetics','page-fixes','fixes','background']) vm.runInContext(fs.readFileSync('extension/'+name+'.js','utf8'),context);
 const msg=(action,extra={})=>listeners.message({id:1,site:'news.test',action,...extra},{url:'moz-extension://test/popup.html'});
 // Desktop Firefox always says whether a request is third party and private.
 const request=(extra={})=>listeners.filter({tabId:1,url:'https://ads.doubleclick.net/pixel',type:'image',thirdParty:true,incognito:false,...extra});
@@ -550,7 +550,7 @@ test('Use built-in list restores the domain list only and keeps a newer malware 
   ctx.browser={...browser,runtime:{...browser.runtime,onMessage:ev('message')},alarms:{...browser.alarms,onAlarm:ev('alarm')},
     webRequest:{onBeforeRedirect:ev('redirect'),onBeforeRequest:ev('filter')},
     webNavigation:{onCommitted:ev('commit'),onCreatedNavigationTarget:ev('new')},tabs:{...browser.tabs,onRemoved:ev('closed')}};
-  for (const name of ['syntax','layout','rules','dns','feeds','backup','cosmetics','background']) vm.runInContext(fs.readFileSync('extension/'+name+'.js','utf8'),ctx);
+  for (const name of ['syntax','layout','scriptlets','rules','dns','feeds','backup','cosmetics','page-fixes','fixes','background']) vm.runInContext(fs.readFileSync('extension/'+name+'.js','utf8'),ctx);
   const page={url:'moz-extension://test/settings.html'};
   const before=await own.message({action:'info'},page);
   assert.equal(before.malware.source,'downloaded');

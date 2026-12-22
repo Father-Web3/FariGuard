@@ -3,6 +3,7 @@
 const Filters = (() => {
   const layout=typeof module==='undefined'?FariLayout:require('./layout.js');
   const syntax=typeof module==='undefined'?FilterSyntax:require('./syntax.js');
+  const scriptlets=typeof module==='undefined'?Scriptlets:require('./scriptlets.js');
   const empty=Object.freeze([]),separator=Object.freeze(['^']);
   // Local responses only. No filter text is copied into a redirect.
   const substitutes=new Map([
@@ -213,6 +214,15 @@ const Filters = (() => {
         const sites=at?scope(raw.slice(0,at),','):null;
         return sites===undefined?undefined:{selector,sites,kind:'##',allow};
       }
+    }
+    // site##+js(name, values): picks one of the functions in page-fixes.js. Only
+    // for named sites. An exception can stand for every site.
+    if(hash && raw.includes('+js(',at)) {
+      const m=/^#(@?)#(\+js\(.*)$/.exec(raw.slice(at));
+      if(allow || !m) return;
+      const sites=at?scope(raw.slice(0,at),','):null, found=scriptlets.parse(m[2].trim(),{allow:!!m[1],valid:validSelector});
+      if(!found || sites===undefined || !m[1] && !(sites?.yes.length && sites.yes.every(h=>h.includes('.')))) return;
+      return {selector:found.id,sites,kind:'+js',allow:!!m[1],task:found};
     }
     if(hash && !allow && raw.includes('%#')) return pingTask(raw)||attributeTask(raw);
     const cosmetic=hash && raw.match(/^([^#]*?)(#@?[$?]?#)(.+)$/);
@@ -522,7 +532,8 @@ const Filters = (() => {
     weak:300,        // looked at for nearly every address (35, 118)
     same:2000,       // looked up by the same host or three letters (235, 363)
     everywhere:{count:1500,bare:1500,has:30,sibling:20,heavy:5}, // (274, 429, 2, 7, 1; 495, 2053, 3, 30, 1)
-    site:{count:1000,bare:300,has:200,sibling:25,heavy:8}        // (174, 81, 70, 8, 5; 277, 120, 72, 11, 6)
+    site:{count:1000,bare:300,has:200,sibling:25,heavy:8},       // (174, 81, 70, 8, 5; 277, 120, 72, 11, 6)
+    scripts:40       // scriptlets for one site (20, 25), see scripts() too
   };
   const popups=/[$,](?:popup|all)\b/;
   const forPopups=(r,line)=>(r.all || r.yes.includes('popup')) && popups.test(line);
@@ -600,6 +611,10 @@ const Filters = (() => {
     function hiding(r) {
       // An exception adds nothing to a page.
       if(r.allow) return true;
+      if(r.kind==='+js') {
+        const keys=r.sites.yes.map(name=>'+js'+name);
+        return keys.every(k=>(selectors.get(k)||0)<most.scripts) && keys.every(k=>counted(selectors,k,most.scripts));
+      }
       const names=r.sites?.yes.length?r.sites.yes:noSite, cost=r.task?undefined:demands(r.selector);
       const counts=!!r.sites || r.kind!=='##', max=names===noSite?most.everywhere:most.site;
       // Nearly every filter is like this one.
@@ -748,7 +763,9 @@ const Filters = (() => {
           count.directives++;
           return;
         }
-        const r=eligible && parse(s);
+        let r=eligible && parse(s);
+        // A list added by link can come from anyone, so it names no functions.
+        if(r && r.kind==='+js' && !r.allow && /^Link\d/.test(name)) r=undefined;
         if(!r) {
           count.skipped++;
           // Audit the network subset independently. Unknown conditions and
@@ -895,7 +912,7 @@ const Filters = (() => {
       for(const domain of domains) for(const p of parts) {
         for(const r of p.cosmetics.get(domain)||[]) {
           // Keep scoped exceptions even when site-specific hiding is off.
-          if((domain && skipSpecific && !r.allow) || !applies(names,r.sites)) continue;
+          if(r.kind==='+js' || (domain && skipSpecific && !r.allow) || !applies(names,r.sites)) continue;
           if(r.task) {
             const key=r.kind+r.selector;
             if(r.allow) except.add(key);
@@ -921,10 +938,31 @@ const Filters = (() => {
       if(adjustments.length) result.adjustments=adjustments;
       if(skipGeneric) result.skipGeneric=true;
       for(const key of except) tasks.delete(key);
-      if(tasks.size) result.tasks=[...tasks.values()].slice(0,24);
+      const more=scripts(site)?.tasks||[];
+      if(tasks.size || more.length) result.tasks=[...tasks.values(),...more].slice(0,24);
       return result;
     }
-    return {match,styles,stats:Object.assign({},...parts.map(p=>p.stats)),parts};
+    // The scriptlets for a site, by where they run, or null. $elemhide and the
+    // like are about hiding and leave them alone; #@#+js() turns them off.
+    function scripts(site) {
+      let found, except, names;
+      const take=bucket=>{
+        for(const r of bucket||[]) if(r.kind==='+js' && applies(names,r.sites)) {
+          if(r.allow) (except??=new Set()).add(r.selector);
+          else (found??=new Map()).set(r.selector,r.task);
+        }
+      };
+      names=namesOf(site);
+      for(const name of names) for(const p of parts) take(p.cosmetics.get(name));
+      if(!found) return null;
+      for(const p of parts) take(p.cosmetics.get(''));
+      if(except?.has('+js()')) return null;
+      for(const id of except||[]) found.delete(id);
+      const out={site:[],page:[],tasks:[]};
+      for(const {world,job,task} of [...found.values()].slice(0,60)) if(task) out.tasks.push(task); else out[world].push(job);
+      return found.size?out:null;
+    }
+    return {match,styles,scripts,stats:Object.assign({},...parts.map(p=>p.stats)),parts};
   }
   // Selectors that hide on every site, from all parts, in order and once
   // each. An exception without sites in one part removes them from the others.
@@ -950,7 +988,7 @@ const Filters = (() => {
   // Fari Guard starts. It keeps the original filter lines and where each one
   // is looked up; a line is parsed again the first time something asks for
   // it. Reading 90,000 filters back this way takes a few milliseconds.
-  const FORMAT=2;
+  const FORMAT=3;
   // Lookup keys hold no spaces. '' (any site, any address) is written as '*'.
   const keyText=k=>k===''?'*':typeof k==='number'?String(k):'"'+k;
   const textKey=(t,numeric)=>t==='*'?'':t[0]==='"'?t.slice(1):numeric?Number(t):t;
