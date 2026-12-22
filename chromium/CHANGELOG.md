@@ -1,6 +1,19 @@
 # Changelog: Fari Guard for Chrome and Edge
 
-The Firefox changelog is in [CHANGELOG.md](../CHANGELOG.md) at the top of the repository. The two builds are released separately.
+The Firefox changelog is in [CHANGELOG.md](../CHANGELOG.md) at the top of the repository. Since 0.5.0 both builds share a version and a release.
+
+## 0.5.0 · December 22, 2026
+
+Fari Guard now needs Chrome, Edge or another Chromium browser of version 145 or later. On older versions 0.4.3 stays and keeps updating its lists.
+
+- **Fix this site starts with the most likely cause.** When a page breaks, the request that most likely broke it now comes first, with one sentence on why. A script that only your Strict profile blocks comes before an ad server that is on every list, and your own filters, filters that match many addresses, and requests to the site itself count for more. If nothing stands out, Fari Guard says so.
+- **See which filter blocked something.** Each row names the list and the filter, or the profile or setting, and says what allowing it lets through: one type of request, from one host, on this site.
+- **On to the next one.** If a trial didn't help and you click Undo, that service moves to the end and the next likely cause comes first.
+- **One release for both browsers.** The Firefox build and the Chrome and Edge build now share a version and come in the same GitHub release.
+- **Best match.** Chrome and Edge don't say which filter they used, so Fari Guard looks for the one that fits and marks it **Best match**. If nothing in Fari Guard fits, the row says that another extension may have blocked it.
+- **Address bar only.** Profiles, exceptions and trials always follow the site in the address bar now. The workaround for browsers before 145, which followed the requesting frame instead, is gone.
+
+What gets blocked and hidden doesn't change.
 
 ## 0.4.3 · December 22, 2026
 

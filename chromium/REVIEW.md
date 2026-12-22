@@ -1,10 +1,10 @@
-# Fari Guard for Chromium 0.4.3: review guide
+# Fari Guard for Chromium 0.5.0: review guide
 
-The Chromium (Manifest V3) build of Fari Guard, for Chrome, Edge, Brave, Opera and Vivaldi 130+.
+The Chromium (Manifest V3) build of Fari Guard, for Chrome, Edge, Brave, Opera and Vivaldi 145+.
 
 - First pull request: https://github.com/Father-Web3/FariGuard/pull/27
 - Browse the code: https://github.com/Father-Web3/FariGuard/tree/main/chromium
-- What changed after the review of 0.4.1: see [its section](#changes-after-the-review-of-041). The speed work in 0.4.3 is in [the last section](#speed-in-043).
+- What changed after the review of 0.4.1: see [its section](#changes-after-the-review-of-041). The speed work in 0.4.3 is in [its section](#speed-in-043), and what 0.5.0 changes is in [the last one](#changes-in-050).
 - Get it locally:
 
 ```sh
@@ -13,11 +13,11 @@ cd FariGuard
 node chromium/build.js     # Node 18+, no dependencies
 ```
 
-The build writes `chromium/dist/unpacked/`. To install it, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and pick that folder. The build is deterministic. With 0.4.3, the store package `chromium/dist/FariGuard-chromium.zip` has SHA-256 `034df4651f632db4dcc219ae5e47520ad07c874ba32c0f99c3eb7a095f97de99`. The source files check out with LF line endings on every system, so a Windows checkout gives the same bytes.
+The build writes `chromium/dist/unpacked/`. To install it, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and pick that folder. The build is deterministic. With 0.5.0, the store package `chromium/dist/FariGuard-chromium.zip` has SHA-256 `2eab40b512b335adacc9d90a74d35ecdc4689c5f5bc30864d076639f52794d60`. The source files check out with LF line endings on every system, so a Windows checkout gives the same bytes.
 
 ## Scope
 
-The Chromium build is separate from the Firefox build. Everything is in `chromium/`, plus three new workflows. Nothing in `extension/`, `build.py`, `update_lists.py`, `tests/` or the existing workflows changes. The Chromium source began as a copy of `extension/`. To see every line that differs from the Firefox files, about 1,500 lines, most of them the new service worker, run this from the repository root:
+The Chromium build is separate from the Firefox build. Everything is in `chromium/`, plus its workflows and the test cases it shares with Firefox (`tests/shared/decisions.json`). Nothing in `extension/`, `build.py`, `update_lists.py` or the Firefox workflows changes. The Chromium source began as a copy of `extension/`. To see every line that differs from the Firefox files, about 1,800 lines, most of them the service worker, run this from the repository root:
 
 ```sh
 for f in background.js blocked.html blocked.js engine.js feeds.js manifest.json popup.html popup.js rules.js settings.html settings.js stand-ins.js syntax.js; do
@@ -27,16 +27,18 @@ done
 
 | File in `chromium/src/` | Compared with Firefox |
 | --- | --- |
-| `background.js` | Rewritten as a service worker (about 700 lines). Start here. |
+| `background.js` | Rewritten as a service worker (about 1,300 lines). Start here. |
 | `dnr.js` | New. Turns filters and settings into declarativeNetRequest rules. |
 | `compat.js` | New. `browser.*` from `chrome.*`, including promise replies from `runtime.onMessage`. |
-| `feeds.js` | +93 −22. Lists added by link, a compiler hook, a few exports. |
-| `settings.html`, `settings.js` | Add a list by link, the rule-budget line, Chrome wording. DNS-alias and redirect switches removed. |
-| `rules.js` | +6 −2. An `onRule` callback in `compile`, and `substitutes` exported. |
+| `explain.js` | New. Finds the filter behind a blocked request, for Fix this site. |
+| `feeds.js` | +32 −25. A compiler hook, what the worker keeps about a list instead of its text, a few exports. |
+| `settings.html`, `settings.js` | The rule-budget line, Chrome wording. DNS-alias and redirect switches removed. |
+| `rules.js` | +109 −62. An `onRule` callback in `compile`, one index over several parts (`join`), a check of one filter alone (`fits`). |
 | `stand-ins.js` | +11 −1. `source(key)` writes each stand-in as a file. |
-| `engine.js`, `syntax.js`, `popup.*`, `blocked.*` | One- or two-line changes: an export, `env_chromium`, wording, the shim script tag, how the warning page reads the address. |
+| `popup.*` | Best matches, inherited profiles, the shim script tag. |
+| `engine.js`, `syntax.js`, `blocked.*` | Small changes: an export, `env_chromium`, prepared suffixes, how the warning page reads the address. |
 | `manifest.json` | Manifest V3. |
-| `content.js`, `cosmetics.js`, `layout.js`, `style.css`, lists | Identical to Firefox. `dns.js` isn't included. |
+| `causes.js`, `content.js`, `cosmetics.js`, `layout.js`, `style.css`, lists | Identical to Firefox. `dns.js` isn't included. |
 
 ## How blocking works
 
@@ -73,27 +75,31 @@ The service worker handles what rules can't: element hiding (`scripting.insertCS
 
 ## Known differences from Firefox
 
+Differences in what happens to a request are listed in [`tests/shared/decisions.json`](../tests/shared/decisions.json), each with cases that show it. Both builds run that file, and Chrome itself decides the cases in `chrome.py`. A listed difference that no longer shows fails the test, and so does one in these cases that isn't listed.
+
 - Chromium can't do three things the Firefox build does: CNAME uncloaking (no DNS API), Firefox's tracker classification, and stopping server redirects to blocked sites.
-- `topDomains` (Chrome 145+) scopes profiles, exceptions and trials to the site in the address bar, as on Firefox. Older Chrome (130 to 144) falls back to `initiatorDomains`, the requesting frame. The worker detects support at startup.
 - A site's own profile also covers its subdomains unless they have their own, because Chrome's domain conditions include subdomains. `Dnr.governing()` works out the profile the same way for the toolbar, element hiding, counts and pop-ups, and the popup names the site a profile is inherited from. On the domain itself the popup doesn't offer a choice, since the profile always covers the subdomains.
 - In a private window a known malware site stops at the browser's own error page. With `incognito: spanning`, Chromium doesn't show extension pages there.
 - HaGeZi and the built-in ad domains also block first-party requests from the same host. Firefox exempts a page's own exact host.
-- Fix this site names domain-list, user-list, site-rule and profile reasons. A request blocked by an EasyList or EasyPrivacy pattern shows as "Filter list".
+- Inside a frame, `domain=` and first or third party mean the frame. On Firefox they mean the page in the address bar.
+- A filter for sites or hosts under any ending (`domain=name.*`, `||ads.*.host^`) is skipped, because Chrome has no condition for it.
+- When a filter that blocks and one that asks for an empty copy (`redirect=noopjs`) both match, Chrome uses the copy. Firefox uses whichever comes first.
+- The known tag scripts are swapped for local stand-ins even when the list that blocks them is off. Firefox then lets them load.
+- Fix this site shows a best match, because Chrome doesn't say which filter it used. Firefox shows the filter that decided. See [Changes in 0.5.0](#changes-in-050).
 - Link cleaning removes a fixed list of parameters, every common `utm_` name included. Firefox matches any `utm_` parameter.
 - `$badfilter` in My filters cancels rules in downloaded and linked lists, not in the packaged rule sets. Use an `@@` exception for those.
 - Under Strict, Maximum, Streaming and Custom, a blocked tag script isn't swapped for its stand-in. Firefox swaps it. The stand-ins sit below `@@` exceptions so that a user's exception always wins.
-- Chrome 130 can report the first blocked request of a page a few milliseconds before the page commits, with the ID of the page before it. The request is blocked, but its row and count are missing until the page is refreshed. Not seen in Chromium 159 or 161. 0.4.2 handles these events the same way.
 - Continue anyway allows every request to that host in that tab. On Firefox, filters still apply to that host's own requests.
 
 ## Build and test
 
 ```sh
-node --test chromium/tests/*.test.js          # 47 unit tests
+node --test chromium/tests/*.test.js          # 78 unit tests
 node chromium/build.js                         # chromium/dist/unpacked/, ZIP, SHA256SUMS
 python3 -m venv .venv && .venv/bin/pip install playwright==1.66.1
 .venv/bin/python -m playwright install chromium
 sudo sysctl -w net.ipv4.ip_unprivileged_port_start=0   # the test serves on 80 and 443
-.venv/bin/python chromium/tests/chrome.py      # 96 checks in a real Chromium
+.venv/bin/python chromium/tests/chrome.py      # 101 checks in a real Chromium
 ```
 
 `chrome.py` checks:
@@ -109,9 +115,10 @@ sudo sysctl -w net.ipv4.ip_unprivileged_port_start=0   # the test serves on 80 a
 - a newer EasyList replacing the packaged set;
 - the worker being stopped and woken, also right after a filter was saved;
 - text filters on a page that keeps loading;
-- two Settings tabs, a save that fails, profiles inherited by subdomains, exact-host exceptions, page visits, the age notice, and the popup in a window without a website.
+- two Settings tabs, a save that fails, profiles inherited by subdomains, exact-host exceptions, page visits, the age notice, and the popup in a window without a website;
+- the filter behind each block against the rule Chrome names, the popup with the most likely cause first, and the 181 cases shared with Firefox.
 
-All 96 pass in Chromium 159, also with `topDomains` turned off to act like Chrome 130 to 144. The Chromium workflow runs them in Playwright's current Chromium and in Chrome 130, the oldest version the manifest allows.
+All 101 pass in Chrome 145 and in Chromium 159 and 161. The Chromium workflow runs them in Playwright's current Chromium and in Chrome 145, the oldest version the manifest allows.
 
 To try it by hand, load `chromium/dist/unpacked/` as above. The worker's console is under **Inspect views: service worker** on the extension's card.
 
@@ -125,7 +132,7 @@ Every finding from the pre-release review was reproduced in Chrome 158 first, th
 | P0 2 | A site can frame `blocked.html` and use Continue anyway to unblock any domain. | `frame-ancestors 'none'` in the extension pages' CSP. `blocked.js` removes its buttons in a frame. The worker accepts `pass` only from the top frame of `blocked.html`, and only for a host on the malware list. Checks: the framed page shows no button, `pass` from any other page is refused, Continue anyway for a non-malware site is refused. |
 | P1 3 | `sync()` trusts its own records over Chrome's rules. | Removals come from `getDynamicRules()`: changed slots, slot 0 when it changed, and anything not in a kept slot. Each regex is checked with `isRegexSupported` and left out if Chrome can't compile it, so one rule can't fail the whole update. The state is saved only after Chrome takes the update. |
 | P1 4 | `$badfilter` in My filters doesn't reach already-compiled dynamic lists. | Each dynamic list's key includes the `$badfilter` lines of every list, and each list compiles on its own with the others' `$badfilter` lines. Check: a `$badfilter` in My filters cancels a rule in a downloaded EasyList. |
-| P1 5 | A trial's session rule survives navigation. | Leaving the web ends the trial and removes its rule. On Chrome 130–144, which has no `topDomains`, moving to another site ends it too. Check: no trial rule after `about:blank`. |
+| P1 5 | A trial's session rule survives navigation. | Leaving the web ends the trial and removes its rule. On Chrome 130–144, moving to another site ended it too, until 0.5.0 dropped those versions. Check: no trial rule after `about:blank`. |
 | P1 6 | One bad selector stops the whole procedural scan. | Each `querySelectorAll` in `content.js` is guarded on its own. Without `CSS` in the worker, `validSelector` checks the selector's shape: brackets and quotes must pair, and an unquoted attribute value can't hold a space. |
 | P2 7 | `blocked.html`, `resources/*` and `stand-ins/*` can be fetched to detect Fari Guard. | All three use `use_dynamic_url`. The malware rule redirects to the warning page at this session's address (`chrome.runtime.dynamicId`), the worker rewrites that rule when it starts, and it recognises its own pages by either ID. A rule left with an old session's address still stops the visit, with the browser's error page. Since 0.4.1. Checks: a page can't fetch a stand-in or the warning page. |
 | P2 8 | A subdomain that cleans under a domain that doesn't is ignored. | Each profile that cleans gets its own rule, minus the names below it that don't. |
@@ -149,7 +156,7 @@ Each finding was reproduced first: 15 of the new checks in `chrome.py` fail on t
 | P1. The Georgian filters hide an age notice. | The four rules are gone, and a unit test refuses new ones for age, consent, security or payment notices. | `mykino.cc` page in `chrome.py`. |
 | P1. The toolbar and the rules disagree on subdomains and localhost. Try and Keep reach child hosts. | `Dnr.governing()` everywhere. Rules for localhost and other one-word hosts; a bare public suffix gets no profile. Exceptions use `\|https://host^` and `\|http://host^` with `requestDomains`. | Parent, child, child override, sibling, domain and exact, localhost. |
 | P1. Page visits blocked with page blocking off. | A rule with `excludedResourceTypes` always excludes `main_frame`. | A page at `/local-ad-manager/`; every packaged rule in `dnr.test.js`. |
-| P1. The privacy claim is too broad for Chrome 121. | `minimum_chrome_version` is 130, where `use_dynamic_url` works. The changelog says what is protected. | The workflow runs `chrome.py` in Chrome 130. |
+| P1. The privacy claim is too broad for Chrome 121. | `minimum_chrome_version` is 130, where `use_dynamic_url` works. The changelog says what is protected. | The workflow runs `chrome.py` in the oldest supported Chrome. |
 | P2. Unreadable storage counts as a fresh install. | Nothing is saved, scheduled, downloaded or synced until a read works. Retries at startup, on every message and by alarm. | `worker.test.js`. |
 | P2. A filter that couldn't be saved stays active. | Saving is part of the rollback. | A failure at every single write, once and lasting, then a restart. |
 | P2. Private windows show an error instead of the warning. | Documented in Settings and the privacy policy. The visit is still stopped. | |
@@ -194,3 +201,37 @@ After one daily update the downloaded lists run as about 13,000 dynamic rules th
 - 11,700 checks of randomly changing pages, comparing the page's HTML.
 
 Not the same on purpose: in a linked list without an `[Adblock …]` line, `name##selector` is now a filter for that site. 0.4.2 read it as a host with a comment and blocked the site (`hostLine` in `feeds.js`). Rules that Chrome lost for some other reason come back at the next browser start instead of the next wake, and when a filter of yours is also in a built-in list, Settings counts it in both.
+
+## Changes in 0.5.0
+
+**Best match** (`explain.js`, `candidates()` and `explain()` in `background.js`). Chrome reports that a request was blocked, not by which rule. Asking it (`getMatchedRules`) needs another permission. So when the popup opens, the worker picks the lines of the lists in use that could match one of the blocked requests (`Explain.pick`: about 300 of 130,000), compiles only those, list by list as `slotRules` does, leaves out what `Dnr.fromFilter` can't turn into a rule, and lets `Engine.compile` decide. Domain and party options are read against the requesting frame, as Chrome does. Everything found this way says "Best match". Two things are certain and don't: a local stand-in, which Chrome reports as a redirect, and a pop-up, which the worker closes itself.
+
+**Addresses.** The search needs the address of a request. The worker holds up to three for each row, in its own memory (`page.asked`), and never writes them to `storage.session` or `storage.local`. After Chrome stops the worker they are gone. A filter for a whole host can still be found then. For others the row says to refresh the page.
+
+**Most likely cause** (`causes.js`). A score from the request type, the kind of list or setting, how much the filter covers, words in the host name, whether the host belongs to the site, and what was already tried. It runs in the popup only. The cases under `causes` in `tests/shared/decisions.json` say what must come first.
+
+**Chrome 145.** Chrome 130 could report the first blocked request of a page just before the page itself, so its row was missing until a refresh. Chrome 145 didn't in the checks. `supportsTop()`, the `top` option in `Dnr.settings` and `Dnr.trial`, and the `initiatorDomains` fallback are gone. `topDomains` is always used, as 0.4.3 already did on 145 and later.
+
+**Where to look hardest.** `possible()` in `explain.js`: it must never drop a line that could match. `record()` and `explain()`: which addresses are held and when they go. `rowsOf()` and `persist()`: what leaves the worker.
+
+**How it was compared with 0.4.3.**
+
+- Made from the same lists, the packaged rule sets, the prepared index and the stand-in files are byte for byte the same.
+- `Dnr.settings` and `Dnr.trial` give the same rules for 20,000 random settings.
+- 120,000 requests made from the filters in the built-in lists get the same decision from the picked lines as from the whole lists.
+- 46,680 of them were put to Chrome with `testMatchOutcome`. Where Chrome blocks, the filter shown is in the very rule it used (two in three) or in another rule of the same rank. In 7, an exception for an address that ends in a bare `?` applies in Chrome and not in Fari Guard's own matcher. That is as before.
+
+Speed, measured as for 0.4.3, on a slower machine. Medians:
+
+| | 0.4.3 | 0.5.0 |
+| --- | --- | --- |
+| Wake, fresh install | 61 ms | 61 ms |
+| Wake, after a list update | 58 ms | 59 ms |
+| Add a filter, fresh install | 25 ms | 24 ms |
+| Add a filter, after a list update | 180 ms | 175 ms |
+| The same with the worker asleep | 69 ms | 65 ms |
+| Open the popup | 2.3 ms | 2.7 ms |
+| Find the filters, after the popup is open | | 162 ms |
+| Load a page of 384 blocked requests | 309 ms | 313 ms |
+
+The last row is within the noise (±6 ms). In the worker alone, a page with 40 blocked requests costs 0.08 ms more, to hold their addresses.

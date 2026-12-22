@@ -7,9 +7,9 @@ The included light.txt file is an unmodified copy of HaGeZi's Multi LIGHT domain
 public_suffix_list.dat is a verbatim copy from https://github.com/publicsuffix/list/blob/master/public_suffix_list.dat (Git blob 55e2b5f62c11ab2fe99999fc6fd43e362f9cb074). It includes ICANN and private sections. The Public Suffix List contributors provide this data under the Mozilla Public License 2.0, https://mozilla.org/MPL/2.0/. The original notice is preserved in the file. No remote suffix lookup is performed.
 
 <!-- built-in lists -->
-easylist.txt is an unmodified copy of EasyList, version 202612220231, from https://easylist.to/easylist/easylist.txt. SHA-256 834dbc9b45ef8f021162c442bfb823c23fd9f7e3dc8a1ee3a720119028afe473.
+easylist.txt is an unmodified copy of EasyList, version 202612220409, from https://easylist.to/easylist/easylist.txt. SHA-256 a68f11c2d0352d2ad55a1644f062f94f6285bc141f8e10b4a52f1de61327274c.
 
-easyprivacy.txt is an unmodified copy of EasyPrivacy, version 202612220231, from https://easylist.to/easylist/easyprivacy.txt. SHA-256 136ed106db724e31ad94ce6ca2767ea531f7f7ba268e424d8ddb6a8bd11559b5.
+easyprivacy.txt is an unmodified copy of EasyPrivacy, version 202612220418, from https://easylist.to/easylist/easyprivacy.txt. SHA-256 0023c8c66e5ace2a680831b77dc8a59e0e36176e87b72c3983f007e7b2fb0683.
 
 The EasyList authors (https://easylist.to/) publish EasyList and EasyPrivacy under a dual licence, the GNU General Public License version 3 or later, or Creative Commons Attribution-ShareAlike 3.0 Unported or later, see https://easylist.to/pages/licence.html. Fari Guard uses them under GPL-3.0, see LICENSE. Each file keeps its original header. This project is independent of the EasyList authors.
 

@@ -4,8 +4,7 @@
 #   publish-release.sh TAG TITLE NOTES LATEST FILE...
 #
 # LATEST is true or false. Needs GH_TOKEN, GITHUB_REPOSITORY and GITHUB_SHA.
-# Used by release.yml and chromium-release.yml. It never replaces a release or
-# moves a tag. "Not there" means GitHub answered 404; any other failure stops
+# Used by release.yml. It never replaces a release or moves a tag. "Not there" means GitHub answered 404; any other failure stops
 # the release instead of counting as absent.
 set -euo pipefail
 tag=$1 title=$2 notes=$3 latest=$4

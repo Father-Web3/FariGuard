@@ -585,6 +585,7 @@ const Filters = (() => {
         } else {
           if(r.compiled && ++regexCount>256) throw Error('Too many regular expression filters');
           count.network++;
+          r.line=s;
           if(r.all || r.yes.includes('main_frame')) count.documents++;
           if(r.glob) add(tokens,tokenFor(r.token,tokens),r);
           else if(r.host?.endsWith('.*')) {
@@ -711,7 +712,21 @@ const Filters = (() => {
       if(tasks.size) result.tasks=[...tasks.values()].slice(0,24);
       return result;
     }
-    return {match,styles,stats};
+    // The text of a filter that match() gave for this host. Plain ||host^
+    // filters share one object, so theirs is put together from the host they
+    // are listed under, looked up in the same order.
+    function filterOf(rule,host) {
+      if(!rule.simple) return rule.line||'';
+      for(let name=host;name;) {
+        const bucket=hosts.get(name);
+        if(bucket===rule || (Array.isArray(bucket) && bucket.includes(rule))) return (rule.allow?'@@||':'||')+name+'^'+
+          (rule.party===undefined?'':rule.party?'$third-party':'$~third-party')+(rule.priority>1?(rule.party===undefined?'$':',')+'important':'');
+        const dot=name.indexOf('.');
+        name=dot<0?'':name.slice(dot+1);
+      }
+      return '';
+    }
+    return {match,styles,stats,filterOf};
   }
   // ---------- Prepared lists ----------
   // A compiled index as text, made after lists change and read back when
@@ -771,7 +786,7 @@ const Filters = (() => {
         if(r) {
           let i=d.names.length-1;
           while(d.names[i][1]>n) i--;
-          r.name=d.names[i][0];
+          r.name=d.names[i][0];r.line=lines[n];
           if(Object.hasOwn(d.trimmed,n)) r.sites.yes=d.trimmed[n];
         }
         made[n]=r||null;

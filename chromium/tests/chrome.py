@@ -21,7 +21,11 @@ served for made-up hostnames, that:
 - the toolbar shows the profile Chrome applies, inherited ones included,
 - an exception lets one exact host through,
 - page visits open while page blocking is off, and age notices stay visible,
-- the popup only acts on the page in its own window.
+- the popup only acts on the page in its own window,
+- Chrome decides the cases shared with the Firefox build the same way, apart
+  from the differences they list (tests/shared/decisions.json),
+- the filter Fix this site names is one that Chrome's own rule was made from,
+  and the most likely cause comes first.
 
 Run node chromium/build.js first. Needs Playwright for Python and a
 Chromium that still loads unpacked extensions from the command line: Chrome
@@ -80,6 +84,9 @@ def site(tmp):
     (www / 'service.html').write_text('''<!doctype html><title>Service</title>
 <script src="https://svc-fix.test/svc.js"></script><script src="https://sub.svc-fix.test/subsvc.js"></script>
 <script src="https://cdn.legit-site.test/ok.js"></script>''')
+    (www / 'broken.html').write_text('''<!doctype html><title>Broken</title>
+<script src="https://securepubads.g.doubleclick.net/tag/js/other.js"></script><img src="https://ads.doubleclick.net/x.gif">
+<script src="https://www.google-analytics.com/analytics.js"></script><script src="https://player.svc-fix.test/svc.js"></script>''')
     # A long page that keeps loading.
     (www / 'feed.html').write_text('''<!doctype html><title>Feed</title><main id="feed"></main><script>
 const feed=document.getElementById('feed');
@@ -137,6 +144,161 @@ add(0,30);</script>''')
         threading.Thread(target=server.serve_forever, daemon=True).start()
         servers.append(server)
     return servers
+
+
+def causes(ctx, settings, page, send, ext_id):
+    """Fix this site: the filter behind each block, checked against the rule
+    Chrome itself names, and the popup with the most likely cause first."""
+    url = 'https://broken.test/broken.html'
+    r = send({'action': 'rules', 'custom': '/svc.js$script,third-party'})
+    assert 'error' not in r, r
+    page.bring_to_front()
+    page.goto(url)
+    page.wait_for_timeout(1000)
+    tab = settings.evaluate('u=>chrome.tabs.query({}).then(t=>t.find(x=>(x.url||"").startsWith(u)).id)', url)
+    rows = {}
+    for _ in range(4):
+        rows = {x['key']: x for x in send({'action': 'explain', 'id': tab, 'site': 'broken.test'}).get('rows', [])}
+        if len(rows) >= 4:
+            break
+        print('  rows so far:', list(rows), 'refreshing')
+        page.goto(url)
+        page.wait_for_timeout(1000)
+
+    def by(key):
+        return [(b['list'], b['filter'], b.get('best', False)) for b in rows.get(key, {}).get('by', [])]
+
+    check(by('player.svc-fix.test|script') == [('My filters', '/svc.js$script,third-party', True)], f"My filters is named as a best match ({by('player.svc-fix.test|script')})")
+    check(by('www.google-analytics.com|script') == [('', '', False)], 'a local stand-in is certain')
+    # Chrome says which rule it used. The filter shown must be one it was made from.
+    packaged = {f.stem: {x['id']: x for x in json.loads(f.read_text())} for f in (EXT / 'rules').glob('*.json') if f.name != 'stats.json'}
+    sample = [m for m in re.findall(r'^\|\|([a-z0-9.-]+)\^$', (ROOT / 'src' / 'easyprivacy.txt').read_text(), re.M)][::1500]
+    page.evaluate('hosts=>Promise.all(hosts.map(h=>fetch("https://"+h+"/x").catch(()=>{})))', sample)
+    page.wait_for_timeout(500)
+    rows = {x['key']: x for x in send({'action': 'explain', 'id': tab, 'site': 'broken.test'}).get('rows', [])}
+    wrong, same = [], 0
+    for host in sample:
+        found = settings.evaluate('r=>chrome.declarativeNetRequest.testMatchOutcome(r)', {
+            'url': f'https://{host}/x', 'type': 'xmlhttprequest', 'initiator': 'https://broken.test', 'topUrl': url})['matchedRules']
+        rule = packaged[found[0]['rulesetId']][found[0]['ruleId']] if found and found[0]['rulesetId'] in packaged else {}
+        shown = by(host + '|xmlhttprequest')
+        name = shown[0][1].lstrip('|').partition('^')[0] if shown else ''
+        # Chrome may have used another filter of the same rank.
+        same += name in rule.get('condition', {}).get('requestDomains', [])
+        if not shown or not shown[0][2] or rule.get('priority') != 1000 or not (host == name or host.endswith('.' + name)):
+            wrong.append((host, shown))
+    check(len(sample) > 20 and not wrong and same >= len(sample) * 0.8,
+          f'best matches agree with Chrome: {same} of {len(sample)} name the very rule it used {wrong[:3] or ""}')
+    # The popup, for that tab.
+    popup = ctx.new_page()
+    popup.add_init_script('const find=chrome.tabs.query.bind(chrome.tabs);chrome.tabs.query=()=>find({url:"https://broken.test/*"});')
+    popup.goto(f'chrome-extension://{ext_id}/popup.html')
+    popup.click('#repair')
+    popup.wait_for_selector('#rows .row')
+    first = popup.inner_text('#rows .row')
+    check(first.startswith('Most likely cause\nplayer.svc-fix.test') and 'Best match' in first and '/svc.js$script,third-party' in first and
+          'Allowing it lets broken.test load all scripts from player.svc-fix.test.' in first, 'the popup puts the broken player first, with its filter and what allowing it does')
+    if not first.startswith('Most likely cause\nplayer.svc-fix.test'):
+        print(first)
+    popup.close()
+    send({'action': 'rules', 'custom': ''})
+
+
+def shared_cases(settings, send):
+    """tests/shared/decisions.json, decided by Chrome from the rules the worker
+    made. testMatchOutcome is there for unpacked extensions only."""
+    shared = json.loads((ROOT.parent / 'tests' / 'shared' / 'decisions.json').read_text())
+
+    def hosts(name):
+        return [l.strip() for l in (ROOT / 'src' / name).read_text().splitlines() if l.strip() and l[0] not in '#!']
+
+    listed, privacy = set(hosts('light.txt')), (ROOT / 'src' / 'easyprivacy.txt').read_text()
+    # A host that only EasyList blocks, and one on the malware list.
+    only = next(h for h in re.findall(r'^\|\|([a-z0-9-]+\.[a-z]+)\^$', (ROOT / 'src' / 'easylist.txt').read_text(), re.M)
+                if h not in listed and h not in privacy)
+    named = {'{malware}': next(h for h in hosts('malware.txt') if h.count('.') == 1), '{easylist}': only}
+
+    def fill(text):
+        return re.sub(r'\{\w+\}', lambda m: named[m.group()], text)
+
+    packaged = {f.stem: {r['id']: r for r in json.loads(f.read_text())} for f in (EXT / 'rules').glob('*.json') if f.name != 'stats.json'}
+    defaults = send({'action': 'info'})['config']
+    ran, wrong = 0, []
+    for group in shared['groups']:
+        config = {**defaults, 'auto': False, 'block': [], 'allow': [], 'sites': {}, 'families': {}, **group.get('settings', {})}
+        for name in group.get('off', []):
+            send({'action': 'drop', 'name': name})
+        r = send({'action': 'rules', 'custom': '\n'.join(map(fill, group.get('filters', [])))})
+        assert 'error' not in r, r
+        # Settings as a settings file and the popup would save them.
+        r = send({'action': 'import', 'block': '\n'.join(config['block']), 'allow': '\n'.join(config['allow']),
+                  'flags': {k: config[k] for k in ('clean', 'fonts', 'documents', 'malware')}})
+        assert 'error' not in r, r
+        put_sites(settings, config['sites'], config['families'])
+        dynamic = {x['id']: x for x in settings.evaluate('chrome.declarativeNetRequest.getDynamicRules()')}
+        for case in group['requests']:
+            url, page = fill(case['url']), case.get('page', 'https://news.test/')
+            request = {'url': url, 'type': case['type'], 'initiator': case.get('frame', page).rstrip('/'), 'method': case.get('method', 'GET').lower()}
+            if case['type'] != 'main_frame':
+                request['topUrl'] = page
+            if url.startswith('ws'):
+                request.pop('method')
+            found = settings.evaluate('r=>chrome.declarativeNetRequest.testMatchOutcome(r)', request)['matchedRules']
+            rule = None
+            if found:
+                rule = (dynamic if found[0]['rulesetId'] == '_dynamic' else packaged[found[0]['rulesetId']])[found[0]['ruleId']]
+            got = outcome(rule, url)
+            expect = case['expect'] if isinstance(case['expect'], str) else case['expect']['chromium']
+            ran += 1
+            if got != expect:
+                wrong.append(f"{group['name']}: {case['type']} {url} on {page} gave {got}, not {expect}")
+        put_sites(settings, {}, {})
+        for name in group.get('off', []):
+            send({'action': 'enable', 'name': name})
+    check(not wrong, f'Chrome decides {ran} cases shared with the Firefox build as listed')
+    for line in wrong:
+        print('  ' + line)
+    send({'action': 'rules', 'custom': ''})
+    send({'action': 'import', 'block': '', 'allow': '', 'flags': {k: defaults[k] for k in ('clean', 'fonts', 'documents', 'malware')}})
+
+
+def put_sites(settings, sites, families):
+    """Saved sites have no import. Write them where the worker keeps them, let
+    it start again from there, and wait until Chrome's rules follow."""
+    settings.evaluate('''async ([sites,families])=>{
+      const {config}=await chrome.storage.local.get('config');
+      await chrome.storage.local.set({config:{...config,sites,families}});
+      await chrome.storage.session.remove('settled');}''', [sites, families])
+    cdp = settings.context.new_cdp_session(settings)
+    cdp.send('ServiceWorker.enable')
+    cdp.send('ServiceWorker.stopAllWorkers')
+    cdp.detach()
+    names = sorted(n for n, p in {**families, **sites}.items() if p.get('mode') not in (None, 'balanced') or p.get('rules'))
+    settings.evaluate('''async names=>{
+      for(let i=0;i<100;i++) {
+        await browser.runtime.sendMessage({action:'info'});
+        const rules=await chrome.declarativeNetRequest.getDynamicRules(), text=JSON.stringify(rules.filter(r=>r.id<100000));
+        const {settled}=await chrome.storage.session.get('settled');
+        if(settled && names.every(n=>text.includes('"'+n+'"'))) return;
+        await new Promise(done=>setTimeout(done,50));
+      }
+      throw Error('rules did not follow');}''', names)
+
+
+def outcome(rule, url):
+    """A rule in the words of decisions.json."""
+    action = rule['action'] if rule else {'type': 'allow'}
+    if action['type'] == 'block':
+        return 'block'
+    if action['type'] != 'redirect':
+        return 'allow'
+    redirect = action['redirect']
+    if 'extensionPath' in redirect:
+        return 'replace'
+    if 'regexSubstitution' in redirect:
+        return 'warn'
+    removed = redirect['transform']['queryTransform']['removeParams']
+    return 'clean' if any(p.split('=')[0] in removed for p in url.partition('?')[2].split('&')) else 'allow'
 
 
 def settings_and_scope(ctx, settings, page, send, ext_id):
@@ -238,9 +400,8 @@ def settings_and_scope(ctx, settings, page, send, ext_id):
     check('error' not in r, 'the same filter saves afterwards')
     load('https://page.test/service.html')
     check(not loaded('svcLoaded') and not loaded('subsvcLoaded'), 'the filter blocks the service and its subdomain')
-    # Chrome 130 can report the first blocked request just before the new page
-    # commits, as one of the page before it. Its row is then missing, and the
-    # popup says to refresh. Do that, as a person would.
+    # A slow machine can report a blocked request late, and the popup then says
+    # to refresh. Do that, as a person would. The log says when it happens.
     for _ in range(4):
         r = act('test', 'https://page.test/service.html', key='svc-fix.test|script', seconds=300)
         if 'Refresh' not in str(r.get('error')):
@@ -635,7 +796,7 @@ def main():
             read = send({'action': 'read', 'id': tid, 'site': 'news.test'})
             if read.get('blocked', 0) >= 2:
                 break
-            # See the note on Chrome 130 in settings_and_scope.
+            # See the note in settings_and_scope.
             print('  counted', read.get('blocked'), 'refreshing')
             load('https://news.test/')
         check(read.get('blocked', 0) >= 2, 'blocked count kept across a worker restart')
@@ -659,6 +820,8 @@ def main():
         r = send({'action': 'enable', 'name': 'EasyList'})
         check('error' not in r, 'turning EasyList back on works')
         settings_and_scope(ctx, settings, page, send, ext_id)
+        causes(ctx, settings, page, send, ext_id)
+        shared_cases(settings, send)
         ctx.close()
     for server in servers:
         server.shutdown()

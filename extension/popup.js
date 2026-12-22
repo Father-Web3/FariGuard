@@ -13,7 +13,7 @@ const help={
 const types={script:'Scripts',sub_frame:'Frames',image:'Images',media:'Media',font:'Fonts',
   xmlhttprequest:'API calls',websocket:'WebSockets',beacon:'Beacons',ping:'Pings',object:'Plug-ins'};
 // Blocked rows can also show page visits, popups and redirects.
-const labels={...types,main_frame:'Page visits',popup:'Popups',redirect:'Redirects'};
+const labels={...types,main_frame:'Page visits',popup:'Popups',redirect:'Redirects',stylesheet:'Stylesheets',csp_report:'Error reports',other:'Other requests'};
 let id,site,saved={};
 // Site profiles are a radio group of buttons.
 const modes=[...document.querySelectorAll('#modes [data-mode]')];
@@ -97,6 +97,37 @@ async function pageTab() {
   return others.find(t=>!!t.incognito===!!tab?.incognito)||others[0]||tab;
 }
 android.then(yes=>{if(yes) document.body.classList.add('mobile');});
+// What blocked a row: each list or setting, with the filter or domain in it.
+function causes(parent,row) {
+  for(const {kind,list,filter,target} of row.by||[]) {
+    const line=text(parent,'','small');line.className='cause';
+    line.append(kind==='alias'?'Points to '+target+' · '+list:kind==='standin'?'Replaced by a local stand-in'+(list?' · '+list:''):
+      kind==='substitute'?'Replaced by an empty copy · '+list:list||row.reason);
+    if(filter) text(line,filter,'code');
+  }
+  if(!row.by?.length) text(parent,row.reason,'small');
+}
+// Fix this site: everything blocked here, the most likely cause first.
+function showRows(data) {
+  const place=$('rows'), busy=!!data.test && !data.test.ended;
+  if(!data.rows.length) {text(place,'No blocked requests recorded on this page.');return;}
+  const ranked=Causes.rank(data.rows,data);
+  if(!ranked[0].likely) text(place,'Nothing here stands out. Pages rarely need what’s below. If this one is broken, try them from the top, or set the profile to Off to see if Fari Guard is the cause.').className='note';
+  for(const [i,{row,likely,why,tried}] of ranked.entries()) {
+    if(i===1 && ranked[0].likely) text(place,'Also blocked','h3');
+    const item=text(place,'','div');item.className=likely?'row likely':'row';
+    const detail=text(item,'','div');
+    if(likely) text(detail,'Most likely cause','em');
+    text(detail,row.host,'b');
+    text(detail,(labels[row.type]||row.type)+' × '+row.count+(tried?' · Tried already':''),'small');
+    causes(detail,row);
+    if(why) text(detail,why,'span');
+    text(detail,Causes.effect(row,site),'small').className='effect';
+    const b=button(item,'Try',()=>change('test',{key:row.key,seconds:Number($('duration').value)}));
+    b.disabled=busy;b.setAttribute('aria-label','Try '+row.host+', '+(labels[row.type]||row.type));
+    if(likely) b.className='primary';
+  }
+}
 async function load() {
   const tab=await pageTab();
   if(!web(tab)) throw Error('Fari Guard isn’t available on this page. Open a regular website and try again.');
@@ -143,16 +174,7 @@ async function load() {
       button(t,'Keep on site',()=>change('keep')).disabled=locked;button(t,'Undo',()=>change('undo'));
     }
   }
-  if(!data.rows.length) text($('rows'),'No blocked requests recorded on this page.');
-  const priority=['media','sub_frame','xmlhttprequest','script'];
-  const score=r=>priority.includes(r.type)?priority.indexOf(r.type):9;
-  for(const row of data.rows.sort((a,b)=>score(a)-score(b)||b.count-a.count)) {
-    const item=text($('rows'),'','div');item.className='row';
-    const detail=text(item,'','div');text(detail,row.host,'b');
-    text(detail,(labels[row.type]||row.type)+' × '+row.count+' · '+row.reason,'small');
-    const b=button(item,'Try',()=>change('test',{key:row.key,seconds:Number($('duration').value)}));
-    b.disabled=!!data.test && !data.test.ended;
-  }
+  showRows(data);
   if(data.rules.length) text($('saved'),'Saved exceptions','h3');
   for(const k of data.rules) {
     const item=text($('saved'),'','div');item.className='row';

@@ -6,7 +6,7 @@
 
 Fari (ფარი) means shield in Georgian. Fari Guard blocks ads, trackers and pop-ups in Firefox, Chrome and Edge. In Firefox it filters with its own engine, written from scratch. In Chrome and Edge it turns the same filter lists and settings into the browser's own blocking rules. Everything happens on your computer. There's no account, no analytics and no ads.
 
-<p align="center"><img src="brand/popup-protection.png" width="320" alt="The Fari Guard popup on a news site: 24 requests blocked, and a button for each site profile"> &nbsp; <img src="brand/popup-fix-this-site.png" width="320" alt="Fix this site, listing each blocked service with a Try button"></p>
+<p align="center"><img src="brand/popup-protection.png" width="320" alt="The Fari Guard popup on a news site: 24 requests blocked, and a button for each site profile"> &nbsp; <img src="brand/popup-most-likely-cause.png" width="320" alt="Fix this site, with the most likely cause first, the filter that blocked it and what allowing it lets through"></p>
 
 ## What it does
 
@@ -40,11 +40,11 @@ Firefox removes temporary add-ons when it restarts, so repeat step 2 after a res
 
 Fari Guard has been submitted to the Chrome Web Store, and it will be on Edge Add-ons too. Once it's published, you'll install it from the store and it will update itself. Until then:
 
-1. Download `FariGuard-chromium.zip` from the newest [Chromium release](https://github.com/Father-Web3/FariGuard/releases?q=chromium&expanded=true) and unzip it. You can check the ZIP against the `SHA256SUMS` file next to it.
+1. Download [FariGuard-chromium.zip](https://github.com/Father-Web3/FariGuard/releases/latest/download/FariGuard-chromium.zip) and unzip it. You can check the ZIP against [SHA256SUMS](https://github.com/Father-Web3/FariGuard/releases/latest/download/SHA256SUMS).
 2. Open `chrome://extensions` (in Edge, `edge://extensions`), turn on **Developer mode** and click **Load unpacked**. Choose the unzipped folder.
 3. Pin **Fari Guard** from the puzzle-piece menu. To protect private windows, open its **Details** and turn on **Allow in Incognito** (in Edge, **Allow in InPrivate**).
 
-It works in Chrome and Edge 130 or later, and in Brave, Opera and Vivaldi. Keep the unzipped folder where it is, because the browser loads Fari Guard from it. The Chrome and Edge build has its own version and [changelog](chromium/CHANGELOG.md), and a few Firefox features that Chromium can't support, which the changelog lists.
+It works in Chrome and Edge 145 or later, and in Brave, Opera and Vivaldi. Keep the unzipped folder where it is, because the browser loads Fari Guard from it. The Chrome and Edge build has its own [changelog](chromium/CHANGELOG.md), and a few Firefox features that Chromium can't support, which the changelog lists.
 
 ## How to use it
 
@@ -65,9 +65,11 @@ A profile can cover the whole domain, such as every `example.com` site, or just 
 
 ### Fix a page that broke
 
-Open **Fix this site** in the popup. It lists everything blocked on the page, and why. Pick how long to allow one service: 30 seconds, 5 minutes, 1 hour, or this tab. Then click **Try**. The page reloads with that service let through, and everything else stays blocked.
+Open **Fix this site** in the popup. It lists everything blocked on the page, the most likely cause first. Each row names the filter or setting that blocked it and says what allowing it lets through. Pick how long to allow one service: 30 seconds, 5 minutes, 1 hour, or this tab. Then click **Try**. The page reloads with that service let through, and everything else stays blocked.
 
-If the page works, click **Keep on site**. If it doesn't, click **Undo**. You can still keep a trial for 10 minutes after it ends.
+If the page works, click **Keep on site**. If it doesn't, click **Undo**, and the next likely cause comes first. You can still keep a trial for 10 minutes after it ends.
+
+Chrome and Edge don't tell an extension which filter blocked a request. There, Fari Guard finds the filter that fits and marks it **Best match**.
 
 ### Hide something by hand
 

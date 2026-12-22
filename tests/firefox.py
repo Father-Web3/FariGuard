@@ -2,6 +2,7 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
+from urllib.parse import unquote
 import base64
 import json
 import ssl
@@ -121,7 +122,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, ThreadingHTTPServ
                 data = src.read(name)
                 if name == 'manifest.json':
                     manifest = json.loads(data)
-                    manifest['background']['scripts'].append('open-settings.js')
+                    manifest['background']['scripts'] += ['shared-cases.js', 'open-settings.js']
                     data = json.dumps(manifest)
                 if name == 'settings.html':
                     data = data.replace(b'</body>',b'<script src="check-settings.js"></script></body>')
@@ -133,6 +134,11 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, ThreadingHTTPServ
                 out.writestr(name,data)
             out.writestr('open-settings.js',
                          'browser.runtime.onInstalled.addListener(() => browser.runtime.openOptionsPage());')
+            # The cases both builds must decide the same way, in this Firefox.
+            out.writestr('shared-cases.js', Path('tests/shared/firefox.js').read_text() +
+                         'sharedCases(' + Path('tests/shared/decisions.json').read_text() + ')'
+                         '.then(r=>r.wrong.length?r.wrong.join("\\n"):r.count+" cases",e=>"failed: "+e.message)'
+                         '.then(t=>fetch(' + json.dumps(url) + '+"shared-"+encodeURIComponent(t)));')
             # Firefox isolates extension documents from WebDriver. A packaged test
             # fixture in this disposable copy exercises the extension's own UI.
             out.writestr('check-settings.js', 'const callbackURL='+json.dumps(url)+',listURL='+json.dumps(secure)+';\n'+r'''
@@ -196,6 +202,16 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, ThreadingHTTPServ
   ].join('\n');
   id('saveRules').click();
   await until(()=>id('report').textContent.includes('27 active') && id('report').textContent.includes('2 skipped'));
+  // Fix this site, for a page in another tab: the filter behind each block.
+  const page=await browser.tabs.create({url:callbackURL,active:false});
+  let rows=[];
+  for(let i=0;i<100 && rows[0]?.by.length!==3;i++) {
+    await new Promise(resolve=>setTimeout(resolve,100));
+    rows=(await browser.runtime.sendMessage({action:'read',id:page.id,site:'127.0.0.1'})).rows||[];
+  }
+  const by=rows.find(r=>r.key==='127.0.0.1|script')?.by.map(b=>b.list+' '+b.filter).sort().join();
+  if(by!=='Fari Guard’s ad addresses ,My filters /campaign-[0-9]+\\.js$/$script,My filters /fixture-tracker.js$script,important') throw Error('Fix this site shows '+by);
+  await browser.tabs.remove(page.id);
   // A list added by link in Settings, and one that would leave HTTPS.
   id('linkUrl').value=listURL+'list.txt';id('addLink').click();
   await until(()=>document.querySelector('[data-list=Link1]')?.textContent.includes('Fixture list'));
@@ -220,6 +236,11 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, ThreadingHTTPServ
         assert '/settings-passed' in hits, hits
         assert 'secure:/hop.txt' in hits and '/over-plain-http.txt' not in hits, hits
         print('Firefox passed adding a list by link, and never followed it to plain http')
+        print('Firefox passed naming the filter behind each block')
+        wait.until(lambda _: any(h.startswith('/shared-') for h in hits))
+        shared = unquote(next(h for h in hits if h.startswith('/shared-'))[len('/shared-'):])
+        assert shared.endswith(' cases'), shared
+        print('Firefox passed', shared, 'shared with the Chromium build')
         driver.switch_to.window(original)
         hits.clear()
         driver.get(url)

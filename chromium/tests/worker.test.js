@@ -86,7 +86,7 @@ function profile() {
     };
     const read=url=>visit('read',url);
     const set=(url,extra)=>visit('profile',url,{types:[],clean:false,family:false,...extra});
-    return {send,read,set,settled,listeners};
+    return {send,read,set,visit,settled,listeners};
   };
   return p;
 }
@@ -349,4 +349,103 @@ test('the check at each browser start finds nothing to repair, and never refuses
   }
   await w.settled();
   assert.ok(blocksPersonal(p,'after-11.test') && !blocksPersonal(p,'after-10.test'));
+});
+
+// Chrome's reports of blocked and replaced requests, as it sends them.
+const reports=(w,tabId,page,docId='doc')=>{
+  const base={tabId,frameId:0,parentFrameId:-1,documentId:docId,documentLifecycle:'active',initiator:new URL(page).origin,method:'GET'};
+  return {commit:()=>w.listeners.commit({tabId,frameId:0,url:page,documentId:docId}),
+    block:(url,type,extra)=>w.listeners.error({...base,error:'net::ERR_BLOCKED_BY_CLIENT',url,type,...extra}),
+    redirect:(url,type,redirectUrl)=>w.listeners.redirect({...base,url,type,redirectUrl})};
+};
+const named=r=>Object.fromEntries(r.rows.map(({key,by})=>[key,by.map(({kind,list,filter,best})=>[kind,list,filter,!!best])]));
+
+test('Fix this site finds the filter behind each block, says it is a best match, and stores no address',async()=>{
+  const p=profile(), w=p.start(), page='https://news.test/', at=reports(w,1,page);
+  await w.send('rules',{custom:'||svc.test/lib-$script\n/widget-*.js$third-party\n||frame-only.test^$domain=widget.test\n||swap.test/x.js$script,redirect=noopjs\n||swap.test^\n@@||svc.test/lib-ok'});
+  await w.send('domains',{block:'mine.test',allow:'',was:{block:[],allow:[]}});
+  await w.read(page);at.commit();
+  at.block('https://svc.test/lib-1.js?user=secret','script');at.block('https://svc.test/a/widget-7.js','script');at.block('https://svc.test/lib-1.js?user=secret','script');
+  at.block('https://bundled-tracker.test/collect','ping');at.block('https://a.bundled-ad.test/x.png','image');at.block('https://a.mine.test/x.png','image');
+  at.block('https://cdn.hagezi-ad.test/x.gif','image');at.block('https://frame-only.test/x.js','script',{frameId:3,parentFrameId:0,initiator:'https://widget.test'});
+  at.block('https://elsewhere.test/x.js','script');at.block('https://swap.test/y.js','script');at.redirect('https://swap.test/x.js','image','chrome-extension://ext/resources/noopjs.js');
+  at.redirect('https://www.google-analytics.com/analytics.js','script','chrome-extension://ext/stand-ins/ga.js');
+  at.redirect('https://www.googletagmanager.com/gtm.js','script','chrome-extension://ext/stand-ins/gtm.js');at.block('https://www.googletagmanager.com/other.js','script');
+  await w.settled();
+  const quick=await w.read(page);
+  assert.equal(quick.rows.find(r=>r.key==='svc.test|script').count,3);
+  assert.equal(quick.rows.find(r=>r.key==='bundled-tracker.test|ping').reason,'Filter list, or another extension');
+  const r=await w.visit('explain',page), by=named(r);
+  assert.deepEqual(by['svc.test|script'],[['mine','My filters','||svc.test/lib-$script',true],['mine','My filters','/widget-*.js$third-party',true]]);
+  assert.deepEqual(by['bundled-tracker.test|ping'],[['privacy','EasyPrivacy','||bundled-tracker.test^',true]]);
+  assert.deepEqual(by['a.bundled-ad.test|image'],[['ads','EasyList','||bundled-ad.test^',true]]);
+  assert.deepEqual(by['a.mine.test|image'],[['mine','Your blocked domains','mine.test',true]]);
+  assert.deepEqual(by['cdn.hagezi-ad.test|image'],[['server','HaGeZi Light','hagezi-ad.test',true]]);
+  // Inside a frame, Chrome checks domain= against the frame.
+  assert.deepEqual(by['frame-only.test|script'],[['mine','My filters','||frame-only.test^$domain=widget.test',true]]);
+  // Nothing here matches: another extension, perhaps.
+  assert.deepEqual(by['elsewhere.test|script'],[]);
+  assert.deepEqual(by['swap.test|script'],[['mine','My filters','||swap.test^',true]]);
+  // Chrome reports what replaced a request itself, so a stand-in is certain.
+  assert.deepEqual(by['www.google-analytics.com|script'],[['standin','','',false]]);
+  assert.deepEqual(by['www.googletagmanager.com|script'],[['standin','','',false]]);
+  assert.ok(r.rows.every(x=>x.named));
+  await new Promise(done=>setTimeout(done,400));
+  const kept=JSON.stringify([p.kept,p.db.wake,r]);
+  assert.ok(kept.includes('svc.test/lib-$script') && !/secret|lib-1|widget-7|collect|elsewhere\.test\/x/.test(kept),'no address in storage or in the reply');
+  // The next worker still has the answers, and doesn't need the lists for them.
+  const again=p.start();
+  assert.deepEqual(named(await again.visit('explain',page)),by);
+  assert.ok(!p.files.includes('easylist.txt'));
+});
+
+test('once the browser stopped the worker, only filters for a whole host are still found',async()=>{
+  const p=profile();
+  p.db.config={autoDefault:true,auto:false};
+  p.db.filters={lists:{Link1:'[Adblock]\n! Title: Linked\n/widget-*.js$third-party\n'},custom:'',ge:true,geDefault:true,dates:{},off:{},links:{Link1:{url:'https://l.test/x',title:'Linked'}}};
+  const w=p.start(), page='https://news.test/', at=reports(w,1,page);
+  await w.read(page);at.commit();
+  at.block('https://cdn.plain.test/a/widget-7.js','script');at.block('https://bundled-tracker.test/collect','ping');
+  await w.settled();await new Promise(done=>setTimeout(done,400));
+  const again=p.start(), r=await again.visit('explain',page), row=key=>r.rows.find(x=>x.key===key);
+  assert.deepEqual(named(r)['bundled-tracker.test|ping'],[['privacy','EasyPrivacy','||bundled-tracker.test^',true]]);
+  assert.deepEqual([row('cdn.plain.test|script').by.length,row('cdn.plain.test|script').missing,row('cdn.plain.test|script').named],[0,true,false]);
+  // Refreshing the page brings the address back.
+  const fresh=reports(again,1,page,'doc2');
+  fresh.commit();fresh.block('https://cdn.plain.test/a/widget-7.js','script');await again.settled();
+  assert.deepEqual(named(await again.visit('explain',page))['cdn.plain.test|script'],[['linked','Linked','/widget-*.js$third-party',true]]);
+});
+
+test('a profile shows as the cause only when no list matches, and a trial that didn’t help is remembered',async()=>{
+  const p=profile(), w=p.start(), page='https://shop.test/';
+  await w.set(page,{mode:'strict'});
+  const at=reports(w,1,page);at.commit();
+  at.block('https://js.pay.test/v3.js','script');at.block('https://x.bundled-ad.test/a.js','script');
+  await w.settled();
+  const by=named(await w.visit('explain',page));
+  assert.deepEqual(by['js.pay.test|script'],[['profile','Strict profile','',true]]);
+  assert.deepEqual(by['x.bundled-ad.test|script'],[['ads','EasyList','||bundled-ad.test^',true]]);
+  assert.ok((await w.visit('test',page,{key:'js.pay.test|script',seconds:300})).ok);
+  assert.deepEqual((await w.read(page)).tried,[]);
+  assert.ok((await w.visit('undo',page)).ok);
+  await new Promise(done=>setTimeout(done,400));
+  const again=p.start();
+  assert.deepEqual((await again.read(page)).tried,['js.pay.test|script']);
+  again.listeners.closed(1);await again.settled();
+  assert.deepEqual((await again.read(page)).tried,[]);
+});
+
+test('a packaged list is searched without the $badfilter lines of My filters, a downloaded one with them',async()=>{
+  const p=profile();
+  p.db.filters={lists:{},custom:'||bundled-ad.test^$badfilter',ge:true,geDefault:true,dates:{},off:{},links:{Link1:{url:'https://l.test/x',title:'Linked'}}};
+  p.db.filters.lists.Link1='[Adblock]\n! Title: Linked\n||linked-ad.test^\n||gone.test^\n';p.db.filters.custom+='\n||gone.test^$badfilter';
+  p.db.config={autoDefault:true,auto:false};
+  const w=p.start(), page='https://news.test/', at=reports(w,1,page);
+  await w.read(page);at.commit();
+  for(const h of ['bundled-ad.test','linked-ad.test','gone.test']) at.block('https://'+h+'/x.png','image');
+  await w.settled();
+  const by=named(await w.visit('explain',page));
+  assert.deepEqual(by['bundled-ad.test|image'],[['ads','EasyList','||bundled-ad.test^',true]]);
+  assert.deepEqual(by['linked-ad.test|image'],[['linked','Linked','||linked-ad.test^',true]]);
+  assert.deepEqual(by['gone.test|image'],[]);
 });

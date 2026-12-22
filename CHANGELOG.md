@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0 · December 22, 2026
+
+- **Fix this site starts with the most likely cause.** When a page breaks, the request that most likely broke it now comes first, with one sentence on why. A script that only your Strict profile blocks comes before an ad server that is on every list, and your own filters, filters that match many addresses, and requests to the site itself count for more. If nothing stands out, Fari Guard says so.
+- **See which filter blocked something.** Each row names the list and the filter, or the profile or setting, and says what allowing it lets through: one type of request, from one host, on this site.
+- **On to the next one.** If a trial didn't help and you click Undo, that service moves to the end and the next likely cause comes first.
+- **One release for both browsers.** The Firefox build and the Chrome and Edge build now share a version and come in the same GitHub release.
+
+What gets blocked and hidden doesn't change.
+
 ## 0.4.3 · December 22, 2026
 
 - **Faster start.** Firefox holds the first pages until Fari Guard is ready, and compiling every filter list took most of that time. The compiled lists are now prepared in the background and saved after each change, so the next start reads them back. The first start after an install or update still compiles them.

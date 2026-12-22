@@ -86,6 +86,14 @@ const Feeds=(()=>{
   const known=(saved,name)=>Object.hasOwn(catalog,name) || linked(saved,name);
   const active=saved=>[...Object.keys(catalog),...Object.keys(saved.links||{}).filter(n=>linked(saved,n))]
     .filter(name=>current(saved,name));
+  // How Fix this site names a list, and what kind of list it is: the person's
+  // own filters, one added by link, one that removes parts of pages (cookie
+  // notices, social buttons, annoyances), one against trackers, or one
+  // against ads.
+  const groups={ads:'ads',privacy:'privacy',cookies:'annoyance',social:'annoyance',annoyances:'annoyance',regions:'ads'};
+  const described=new Map([['Personal',{label:'My filters',kind:'mine'}],['Georgian',{label:'Georgian filters',kind:'ads'}],
+    ...Object.entries(catalog).map(([name,{label,group}])=>[name,{label,kind:groups[group]}])]);
+  const about=(saved,name)=>described.get(name)||{label:saved.links?.[name]?.title||'A list added by link',kind:'linked'};
   // List links may redirect only once the background script upgrades each step
   // to HTTPS, so none can go out in the clear. It does so while a list link
   // is downloading.
@@ -347,7 +355,7 @@ const Feeds=(()=>{
     const updated=fresh.filter(n=>!weak.includes(n));
     return {index,next,errors,updated};
   }
-  return {build,restore,facts,report,edit,refresh,readBase,install,active,readMalware,downloadMalware,upgrade,
+  return {build,restore,facts,about,report,edit,refresh,readBase,install,active,readMalware,downloadMalware,upgrade,
     sources,followRedirects,following:()=>following>0,readLink,linkAddress,MAX_LINKS};
 })();
 if(typeof module!=='undefined') module.exports=Feeds;

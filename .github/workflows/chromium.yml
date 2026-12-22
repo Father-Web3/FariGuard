@@ -5,12 +5,15 @@ on:
   pull_request:
     paths:
       - 'chromium/**'
+      - 'tests/shared/**'
       - '.github/workflows/chromium*.yml'
+      - '.github/workflows/release.yml'
       - '.github/publish-release.sh'
   push:
     branches: [main]
     paths:
       - 'chromium/**'
+      - 'tests/shared/**'
       - '.github/workflows/chromium*.yml'
   workflow_dispatch:
 concurrency:
@@ -54,7 +57,7 @@ jobs:
           unzip -q "$RUNNER_TEMP/chrome.zip" -d "$RUNNER_TEMP"
           FARI_CHROME="$RUNNER_TEMP/chrome-linux64/chrome" .venv/bin/python chromium/tests/chrome.py
         env:
-          CHROME_OLDEST: 130.0.6723.116
+          CHROME_OLDEST: 145.0.7632.117
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: FariGuard-chromium-test-build
