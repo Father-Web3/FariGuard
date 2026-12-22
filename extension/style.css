@@ -192,7 +192,8 @@ input[type=checkbox].switch:disabled{opacity:.5;cursor:default}
 .settings #status:not([hidden]){position:fixed;right:24px;bottom:24px;max-width:420px;padding:11px 15px;border-radius:var(--radius);background:var(--ink);color:var(--bg);font-size:13px;box-shadow:0 8px 24px rgb(0 0 0/.18);z-index:5}
 @media(max-width:820px){
   /* minmax(0,1fr): the scrolling section row must not widen the page. */
-  .shell{grid-template-columns:minmax(0,1fr)}
+  /* The section gets the spare height, so each one starts right below the row. */
+  .shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
   .sidebar,.content{min-width:0}
   .sidebar{position:sticky;top:0;z-index:4;height:auto;border-right:0;border-bottom:1px solid var(--line);padding:12px 0 10px;background:var(--bg)}
   .brand{padding:0 16px 10px;font-size:15px}
