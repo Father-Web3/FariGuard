@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0 · December 22, 2026
+
+- **Fari List for Georgian websites.** [Fari List](https://github.com/Father-Web3/fari-list) replaces the small Georgian list Fari Guard came with. It is built in, on by default and updates once a day like EasyList. It blocks more ads, video ads, pop-ups and trackers on .ge websites and Georgian movie sites, and it no longer stops the players on films that mykadri, kinolab and others embed. If you had turned the Georgian filters off, they stay off.
+- **Georgian is a list like the others.** In Settings → Filter lists it has its own Update button, version and link.
+
 ## 0.5.0 · December 22, 2026
 
 - **Fix this site starts with the most likely cause.** When a page breaks, the request that most likely broke it now comes first, with one sentence on why. A script that only your Strict profile blocks comes before an ad server that is on every list, and your own filters, filters that match many addresses, and requests to the site itself count for more. If nothing stands out, Fari Guard says so.

@@ -30,7 +30,7 @@ test('both copies are packaged',()=>{
 
 test('the built-in copies compile on a fresh install, with no saved settings',()=>{
   Feeds.install({EasyList:read('EasyList').toString(),EasyPrivacy:read('EasyPrivacy').toString()});
-  const fresh={lists:{},custom:'',ge:false,dates:{}};
+  const fresh={lists:{},custom:'',dates:{}};
   assert.deepEqual(Feeds.active(fresh),['EasyList','EasyPrivacy']);
   const started=performance.now();
   const index=Feeds.build(fresh);

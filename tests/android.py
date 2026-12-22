@@ -89,7 +89,7 @@ def test_copy(source, target):
         out.writestr('android-check.js', f'''
 (async()=>{{
   const info=await browser.runtime.getPlatformInfo();
-  const r=await browser.runtime.sendMessage({{action:'rules',custom:{json.dumps(rules)},ge:true}});
+  const r=await browser.runtime.sendMessage({{action:'rules',custom:{json.dumps(rules)}}});
   const ok=!r.error && r.stats && r.stats.Personal && r.stats.Personal.network===2;
   await fetch('http://{PAGE_HOST}/rules-'+(ok?'set':'failed')+'-'+info.os);
 }})().catch(e=>fetch('http://{PAGE_HOST}/rules-error'));''')

@@ -10,11 +10,11 @@ Fari (ფარი) means shield in Georgian. Fari Guard blocks ads, trackers an
 
 ## What it does
 
-- **Protects from the first page.** EasyList, EasyPrivacy, HaGeZi's list of ad and tracker domains, and a malware list are built in. Nothing has to download first.
+- **Protects from the first page.** EasyList, EasyPrivacy, Fari List, HaGeZi's list of ad and tracker domains, and a malware list are built in. Nothing has to download first.
 - **A profile for every site.** Choose how strict to be on each site with one click, from Balanced to Maximum, or turn protection off for just that site.
 - **Fix this site.** If a video, login or checkout stops working, see what was blocked and let one service through for a few minutes. Keep it only if it helped.
 - **Warns before malware sites.** Sites on the abuse.ch URLhaus list show a warning page first, with Go back and Continue anyway.
-- **Georgian filters, on by default.** They cover .ge websites and the Georgian movie sites people use, like mykadri, kinolab, mykino and mondostudio.
+- **Georgian websites, on by default.** [Fari List](https://github.com/Father-Web3/fari-list) blocks ads, video ads, pop-ups and trackers on .ge websites and Georgian movie sites, and updates once a day. Films and players keep working.
 - **23 more lists, one switch away.** Cookie notices, social buttons, annoying pop-ups and 11 regional lists are in Settings, ready to turn on.
 - **Private windows.** Fari Guard protects them once you allow it, and saves nothing from them.
 - **Firefox for Android too.** The same extension runs on Android phones and tablets, with a phone-sized popup and touch-friendly hiding.
@@ -44,7 +44,7 @@ Fari Guard has been submitted to the Chrome Web Store, and it will be on Edge Ad
 2. Open `chrome://extensions` (in Edge, `edge://extensions`), turn on **Developer mode** and click **Load unpacked**. Choose the unzipped folder.
 3. Pin **Fari Guard** from the puzzle-piece menu. To protect private windows, open its **Details** and turn on **Allow in Incognito** (in Edge, **Allow in InPrivate**).
 
-It works in Chrome and Edge 145 or later, and in Brave, Opera and Vivaldi. Keep the unzipped folder where it is, because the browser loads Fari Guard from it. The Chrome and Edge build has its own [changelog](chromium/CHANGELOG.md), and a few Firefox features that Chromium can't support, which the changelog lists.
+It works in Chrome and Edge 145 or later, and in Brave, Opera and Vivaldi. Keep the unzipped folder where it is, because the browser loads Fari Guard from it. To update, replace the files in that folder with the new ones and click the reload arrow on Fari Guard's card in `chrome://extensions`. Restarting the browser isn't enough, and your settings stay. The Chrome and Edge build has its own [changelog](chromium/CHANGELOG.md), and a few Firefox features that Chromium can't support, which the changelog lists.
 
 ## How to use it
 

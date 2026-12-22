@@ -20,7 +20,7 @@ Text and answers to paste when submitting `FariGuard-chromium.zip`. The same ZIP
 > • A profile for every site: Balanced, Streaming, Strict, Maximum or Custom, or turn protection off for just that site or a whole domain.
 > • Fix this site. If a video, login or checkout stops working, see what was blocked and let one service through for a few minutes. Keep it only if it helped.
 > • Warns before malware sites, with Go back and Continue anyway.
-> • Georgian filters, on by default, for .ge websites and Georgian movie sites.
+> • Georgian websites, on by default: Fari List blocks ads, video ads, pop-ups and trackers on .ge websites and Georgian movie sites.
 > • 23 more lists one switch away, for cookie notices, social buttons, annoyances and 11 regions, or add any list by its link.
 > • Lists update once a day from their publishers. Turn that off and every list stays at the copy it has, with no one contacted.
 > • Hide any element by hand, block or allow whole domains, and write your own filters.

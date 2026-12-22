@@ -1,62 +1,178 @@
 [Adblock Plus 2.0]
-! Title: Fari Guard Georgian filters
-! Description: Ads, popups and trackers on Georgian websites and the Georgian movie sites people use. On by default. Turn it off in Settings → Personal rules and Georgian filters.
-! Homepage: https://github.com/Father-Web3/FariGuard
-! License: GPL-3.0, like the rest of Fari Guard
+! Title: 🇬🇪 Fari List (ქართული ფილტრი)
+! Description: Ads, video ads, pop-ups, trackers and scam sites on Georgian websites. Use it together with EasyList and EasyPrivacy.
+! Version: 2026.12.22.3
+! Last modified: 22 Dec 2026
+! Expires: 2 days (update frequency)
+! Homepage: https://github.com/Father-Web3/fari-list
+! Issues: https://github.com/Father-Web3/fari-list/issues
+! Licence: GPL-3.0
 !
-! ===== .ge websites =====
+! This list only holds what EasyList and EasyPrivacy miss. They already block
+! AdOcean, Admixer, Gemius and the top.ge counter.
+!
+! ==================== 1. Georgian ad networks ====================
+||adword.ge^$third-party
+||adword.ge^$popup,third-party
+||openx.palitra.ge^
+||ads.netgazeti.ge^
+||banners.myads.ge^
+! Casino ads used across the movie sites
+||asvla.com^$third-party
+||asvla.com^$popup,third-party
+||asvla.tv^$third-party
+||cdn.7kprtners.com^
+! Video ad server used by the kinoflix and filmx players
+||static-cdn.xyz^$third-party
+!
+! ==================== 2. Ads on ordinary sites ====================
+! ----- every .ge site: ad boxes and files with "reklama" in the name -----
 ge##[aria-label="რეკლამა"]
 ge##[data-advertisement-id]
-ge##.reklama-banner
-ge##.sponsor-label:has-text(რეკლამა)
-ge##.ad-label:has-text(ფასიანი რეკლამა)
-ge##.reklamis-bloki
-ge##.reklama-block
 ge##.banner-reklama
-ge##.ad-place-holder
-ge##[id^="reklama_"]
-ge##[class^="reklama-"]
-/reklama/banners/*$image,domain=ge
+ge##.reklama-banner
+ge##.reklama-block
+ge##.reklamis-bloki
+ge##[class^="reklama-"]:not(body)
+ge##[id^="reklama_"]:not(body)
 /reklama/ads.js$script,domain=ge
+/reklama/banners/*$image,domain=ge
 /reklama/popup/*$popup,domain=ge
-
-! ===== mykadri =====
-||mykadri.*/preroll/
-||hdd.mykadri.com^
+! Empty AdOcean boxes left behind once the ad is blocked
+##[id^="adoceanadvertlinege"]
+##[id^="adoceanport80ge"]
+! ----- news and TV -----
+ambebi.ge##.bannerblock
+ambebi.ge##.centerbannerblock
+ambebi.ge##.h1banner
+ambebi.ge##.banneronlymobile
+interpressnews.ge##[class*="Banner-module-scss-module__"]
+mkurnali.ge##.header__center--banner
+palitranews.ge##.rekl
+publika.ge##.header-banner-wrapper
+publika.ge##.home-wide-banner
+publika.ge##.sidebar-banner-wrapper
+on.ge##.item-sponsored
+on.ge##.mobb-ad
+marketer.ge##.adace-slot
+marketer.ge##.g1-advertisement
+marketer.ge##.widget_wp-bannerize-widget
+||newposts.ge/assets/images/web/easypost.jpeg
+||newposts.ge/assets/images/web/psp.png
+newposts.ge##.sidebar a[href^="https://easypost.ge"]
+newposts.ge##.sidebar a[href^="https://psp.ge/"]
+! ----- classifieds, jobs, directories, forum -----
+myauto.ge,myhome.ge,mymarket.ge##div[id^="ado-"]
+ss.ge##.B1Banner
+ss.ge##.C1Banner
+ss.ge##.FooterBanner
+ss.ge##.H1Banner
+||jobs.ge/data/banners/
+jobs.ge##.AdBanner
+||d1hedpmorgly0j.cloudfront.net/banner/$image,domain=hr.ge
+hr.ge##app-banner
+08.ge##a[href*="utm_medium=08.ge"]
+||forum.ge/trash/aversi/$image
+forum.ge###guestads
+! ----- sport and lifestyle -----
+||worldsport.ge/img/banners/
+worldsport.ge##a[href*="/adv.php"]
+gemrielia.ge##.mob-ad-h1
+gemrielia.ge##.rekl-link
+!
+! ==================== 3. Movie sites ====================
+! ----- mykadri -----
 ||img.mykadri.click/asvla
 ||img.mykadri.click/ad*.png
-mykadri.*##.mykadri-catfish
-mykadri.*##.mykadri-device-banner
-mykadri.*##.avc-asvla
-mykadri.*##a[href*="slotebi.co"]
-
-! ===== kinolab =====
-||kinolab.cc/preroll/
-||ftp.kinolab.cc/ads/
-||kinolab.cc/templates/kinolab-1/baner/
-kinolab.cc##.top-banner
-kinolab.cc##.c-baner-1
-kinolab.cc##.avc-asvla
-kinolab.cc##a[href*="crocoslots"]
-kinolab.cc##a[href*="asvla-show"]
-
-! ===== mykino =====
+mykadri.ai,mykadri.com,mykadri.ge,mykadri.*##.avc-asvla
+mykadri.ai,mykadri.com,mykadri.ge,mykadri.*##.mykadri-catfish
+mykadri.ai,mykadri.com,mykadri.ge,mykadri.*##.mykadri-device-banner
+mykadri.ai,mykadri.com,mykadri.ge,mykadri.*##a[href*="slotebi.co"]
+! ----- kinolab and geofilms -----
+/templates/*/baner/*$image,domain=geofilms.net|kinolab.cc|kinolab.net
+geofilms.net,kinolab.cc,kinolab.net##.avc-asvla
+geofilms.net,kinolab.cc,kinolab.net##.top-banner
+geofilms.net,kinolab.cc,kinolab.net##a[href*="crocoslots"]
+! Casino show listed among the films
+geofilms.net,kinolab.cc,kinolab.net##a[href*="asvla-show"]
+geofilms.net,kinolab.cc,kinolab.net##article:has(a[href*="asvla-show"])
+geofilms.net,kinolab.cc,kinolab.net##a[href*="slotebi.co"]
+geofilms.net##.baner-adis-1
+geofilms.net##.baner-1
+kinolab.cc,kinolab.net##.c-baner-1
+! ----- other movie sites -----
 mykino.cc##.promo-banner
-
-! ===== mondostudio =====
+muvi.ge##.sn-ad-wrap
+||animetv.ge/uploads/atv2025/banner
+||mondostudio.net/uploads/pc/ambs/*.webp
+!
+! ==================== 4. Video ads before and during films ====================
+||mykadri.*/preroll/
+||hdd.mykadri.com^$media
+||kinolab.cc/preroll/
+||kinolab.net/preroll/
+||geofilms.net/preroll/
+||ftp.kinolab.cc/ads/
+||cdn.gaaxmovane.cc/file/*/ADS/
+||srulad.net/preroll/
+! Adjaranet: the video ad, whatever the site's current address is
+/dublito_preroll_$media
+/expresslombard-v*.mp4$media
+! Banner shown when a film is paused in the kinoflix and filmx players
+/flixtime_banner_$subdocument
+! Banners inside the croconet player
+||cdn.croconet.cam/*/zip_ads/
 ||mondostudio.net/engine/modules/player/pre/
 ||mondostudio.net/engine/modules/player/rol/amindi.xml
-||mondostudio.net/uploads/pc/ambs/*.webp
-
-! ===== ad / casino / tracking domains =====
-||asvla.com^
-||asvla.tv^
+||rek.saitebi.org/ambs/
+! Palitra group video ads (ambebi, amindi and others)
+||video.ambebi.ge/preroll/
+!
+! ==================== 5. Pop-ups and forced notifications ====================
+! Push-notification ad scripts seen on srulad.net and uyure.net
+||gmamq.com^
+||im-pd.com^
+||kmnts.com^
+||luugy.com^
+/sw-check-permissions-$script,~third-party
+! uyure.net: pop-up window that opens an ad tab when closed
+uyure.net###vexaAccessLayer84
+! uyure.net locks the page if this test file is blocked. It holds no ad.
+@@||uyure.net/uyure-check/popupads.js$script,~third-party
+! Requests to allow notifications
+||cdn.onesignal.com^$script,domain=on.ge
+ufasofilmebi.tv###ufpn-b
+!
+! ==================== 6. Trackers ====================
 ||statline.cc^
-||rek.saitebi.org/ambs/vd/General.mp4
-||openy.videowebsitevideo5161.work^
-||cdn.7kprtners.com^
-||vsembed.ru^
-||cloudorchestranova.com^
-||adjaranetto.com/_next/static/chunks/aee6c7720838f8a2.js
-! stravers.live is also a backup movie player on kinolab/mykino. Delete the next line if that player won't load
-||stravers.live^
+||stat.mykadri.*/pixel.php
+||adjaranett.com/api/v1/player-events
+||srulad.net/ad-event
+||matomo.omedialab.com^$third-party
+||snplatform.tech^$third-party
+!
+! ==================== 7. Scam sites aimed at Georgians ====================
+! Each address copies a known name and is flagged in HaGeZi's Threat
+! Intelligence Feeds. Checked 22 Dec 2026: none was serving a page that day.
+! Fake Georgian Post. The real site is gpost.ge
+||gpoost-ge.ink^
+||gpoost-ge.ink^$document
+||gpoost-ge.shop^
+||gpoost-ge.shop^$document
+||gpost-ge.ink^
+||gpost-ge.ink^$document
+||gpostt-ge.ink^
+||gpostt-ge.ink^$document
+! Fake Bank of Georgia. The real site is bankofgeorgia.ge
+||bankofgeorgiainvestments.shop^
+||bankofgeorgiainvestments.shop^$document
+! Fake Adjarabet
+||adjarabet.top^
+||adjarabet.top^$document
+! Fake Roblox and Trust Wallet on Georgian addresses
+||roblox.com.ge^
+||roblox.com.ge^$document
+||www-roblox.com.ge^
+||www-roblox.com.ge^$document
+||trustwallet-verify1.klubik.ge^
+||trustwallet-verify1.klubik.ge^$document

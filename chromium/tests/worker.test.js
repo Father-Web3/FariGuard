@@ -200,7 +200,7 @@ test('unreadable settings keep Chrome’s rules, save nothing and come back',asy
   await broken.settled();
   assert.equal(r.recovery,true);
   for(const [action,extra] of [['flag',{key:'fonts',value:true}],['domains',{block:'',allow:''}],['rules',{custom:''}],
-    ['georgian',{ge:false}],['update',{}],['rollback',{}],['refreshLists',{}]])
+    ['drop',{name:'Georgian'}],['update',{}],['rollback',{}],['refreshLists',{}]])
     assert.match((await broken.send(action,extra)).error||'',/can’t read its saved settings/,action);
   await broken.listeners.alarm({name:'list'});await broken.settled();
   assert.deepEqual(p.downloads,[]);assert.ok(!p.alarms.includes('list'));assert.ok(p.alarms.includes('recover'));
@@ -215,11 +215,11 @@ test('unreadable settings keep Chrome’s rules, save nothing and come back',asy
 
 test('an older Settings tab can’t undo a newer choice',async()=>{
   const p=profile(), w=p.start();
-  await w.send('flag',{key:'auto',value:false});await w.send('flag',{key:'malware',value:false});await w.send('georgian',{ge:false});
+  await w.send('flag',{key:'auto',value:false});await w.send('flag',{key:'malware',value:false});await w.send('drop',{name:'Georgian'});
   let r=await w.send('domains',{block:'ads.test',allow:'',was:{block:[],allow:[]}});
   assert.equal(r.config.auto,false);assert.equal(r.config.malware,false);
   r=await w.send('rules',{custom:'||one.test^',was:''});
-  assert.equal(r.ge,false);
+  assert.ok(!r.enabled.includes('Georgian'));
   r=await w.send('rules',{custom:'||two.test^',was:''});
   assert.equal(r.conflict,true);assert.equal(r.custom,'||one.test^');assert.equal(p.db.filters.custom,'||one.test^');
   // The other order, with edits in both tabs.
@@ -243,7 +243,7 @@ test('list counts go away with their list, and the rule budget follows settings'
 // A downloaded EasyList, newer than the packaged one, that runs as dynamic rules.
 const download=(n,extra='')=>'[Adblock Plus 2.0]\n! Version: 2026122'+n+'0700\n! Title: EasyList\n||bundled-ad.test^\n||newer'+n+'.test^\n##.newer-'+n+'\n'+extra+
   Array.from({length:110},(_,i)=>'||pad'+i+'.test^').join('\n')+'\n! '+'pad '.repeat(4000)+'\n';
-const downloaded=(custom='')=>({lists:{EasyList:download(1)},custom,ge:true,geDefault:true,dates:{EasyList:Date.now()},off:{},links:{}});
+const downloaded=(custom='')=>({lists:{EasyList:download(1)},custom,dates:{EasyList:Date.now()},off:{},links:{}});
 const early=p=>[...p.session.values()].filter(r=>r.id>1900000000 && r.id<1900001000);
 
 test('a waking worker reads no list text and asks Chrome for nothing',async()=>{
@@ -260,7 +260,7 @@ test('a waking worker reads no list text and asks Chrome for nothing',async()=>{
   assert.deepEqual(p.files.filter(f=>/^(easy|light|malware|public)/.test(f) && f!=='public_suffix_list.dat'),[]);
   // Settings still knows every list.
   const f=await w.send('filters');
-  assert.deepEqual(f.enabled,['EasyList','EasyPrivacy']);assert.equal(f.builtIn.EasyList.inUse,false);assert.equal(f.custom,'||mine.test^');
+  assert.deepEqual(f.enabled,['EasyList','EasyPrivacy','Georgian']);assert.equal(f.builtIn.EasyList.inUse,false);assert.equal(f.custom,'||mine.test^');
 });
 
 test('a new filter works at once beside a downloaded list, then moves to the lasting rules',async()=>{
@@ -402,7 +402,7 @@ test('Fix this site finds the filter behind each block, says it is a best match,
 test('once the browser stopped the worker, only filters for a whole host are still found',async()=>{
   const p=profile();
   p.db.config={autoDefault:true,auto:false};
-  p.db.filters={lists:{Link1:'[Adblock]\n! Title: Linked\n/widget-*.js$third-party\n'},custom:'',ge:true,geDefault:true,dates:{},off:{},links:{Link1:{url:'https://l.test/x',title:'Linked'}}};
+  p.db.filters={lists:{Link1:'[Adblock]\n! Title: Linked\n/widget-*.js$third-party\n'},custom:'',dates:{},off:{},links:{Link1:{url:'https://l.test/x',title:'Linked'}}};
   const w=p.start(), page='https://news.test/', at=reports(w,1,page);
   await w.read(page);at.commit();
   at.block('https://cdn.plain.test/a/widget-7.js','script');at.block('https://bundled-tracker.test/collect','ping');
@@ -437,7 +437,7 @@ test('a profile shows as the cause only when no list matches, and a trial that d
 
 test('a packaged list is searched without the $badfilter lines of My filters, a downloaded one with them',async()=>{
   const p=profile();
-  p.db.filters={lists:{},custom:'||bundled-ad.test^$badfilter',ge:true,geDefault:true,dates:{},off:{},links:{Link1:{url:'https://l.test/x',title:'Linked'}}};
+  p.db.filters={lists:{},custom:'||bundled-ad.test^$badfilter',dates:{},off:{},links:{Link1:{url:'https://l.test/x',title:'Linked'}}};
   p.db.filters.lists.Link1='[Adblock]\n! Title: Linked\n||linked-ad.test^\n||gone.test^\n';p.db.filters.custom+='\n||gone.test^$badfilter';
   p.db.config={autoDefault:true,auto:false};
   const w=p.start(), page='https://news.test/', at=reports(w,1,page);

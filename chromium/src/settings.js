@@ -185,7 +185,7 @@ const open=new Set(['ads','privacy','links']);
 let first=true;
 // The last failed update for each list, shown on its row.
 const failed={};
-let last=null,acting=false,shownRules,labels={Personal:'My filters',Georgian:'Georgian filters'};
+let last=null,acting=false,shownRules,labels={Personal:'My filters'};
 // Built-in list versions are YYYYMMDDHHMM in UTC.
 const versionDate=v=>/^\d{12}$/.test(v)?new Date(Date.UTC(+v.slice(0,4),+v.slice(4,6)-1,+v.slice(6,8))).toLocaleDateString(undefined,{timeZone:'UTC'}):'';
 const plural=(n,word)=>n.toLocaleString()+' '+word+(n===1?'':'s');
@@ -221,8 +221,8 @@ function render(r) {
   const box=$('sources');box.replaceChildren();
   for(const [group,title] of Object.entries(groups)) {
     const items=r.catalog.filter(c=>c.group===group);
-    const on=items.filter(c=>r.enabled.includes(c.name)).length+(group==='regions'&&r.ge?1:0);
-    const total=items.length+(group==='regions'?1:0);
+    const on=items.filter(c=>r.enabled.includes(c.name)).length;
+    const total=items.length;
     const details=el('details','',box);details.className='group';details.dataset.group=group;
     if(first && on) open.add(group);
     details.open=open.has(group);
@@ -230,10 +230,6 @@ function render(r) {
     details.ontoggle=()=>{if(!$('listSearch').value.trim()) details.open?open.add(group):open.delete(group);};
     const summary=el('summary',title,details);
     const count=el('span',on+' of '+total+' on',summary);count.className='count'+(on?' some':'');
-    if(group==='regions') row(details,{key:'Georgian',label:'Georgian · Fari Guard',on:!!r.ge,builtIn:true,
-      meta:r.ge?'.ge websites and Georgian movie sites, '+rules(r.stats.Georgian):'Off',
-      home:'https://github.com/Father-Web3/FariGuard/blob/main/extension/georgian.txt',
-      toggle:on=>listAction('georgian',{ge:on})});
     for(const c of items) {
       const n=c.name,active=r.enabled.includes(n),built=r.builtIn?.[n],failure=r.failures[n];
       const when=built?.inUse?'Built-in copy from '+versionDate(built.version):r.dates[n]?'Updated '+new Date(r.dates[n]).toLocaleDateString():'';
@@ -344,8 +340,7 @@ async function listAction(action,extra={}) {
       note((count?'Updated '+count+(count===1?' list.':' lists.'):names.length?'No list was updated.':'Every list is up to date.')+
         (names.length?' Couldn’t update '+names.join(', ')+'. Those keep their current copy.':''));
     } else if(action!=='filters') note(({drop:name+' turned off.',enable:name+' turned on.',fetchList:name+' is up to date.',
-      addLink:'List added. Reload open pages to use it.',removeLink:name+' removed.',
-      georgian:extra.ge?'Georgian filters turned on.':'Georgian filters turned off.'})[action]||'Filters updated. Reload open pages to refresh hidden elements.');
+      addLink:'List added. Reload open pages to use it.',removeLink:name+' removed.'})[action]||'Filters updated. Reload open pages to refresh hidden elements.');
   } catch(e) {
     note(e.message+' Existing filters are unchanged.');
     if(action==='fetchList' && last?.enabled.includes(extra.name)) failed[extra.name]=e.message.replace(/\.$/,'');

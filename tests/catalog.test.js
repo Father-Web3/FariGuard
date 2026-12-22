@@ -1,5 +1,5 @@
-// The optional list catalog: every list checks its exact title, Georgian
-// can be switched alone, and Update all compiles once.
+// The optional list catalog: every list checks its exact title, Fari
+// List can be switched alone, and Update all compiles once.
 const test=require('node:test');
 const assert=require('node:assert/strict');
 global.Filters=require('../extension/rules.js');
@@ -7,7 +7,7 @@ const Feeds=require('../extension/feeds.js');
 
 const body=(title,prefix,n=300)=>'[Adblock Plus 2.0]\n! Title: '+title+'\n! Expires: 5 days\n'+
   Array.from({length:n},(_,i)=>'||'+prefix+i+'.test^').join('\n')+'\n'+'! '+'x'.repeat(16000)+'\n';
-const fresh=()=>({lists:{},custom:'',ge:false,dates:{},off:{}});
+const fresh=()=>({lists:{},custom:'',dates:{},off:{Georgian:true}});
 const blocks=(index,host)=>!!index.match({url:'https://'+host+'/x.js',type:'script',thirdParty:true},'news.test',host);
 function serve(map) {
   const original=global.fetch;
@@ -43,12 +43,13 @@ test('a download must carry the expected title',async t=>{
   assert.ok(next.lists.German);
 });
 
-test('Georgian filters switch on and off without touching personal filters',async()=>{
-  const saved={...fresh(),custom:'||mine.test^'};
-  const on=await Feeds.edit(saved,{action:'georgian',ge:true});
-  assert.equal(on.next.ge,true);assert.equal(on.next.custom,'||mine.test^');
-  const off=await Feeds.edit(on.next,{action:'georgian',ge:false});
-  assert.equal(off.next.ge,false);assert.equal(off.next.custom,'||mine.test^');
+test('Fari List switches off and on without touching personal filters',async()=>{
+  Feeds.install({Georgian:require('node:fs').readFileSync('extension/georgian.txt','utf8')});
+  const saved={...fresh(),off:{},custom:'||mine.test^'};
+  const off=await Feeds.edit(saved,{action:'drop',name:'Georgian'});
+  assert.equal(off.next.off.Georgian,true);assert.equal(off.next.custom,'||mine.test^');assert.equal(off.index.stats.Georgian,undefined);
+  const on=await Feeds.edit(off.next,{action:'enable',name:'Georgian'});
+  assert.ok(on.index.stats.Georgian);assert.equal(on.next.custom,'||mine.test^');
 });
 
 test('Update all downloads every list that is on and keeps a failed one',async()=>{

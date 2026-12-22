@@ -2,6 +2,11 @@
 
 The Firefox changelog is in [CHANGELOG.md](../CHANGELOG.md) at the top of the repository. Since 0.5.0 both builds share a version and a release.
 
+## 0.6.0 · December 22, 2026
+
+- **Fari List for Georgian websites.** [Fari List](https://github.com/Father-Web3/fari-list) replaces the small Georgian list Fari Guard came with. It is built in, on by default and updates once a day like EasyList. It blocks more ads, video ads, pop-ups and trackers on .ge websites and Georgian movie sites, and it no longer stops the players on films that mykadri, kinolab and others embed. If you had turned the Georgian filters off, they stay off.
+- **Georgian is a list like the others.** In Settings → Filter lists it has its own Update button, version and link.
+
 ## 0.5.0 · December 22, 2026
 
 Fari Guard now needs Chrome, Edge or another Chromium browser of version 145 or later. On older versions 0.4.3 stays and keeps updating its lists.

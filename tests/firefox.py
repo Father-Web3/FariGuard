@@ -151,7 +151,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, ThreadingHTTPServ
     throw Error('Settings did not reach the expected state');
   };
   const id=k=>document.getElementById(k);
-  // Every catalog list and the Georgian filters, grouped.
+  // Every catalog list, Fari List included, grouped.
   await until(()=>document.querySelectorAll('#sources [data-list]').length>=26 &&
     document.querySelectorAll('#sources .group').length===6);
   const logo=document.querySelector('header img'), toolbar=new Image();

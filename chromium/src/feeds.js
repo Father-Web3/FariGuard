@@ -26,6 +26,7 @@ const Feeds=(()=>{
     AdGuardAppBanners:list('annoyances','AdGuard Mobile App Banners','AdGuard Mobile App Banners filter',adguard+'20.txt'),
     AdGuardWidgets:list('annoyances','AdGuard Widgets','AdGuard Widgets filter',adguard+'22.txt'),
     AdGuardOther:list('annoyances','AdGuard Other Annoyances','AdGuard Other Annoyances filter',adguard+'21.txt'),
+    Georgian:list('regions','Georgian · Fari List','Fari List','https://raw.githubusercontent.com/Father-Web3/fari-list/main/fari-list.txt','https://github.com/Father-Web3/fari-list'),
     Russian:list('regions','Russian · AdGuard','AdGuard Russian filter',adguard+'1.txt'),
     Ukrainian:list('regions','Ukrainian · AdGuard','AdGuard Ukrainian filter',adguard+'23.txt'),
     Turkish:list('regions','Turkish · AdGuard','AdGuard Turkish filter',adguard+'13.txt'),
@@ -44,17 +45,23 @@ const Feeds=(()=>{
   // element-hiding part when its service worker wakes.
   let compiler=input=>Filters.compile(input);
   const useCompiler=fn=>{compiler=fn || (input=>Filters.compile(input));};
-  // Fari Guard's Georgian filters live in georgian.txt, loaded with the
-  // built-in lists. Off until the user turns them on.
-  let georgian='';
-  // EasyList and EasyPrivacy ship inside the package and are on by default.
+  // EasyList, EasyPrivacy and Fari List (Georgian websites, by Fari Guard's
+  // author) ship inside the package and are on by default.
   // The packaged copy is used until the user downloads a newer one, and
   // nothing is fetched unless the user asks or turns on daily checks.
-  const bundled={EasyList:'easylist.txt',EasyPrivacy:'easyprivacy.txt'};
+  const bundled={EasyList:'easylist.txt',EasyPrivacy:'easyprivacy.txt',Georgian:'georgian.txt'};
   const packaged={};
-  // EasyList versions read as YYYYMMDDHHMM in UTC. A download without one
-  // counts from the moment it was saved.
-  const version=body=>Number(/^! Version: (\d{12})\s*$/m.exec(body.slice(0,4000))?.[1] || 0);
+  // EasyList versions read as YYYYMMDDHHMM in UTC. Fari List's read as
+  // YYYY.MM.DD.N, the Nth of that day. A download without one counts from the
+  // moment it was saved.
+  const version=body=>{
+    const [,stamped,y,m,d,n='']=/^! Version: (?:(\d{12})|(\d{4})\.(\d\d)\.(\d\d)(?:\.(\d{1,4}))?)\s*$/m.exec(body.slice(0,4000))||[];
+    return Number(stamped || (y?y+m+d+n.padStart(4,'0'):0));
+  };
+  // The header a list must carry. Fari List's title holds more than its name.
+  const titled=(name,head)=>name==='Georgian' ?
+    /^! Title: .*\bFari List\b/m.test(head) && /^! Homepage: https:\/\/github\.com\/Father-Web3\/fari-list\/?\s*$/m.test(head) :
+    new RegExp('^! Title: '+escape(catalog[name].title)+'\\s*$','m').test(head);
   const stamp=ms=>Number.isFinite(ms) ? Number(new Date(ms).toISOString().slice(0,16).replace(/\D/g,'')) : 0;
   // When a list was published, as YYYYMMDDHHMM in UTC: EasyList's version,
   // or AdGuard's TimeUpdated line. 0 when the list doesn't say.
@@ -67,16 +74,17 @@ const Feeds=(()=>{
   // A download older than the copy in use is never applied, so a stale
   // mirror can't roll a list back.
   const older=(body,before)=>!!before && issued(body)>0 && issued(before)>0 && issued(body)<issued(before);
-  // 0.3.7 turns the Georgian filters on by default. Settings saved by an
-  // earlier version get them on once; after that the person's choice stays.
+  // Until 0.6.0 the Georgian filters had a switch of their own (ge). It is a
+  // built-in list like EasyList now. Someone who turned it off keeps it off.
+  // Settings from before 0.3.7, where it was off by default, get it on once.
   function upgrade(saved) {
-    if(saved.geDefault) return saved;
-    return {...saved,ge:true,geDefault:true};
+    if(!('ge' in saved) && !('geDefault' in saved)) return saved;
+    const {ge,geDefault,...rest}=saved;
+    return ge===false && geDefault?{...rest,off:{...rest.off,Georgian:true}}:rest;
   }
   function install(texts) {
-    if(typeof texts.Georgian==='string' && texts.Georgian.slice(0,600).includes('! Title: Fari Guard Georgian filters')) georgian=texts.Georgian;
     for(const [name,body] of Object.entries(texts))
-      if(Object.hasOwn(bundled,name) && typeof body==='string' && new RegExp('^! Title: '+name+'\\s*$','m').test(body.slice(0,4000))) packaged[name]=body;
+      if(Object.hasOwn(bundled,name) && typeof body==='string' && titled(name,body.slice(0,4000))) packaged[name]=body;
   }
   // The text in use for a list, or undefined when it is off.
   function current(saved,name) {
@@ -96,8 +104,8 @@ const Feeds=(()=>{
   // notices, social buttons, annoyances), one against trackers, or one
   // against ads.
   const groups={ads:'ads',privacy:'privacy',cookies:'annoyance',social:'annoyance',annoyances:'annoyance',regions:'ads'};
-  const described=new Map([['Personal',{label:'My filters',kind:'mine'}],['Georgian',{label:'Georgian filters',kind:'ads'}],
-    ...Object.entries(catalog).map(([name,{label,group}])=>[name,{label,kind:groups[group]}])]);
+  const described=new Map([['Personal',{label:'My filters',kind:'mine'}],
+    ...Object.entries(catalog).map(([name,{label,group}])=>[name,{label,kind:groups[group]}]),['Georgian',{label:'Fari List',kind:'ads'}]]);
   const about=(saved,name)=>described.get(name)||{label:saved.links?.[name]?.title||'A list added by link',kind:'linked'};
   // List links may redirect only once Chrome upgrades Fari Guard's own requests
   // to HTTPS, so no step of a redirect can go out in the clear.
@@ -195,17 +203,17 @@ const Feeds=(()=>{
     const {body,total}=await readText(catalog[name].url,8000000);
     const header=body.slice(0,2000);
     // The first lines must name the expected list exactly.
-    const titled=new RegExp('^! Title: '+escape(catalog[name].title)+'\\s*$','m').test(header);
     const expected=name==='Cookies' ? /^! Title: EasyList Cookie List\s*$/im.test(header) && /^! Homepage: https:\/\/easylist\.to\/?\s*$/m.test(header) :
-      titled;
-    if(!expected || total<15000 || /<html\b/i.test(header)) throw Error('Unexpected list format for '+name);
+      titled(name,header);
+    if(!expected || total<(name==='Georgian'?2000:15000) || /<html\b/i.test(header)) throw Error('Unexpected list format for '+name);
     return body;
   }
   function sources(saved) {
     const input={};
     if(saved.custom) input.Personal=saved.custom;
-    if(saved.ge) input.Georgian=georgian;
-    for(const n of active(saved)) input[n]=current(saved,n);
+    // Fari List comes right after My filters.
+    const names=active(saved);
+    for(const n of [...names.filter(n=>n==='Georgian'),...names.filter(n=>n!=='Georgian')]) input[n]=current(saved,n);
     return input;
   }
   function build(saved) {
@@ -244,10 +252,10 @@ const Feeds=(()=>{
     }
     const {Personal,...input}=sources(saved);
     return {enabled:active(saved),builtIn,used:Object.entries(input).map(([name,body])=>
-      [name,{...describe(body),packaged:body===(name==='Georgian'?georgian:packaged[name])}])};
+      [name,{...describe(body),packaged:body===packaged[name]}])};
   }
   function report(saved,index,{enabled,builtIn}) {
-    return {custom:saved.custom,ge:saved.ge,enabled,builtIn,
+    return {custom:saved.custom,enabled,builtIn,
       available:Object.keys(catalog),stats:index.stats,dates:saved.dates,failures:index.failures||{},
       links:Object.entries(saved.links||{}).map(([name,l])=>({name,label:l.title,url:l.url})),
       catalog:Object.entries(catalog).map(([name,c])=>({name,group:c.group,label:c.label,home:c.home}))};
@@ -255,6 +263,9 @@ const Feeds=(()=>{
   function checkPersonal(custom) {
     if(typeof custom!=='string' || custom.length>200000) throw Error('Personal filters exceed 200,000 characters');
   }
+  // The usable rules a download must hold. Fari List is short, and a list added
+  // by link may be shorter still.
+  const fewest=(saved,name)=>linked(saved,name)?1:name==='Georgian'?20:100;
   async function edit(saved,m,before) {
     const next={...saved,lists:{...saved.lists},dates:{...saved.dates},off:{...saved.off},links:{...saved.links}};
     if(m.action==='addLink') {
@@ -273,8 +284,6 @@ const Feeds=(()=>{
     } else if(m.action==='rules') {
       checkPersonal(m.custom);
       next.custom=m.custom;
-    } else if(m.action==='georgian') {
-      next.ge=m.ge===true;
     } else {
       if(!known(saved,m.name) || (linked(saved,m.name) && m.action!=='fetchList')) throw Error('Unknown list');
       if(m.action==='drop') {
@@ -297,15 +306,13 @@ const Feeds=(()=>{
     // an unrelated disabled list when updating another subscription.
     const failures={...before?.failures};
     if(m.action==='rules') delete failures.Personal;
-    else if(m.action==='georgian') delete failures.Georgian;
     else delete failures[m.name];
     const input=sources(next);
     for(const name of Object.keys(failures)) delete input[name];
     const index=compiler(input);
     index.failures=failures;
     if(m.action==='fetchList' || m.action==='addLink') {
-      // A list added by link may be short, but it must hold usable rules.
-      const s=index.stats[m.name], least=linked(next,m.name)?1:100;
+      const s=index.stats[m.name], least=fewest(next,m.name);
       if(!s || s.network+s.cosmetic+s.duplicates<least) throw Error(least>1?'Too few usable rules':'Fari Guard found no rules it can use in this list');
     }
     return m.action==='addLink'?{index,next,name:m.name}:{index,next};
@@ -354,8 +361,7 @@ const Feeds=(()=>{
       fresh=accepted;index=build();
     }
     // A download that compiles to almost nothing is put back.
-    const least=name=>linked(next,name)?1:100;
-    const weak=fresh.filter(name=>{const s=index.stats[name];return !s || s.network+s.cosmetic+s.duplicates<least(name);});
+    const weak=fresh.filter(name=>{const s=index.stats[name];return !s || s.network+s.cosmetic+s.duplicates<fewest(next,name);});
     for(const name of weak) {errors[name]='Too few usable rules';restoreList(name);}
     if(weak.length) index=build();
     index.failures=failures;

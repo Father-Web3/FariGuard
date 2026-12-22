@@ -175,7 +175,7 @@ test('adding, refreshing and removing a list by link',async t=>{
       read:async()=>sent?{done:true}:(sent=true,{done:false,value:bytes}),cancel:async()=>{}})}};
   };
   t.after(()=>{global.fetch=original;});
-  const fresh={lists:{},custom:'',ge:false,dates:{},off:{},links:{}};
+  const fresh={lists:{},custom:'',dates:{},off:{},links:{}};
   const added=await Feeds.edit(fresh,{action:'addLink',url:'https://lists.test/a.txt'});
   assert.equal(added.name,'Link1');
   assert.deepEqual(added.next.links.Link1,{url:'https://lists.test/a.txt',title:'Linked'});
@@ -374,7 +374,7 @@ test('list links redirect only once downloads are limited to HTTPS',async t=>{
   const original=global.fetch, seen=[];
   global.fetch=async(url,options)=>{seen.push(options.redirect);return {ok:false};};
   t.after(()=>{global.fetch=original;Feeds.followRedirects(false);});
-  const add=()=>assert.rejects(Feeds.edit({lists:{},custom:'',ge:false,dates:{},off:{},links:{}},{action:'addLink',url:'https://lists.test/a.txt'}),/download failed/);
+  const add=()=>assert.rejects(Feeds.edit({lists:{},custom:'',dates:{},off:{},links:{}},{action:'addLink',url:'https://lists.test/a.txt'}),/download failed/);
   await add();Feeds.followRedirects(true);await add();
   assert.deepEqual(seen,['error','follow']);
 });

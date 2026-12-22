@@ -4,7 +4,7 @@
   const api=browser, db=api.storage.local;
   const pages=new Map(), tests=new Map(), timers=new Map();
   const types=['script','sub_frame','image','media','font','xmlhttprequest','websocket','beacon','ping','object'];
-  let saved={lists:{},custom:'',ge:true,geDefault:true,dates:{},off:{},links:{}}, rules=Feeds.build(saved);
+  let saved={lists:{},custom:'',dates:{},off:{},links:{}}, rules=Feeds.build(saved);
   const targets=new Map(),redirects=new Map();
   let writing=false;
   let builtInList='';
@@ -339,7 +339,7 @@
     try {
       const {filters}=await db.get('filters');
       await packagedTexts();
-      saved={lists:{},custom:'',ge:true,geDefault:true,dates:{},off:{},links:{}};
+      saved={lists:{},custom:'',dates:{},off:{},links:{}};
       restore(filters);compile();
       for(const page of pages.values()) delete page.injection;
       announce('filters');
@@ -564,7 +564,7 @@
       if(!passes.has(tabId)) passes.set(tabId,new Set());
       passes.get(tabId).add(h);return {ok:true};
     }
-    if(internal && ['rules','georgian','fetchList','drop','enable','addLink','removeLink'].includes(m.action)) return changeLists(m);
+    if(internal && ['rules','fetchList','drop','enable','addLink','removeLink'].includes(m.action)) return changeLists(m);
     if(internal && m.action==='refreshLists') return refreshLists();
     const next=['styles','info','read','update','rollback'].includes(m.action)?null:normalize(structuredClone(config));
     if(internal) {
@@ -660,7 +660,7 @@
   let queue=Promise.resolve();
   api.runtime.onMessage.addListener((m,sender)=>{
     const run=()=>handle(m,sender).catch(e=>({error:e.message}));
-    if(['read','styles','info','update','rollback','filters','fetchList','drop','enable','rules','georgian','refreshLists','pass','addLink','removeLink'].includes(m.action)) return run();
+    if(['read','styles','info','update','rollback','filters','fetchList','drop','enable','rules','refreshLists','pass','addLink','removeLink'].includes(m.action)) return run();
     queue=queue.then(run,run);return queue;
   });
 })();

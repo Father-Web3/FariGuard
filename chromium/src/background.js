@@ -45,7 +45,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   const pages=new Map(), tests=new Map(), timers=new Map(), passes=new Map();
   const types=['script','sub_frame','image','media','font','xmlhttprequest','websocket','beacon','ping','object'];
   // saved.lists is null while the downloaded texts are still in storage only.
-  const fresh=()=>({lists:{},custom:'',ge:true,geDefault:true,dates:{},off:{},links:{}});
+  const fresh=()=>({lists:{},custom:'',dates:{},off:{},links:{}});
   let saved=fresh(), rules=null;
   const targets=new Map();
   let writing=false;
@@ -462,7 +462,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     if(dnr?.slots) dnrInfo={...dnrInfo,used:Object.values(dnr.slots).reduce((n,x)=>n+(x.size?.total||0),dnr.zeroCount||0),
       lists:Object.fromEntries(Object.entries(dnr.slots).map(([n,x])=>[n,x.size?.total||0]))};
     const next=current(filters,wake);
-    if(filters && !filters.geDefault) db.set({filters:next}).then(()=>{filed=Dnr.hashText(next.custom);},e=>console.warn('Could not save filters',e.message));
+    if(filters && Feeds.upgrade(filters)!==filters) db.set({filters:next}).then(()=>{filed=Dnr.hashText(next.custom);},e=>console.warn('Could not save filters',e.message));
     filed=filters?Dnr.hashText(filters.custom||''):undefined;
     await adopt(next,!filters && packaged?.facts,prepared);
   }
@@ -505,7 +505,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     const was=saved, {filters,wake}=await db.get(['filters','wake']);
     const next=current(filters,wake), full=await whole(next);
     if(writing || saved!==was) return;
-    const plain=({custom,ge,dates,off,links})=>[custom,ge,dates,off,links];
+    const plain=({custom,dates,off,links})=>[custom,dates,off,links];
     const found=Feeds.facts(full,describe);
     if(equal(plain(next),plain(saved)) && equal(found,facts)) return;
     repairing=(async()=>{
@@ -556,7 +556,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       if(f.packaged) {statics.add(name.toLowerCase());continue;}
       dynamic.set(name,'list:'+COMPILER+':'+f.hash+':'+(config.documents?1:0)+':'+shared);
     }
-    if(config.documents) for(const id of [...statics]) if(['easylist','easyprivacy'].includes(id)) statics.add(id+'-documents');
+    if(config.documents) for(const id of [...statics]) if(['easylist','easyprivacy','georgian'].includes(id)) statics.add(id+'-documents');
     if(pack.source==='built in') statics.add('hagezi');
     else dynamic.set('HaGeZi','domains:'+COMPILER+':'+pack.version);
     if(config.malware) {
@@ -1035,7 +1035,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   async function keepStats(changed) {
     await counts();
     // Counts of lists that were removed go with them.
-    const known=[...(saved.custom?['Personal']:[]),...facts.used.map(([name])=>name),...Object.keys(Feeds.bundled),'Georgian'];
+    const known=[...(saved.custom?['Personal']:[]),...facts.used.map(([name])=>name),...Object.keys(Feeds.bundled)];
     stats=Object.fromEntries(Object.entries({...stats,...changed}).filter(([name])=>known.includes(name)));
     await db.set({listStats:stats});
   }
@@ -1204,7 +1204,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       }
       return {ok:true};
     }
-    if(internal && ['rules','georgian','fetchList','drop','enable','addLink','removeLink'].includes(m.action)) return changeLists(m);
+    if(internal && ['rules','fetchList','drop','enable','addLink','removeLink'].includes(m.action)) return changeLists(m);
     if(internal && m.action==='refreshLists') return refreshLists();
     const next=['styles','info','read','explain','update','rollback'].includes(m.action)?null:normalize(structuredClone(config));
     if(internal) {
@@ -1316,7 +1316,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   let queue=Promise.resolve();
   api.runtime.onMessage.addListener((m,sender)=>{
     const run=()=>handle(m,sender).catch(e=>({error:e.message}));
-    if(['read','explain','styles','info','update','rollback','filters','fetchList','drop','enable','rules','georgian','refreshLists','pass','addLink','removeLink'].includes(m?.action)) return run();
+    if(['read','explain','styles','info','update','rollback','filters','fetchList','drop','enable','rules','refreshLists','pass','addLink','removeLink'].includes(m?.action)) return run();
     queue=queue.then(run,run);return queue;
   });
   api.runtime.onInstalled.addListener(()=>whenReady(()=>changing(()=>sync()).catch(e=>console.error('Rules not updated',e))));

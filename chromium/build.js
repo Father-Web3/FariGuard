@@ -30,7 +30,6 @@ const easyList=Dnr.compileLists(Filters,{EasyList:text('easylist.txt')},resource
 const easyPrivacy=Dnr.compileLists(Filters,{EasyPrivacy:text('easyprivacy.txt')},resources);
 const main={lists:{...easyList.lists,...easyPrivacy.lists},index:{stats:{...easyList.index.stats,...easyPrivacy.index.stats}}};
 const georgian=Dnr.compileLists(Filters,{Georgian:text('georgian.txt')},resources);
-if(georgian.lists.Georgian.documents.length) throw Error('Georgian page rules need their own rule set');
 const light=Engine.list(text('light.txt'));
 // The worker reads the packaged copy with a plain split. It must give the
 // same domains as the full check.
@@ -51,6 +50,7 @@ const sets={
   easyprivacy:main.lists.EasyPrivacy.rules,
   'easyprivacy-documents':main.lists.EasyPrivacy.documents,
   georgian:georgian.lists.Georgian.rules,
+  'georgian-documents':georgian.lists.Georgian.documents,
   hagezi:[Dnr.domainRule(light.set)],
   malware:[Dnr.domainRule(malware,Dnr.P.malware)]
 };
@@ -85,7 +85,7 @@ put('rules/stats.json',JSON.stringify(stats));
 // and the public suffixes one per line. The worker compiles the same texts
 // with the same code when it has to, and gets the same index.
 Feeds.install({EasyList:text('easylist.txt'),EasyPrivacy:text('easyprivacy.txt'),Georgian:text('georgian.txt')});
-const defaults={lists:{},custom:'',ge:true,dates:{},off:{},links:{}};
+const defaults={lists:{},custom:'',dates:{},off:{},links:{}};
 const facts=Feeds.facts(defaults,body=>Dnr.describe(body,FilterSyntax,Filters));
 if(facts.used.length!==3 || facts.used.some(([,f])=>!f.packaged)) throw Error('Unexpected default lists');
 const {Personal,...sources}=Feeds.sources(defaults);
