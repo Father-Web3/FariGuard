@@ -129,7 +129,7 @@
   "Hide": "დამალვა",
   "Larger": "უფრო დიდი",
   "Cancel": "გაუქმება",
-  "Hide this? Tap again to choose another": "დაიმალოს ეს? სხვის ასარჩევად კვლავ შეეხეთ",
+  "Hide this? Tap again to choose another": "დაიმალოს ეს? სხვა ელემენტის ასარჩევად კვლავ შეეხეთ",
   "This turns off protection on every {domain} subdomain.": "ეს დაცვას {domain}-ის ყველა ქვედომენზე გამორთავს.",
   "Reload the page first. Firefox restricts extensions on some sites.": "ჯერ გვერდი თავიდან ჩატვირთეთ. ზოგ საიტზე Firefox გაფართოებებს ზღუდავს.",
   "Points to {host}": "მიუთითებს აქ: {host}",
