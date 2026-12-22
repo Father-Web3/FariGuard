@@ -105,7 +105,7 @@ const Filters = (() => {
     if(/[;@]|url\(/i.test(unquoted) || !/^[.#[:a-zA-Z_*]/.test(s) ||
        /(?:^|,)\s*(?:\*|body|html|:root)\s*(?:,|$)/i.test(unquoted)) return false;
     if(/\[-(?:ext|abp)-/i.test(s)) return false;
-    if(!selectorShape(s)) return false;
+    if(/["'()[\]]/.test(s) && !selectorShape(s)) return false;
     if(typeof CSS!=='undefined') {
       if(CSS.supports('selector('+s+')')) return true;
       if(!s.includes(',') || typeof document==='undefined') return false;
