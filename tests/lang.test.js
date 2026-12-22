@@ -16,7 +16,7 @@ const forms=entry=>typeof entry==='string'?[entry]:Object.values(entry);
 function page({saved,hint,dir='extension',broken}={}) {
   const later=[], fetched=[], store={...(saved?{language:saved}:{})}, local=new Map(hint?[['language',hint]]:[]);
   const root={style:{},lang:'en'};
-  const context=vm.createContext({console,Intl,setTimeout:fn=>later.push(fn),location:{reload:()=>later.push('reload')},NodeFilter:{SHOW_TEXT:4},BroadcastChannel:class {postMessage() {} close() {}},...(broken?{console:{warn() {}}}:{}),
+  const context=vm.createContext({console,Intl,setTimeout:fn=>later.push(fn),location:{reload:()=>later.push('reload')},NodeFilter:{SHOW_TEXT:4},BroadcastChannel:class {postMessage() {}},...(broken?{console:{warn() {}}}:{}),
     localStorage:{getItem:k=>local.get(k)??null,setItem:(k,v)=>local.set(k,v)},
     document:{documentElement:root,createTreeWalker:()=>({nextNode:()=>false}),querySelectorAll:()=>[]},
     fetch:async name=>{fetched.push(name);if(broken) throw Error('unreadable');return {json:async()=>JSON.parse(fs.readFileSync(dir+'/'+name,'utf8'))};},

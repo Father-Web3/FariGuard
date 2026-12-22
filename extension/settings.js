@@ -381,7 +381,7 @@ $('language').onchange=async()=>{
 };
 // Another Settings tab changed it. Not storage.onChanged: the browser would
 // send this page a copy of everything that is saved, each time.
-new BroadcastChannel('language').onmessage=({data})=>{if(data!==Lang.code) Lang.load(data).then(words,()=>{});};
+Lang.follow(words);
 Lang.ready.then(words);
 run('info');listAction('filters');
 // Firefox lets each person decide whether an extension runs in private windows.

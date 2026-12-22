@@ -95,10 +95,15 @@ const Lang=(()=>{
     // For the next page. See hint below.
     try {localStorage.setItem('language',next);} catch {}
   }
+  // Settings pages tell each other. One channel for a page, because a second one
+  // would hear the first.
+  let channel;
+  const others=()=>channel??=new BroadcastChannel('language');
+  const follow=changed=>{others().onmessage=({data})=>{if(data!==code) load(data).then(changed,()=>{});};};
   async function use(next) {
     await load(next);
     await browser.storage.local.set({language:next});
-    const channel=new BroadcastChannel('language');channel.postMessage(next);channel.close();
+    others().postMessage(next);
   }
   // The page's own storage answers at once, so it says which language to show.
   // The saved choice is read afterwards, and wins if the two differ.
@@ -111,5 +116,5 @@ const Lang=(()=>{
   if(hint && hint!=='en') root.style.visibility='hidden';
   const ready=(hint==='en'?Promise.resolve():hint?load(hint):saved().then(load)).catch(failed).finally(()=>{root.style.visibility='';});
   if(hint) setTimeout(()=>saved().then(next=>{if(next!==hint && next!==code) return load(next).then(()=>location.reload());}).catch(failed),1000);
-  return {names,t,count,number,date,time,name,said,why,join,load,use,ready,get code() {return code;}};
+  return {names,t,count,number,date,time,name,said,why,join,load,use,follow,ready,get code() {return code;}};
 })();

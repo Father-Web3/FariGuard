@@ -13,7 +13,7 @@ cd FariGuard
 node chromium/build.js     # Node 18+, no dependencies
 ```
 
-The build writes `chromium/dist/unpacked/`. To install it, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and pick that folder. The build is deterministic. With 0.6.0, the store package `chromium/dist/FariGuard-chromium.zip` has SHA-256 `bcbf4fd8ff13a7ac3d505502e6f632aa83da85f1b9d67111ab2d2f27dba62fcb`. The source files check out with LF line endings on every system, so a Windows checkout gives the same bytes.
+The build writes `chromium/dist/unpacked/`. To install it, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and pick that folder. The build is deterministic. With 0.6.0, the store package `chromium/dist/FariGuard-chromium.zip` has SHA-256 `c5e538272a37180a0fe22329d5577406f5943e1a35a5e1addd75c5241847c3d0`. The source files check out with LF line endings on every system, so a Windows checkout gives the same bytes.
 
 ## Scope
 

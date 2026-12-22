@@ -246,7 +246,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, ThreadingHTTPServ
     }
   },{urls:['http://127.0.0.1/*']});
   await fetch(callbackURL+'settings-passed');
-})().catch(e=>fetch(callbackURL+'settings-failed').then(()=>fetch(callbackURL+'why-'+encodeURIComponent(e.message))));
+})().catch(e=>fetch(callbackURL+'why-'+encodeURIComponent(e.message)).then(()=>fetch(callbackURL+'settings-failed')));
 ''')
         original = driver.current_window_handle
         driver.install_addon(str(test_copy), temporary=True)
