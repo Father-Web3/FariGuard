@@ -367,5 +367,7 @@
 "The browser can’t allow this service on its own": "Tarayıcı bu hizmete tek başına izin veremiyor",
 "Fari Guard doesn’t warn about this site": "Fari Guard bu site için uyarmıyor",
 "A filter list": "Bir filtre listesi",
-"Filter list, or another extension": "Filtre listesi veya başka bir uzantı"
+"Filter list, or another extension": "Filtre listesi veya başka bir uzantı",
+"The files of Fari Guard were replaced, but the browser still runs part of the old version. Restart Fari Guard to finish. This page will close.": "Fari Guard dosyaları değiştirildi, ancak tarayıcı hâlâ eski sürümün bir bölümünü çalıştırıyor. Tamamlamak için Fari Guard’ı yeniden başlatın. Bu sayfa kapanacak.",
+"Restart Fari Guard": "Fari Guard’ı yeniden başlat"
 }

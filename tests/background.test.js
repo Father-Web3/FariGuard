@@ -365,10 +365,10 @@ test('text marker stays the same when a page asks before its commit is reported'
     // The new document's content script reaches the background first and
     // receives the cached result for the same host.
     const early=await listeners.message({action:'styles'},{frameId:0,url:'https://news.test/',tab:{id:1}});
-    assert.match(early.marker,/^data-fari-/);
+    assert.match(early.marker,/^data-\d+-\d+$/);
     listeners.commit({tabId:1,frameId:0,url:'https://news.test/'});
     await new Promise(resolve=>setTimeout(resolve,0));
-    const markers=inserted.map(o=>o.code.match(/\[(data-fari-[\d-]+)\]/)?.[1]).filter(Boolean);
+    const markers=inserted.map(o=>o.code.match(/\[(data-[\d-]+)\]/)?.[1]).filter(Boolean);
     assert.ok(markers.length>=2);
     for(const marker of markers) assert.equal(marker,early.marker);
   } finally {delete browser.tabs.insertCSS;await msg('rules',{custom:''});}
@@ -493,7 +493,7 @@ test('each tab gets its own page marker',async()=>{
     request({tabId:8,url:'https://news.test/',type:'main_frame',method:'GET',requestId:'tab8'});
     listeners.commit({tabId:8,frameId:0,url:'https://news.test/'});
     const two=await listeners.message({action:'styles'},{frameId:0,url:'https://news.test/',tab:{id:8}});
-    assert.match(one.marker,/^data-fari-/);assert.match(two.marker,/^data-fari-/);
+    assert.match(one.marker,/^data-\d+-\d+$/);assert.match(two.marker,/^data-\d+-\d+$/);
     assert.notEqual(one.marker,two.marker);
     listeners.closed(8);
   } finally {delete browser.tabs.insertCSS;await msg('rules',{custom:''});}

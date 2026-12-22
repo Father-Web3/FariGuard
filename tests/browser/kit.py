@@ -171,6 +171,7 @@ class Fox:
                         # A background page that started again keeps its name.
                         if page == 'background':
                             name = page
+                            fox.turns[page] = fox.turns.get(page, 0) + 1
                         fox.known.append(name)
                         fox.jobs.setdefault(name, [])
                         fox.ready.notify_all()
@@ -246,7 +247,12 @@ class Fox:
         if self.profile:
             options.add_argument('-profile')
             options.add_argument(str(self.profile))
+        # Here, Firefox 140 runs content scripts only in a process that was there
+        # before the extension. So it gets one process, with a page in it.
+        binary = os.environ.get('FARI_FIREFOX')
+        old = binary and ' 140.' in subprocess.run([binary, '--version'], capture_output=True, text=True).stdout
         for name, value in {
+                **({'fission.autostart': False, 'dom.ipc.processPrelaunch.enabled': False} if old else {}),
                 'network.proxy.type': 1, 'network.proxy.http': '127.0.0.1', 'network.proxy.http_port': self.port,
                 'network.proxy.ssl': '127.0.0.1', 'network.proxy.ssl_port': self.port, 'dom.security.https_first': False,
                 'extensions.webextensions.keepStorageOnUninstall': True, 'extensions.webextensions.keepUuidOnUninstall': True,
@@ -256,6 +262,8 @@ class Fox:
             options.set_preference(name, value)
         self.driver = webdriver.Firefox(options=options)
         self.version = self.driver.capabilities['browserVersion']
+        if old:
+            self.driver.get(f'http://127.0.0.1:{self.port}/')
         if self.install:
             self.add()
 
@@ -297,6 +305,15 @@ class Fox:
         return self.run('background', js, timeout)
 
     page = run
+
+    def restart(self):
+        """Starts the background page again on the same storage, as the next
+        start of the browser does."""
+        turn = self.turns['background']
+        self.background('setTimeout(()=>location.reload(),20)')
+        with self.ready:
+            if not self.ready.wait_for(lambda: self.turns['background'] > turn, 20):
+                raise TimeoutError('the background page did not start again')
 
     def open(self, page, active=True):
         """Opens settings.html, or popup.html beside the page in front. Returns

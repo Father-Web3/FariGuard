@@ -8,7 +8,7 @@ const Engine=require('../extension/engine.js');
 
 test('entity filters fail closed without valid local suffix data',()=>{
   assert.equal(Filters.parse('paper.*##.sponsor'),undefined);
-  assert.equal(Filters.parse('||paper.*/ads/'),undefined);
+  assert.equal(Filters.parse('/ads/$to=paper.*'),undefined);
   assert.throws(()=>Syntax.installSuffixes('com\nnet'),/suffix/);
   Syntax.installSuffixes(fs.readFileSync('extension/public_suffix_list.dat','utf8'));
   assert.equal(Syntax.ready,true);
@@ -41,7 +41,7 @@ test('entity rules include positive, negative, mixed and reversible site scopes'
   assert.deepEqual(index.styles('paper.ge').tasks,[{base:'.card',relative:':scope > .tag',text:'Sponsored'}]);
 });
 
-test('entity paths and source and target restrictions are independent',()=>{
+test('names under any ending and source and target restrictions are independent',()=>{
   const index=Filters.compile({A:[
     '||ads.*/promos/$script,domain=paper.*|~safe.paper.*',
     '@@||ads.*/promos/news.js$script',
@@ -54,11 +54,13 @@ test('entity paths and source and target restrictions are independent',()=>{
   assert.equal(run('ads.com','/promos/x','safe.paper.com'),undefined);
   assert.equal(run('ads.com','/promos/x','paper.com.evil.com'),undefined);
   assert.equal(run('ads.com','/promos/x','paper.com','image'),undefined);
-  assert.equal(run('ads.com.other.ge','/promos/x'),undefined);
+  assert.equal(run('ads.com.other.ge','/promos/x'),false);
+  assert.equal(run('ads.com','/v2/promos/x'),false);
+  assert.equal(run('myads.com','/promos/x'),undefined);
   assert.equal(run('cdn.org','/metrics'),false);
   assert.equal(run('safe.cdn.ge','/metrics'),undefined);
   assert.equal(run('cdn.evil.org','/metrics'),undefined);
-  for(const rule of ['||ads.*^','||*.*/ad','||ads.*/x$document','||12.*/track',
+  for(const rule of ['||*.*/ad','||ads.*/x$document',
     '*.paper##.ad','paper.*.org##.ad','.*##.ad','paper..*##.ad'])
     assert.equal(Filters.parse(rule),undefined,rule);
 });
@@ -120,7 +122,7 @@ test('nested text checks have bounded paths and reject selector injection',()=>{
     assert.equal(Filters.parse('paper.ge#$#'+s),undefined);
 });
 
-test('entity prefix collisions and repeated URL tokens still require an exact match',()=>{
+test('names that start alike and repeated URL tokens still require an exact match',()=>{
   const rules=Filters.compile({A:[
     '||a.*/path/', '||sub.ads.*/path/', '||abc.*/path/', '||abd.*/path/',
     '/tracker/tracker', '@@/tracker/tracker/allowed'
@@ -128,9 +130,9 @@ test('entity prefix collisions and repeated URL tokens still require an exact ma
   const query=(host,path='/path/test')=>rules.match({
     url:'https://'+host+path,type:'script',thirdParty:true
   },'paper.ge',host)?.allow;
-  for(const host of ['a.org','sub.ads.co.uk','another.sub.ads.com','abc.ge','abd.co.uk'])
+  for(const host of ['a.org','sub.ads.co.uk','another.sub.ads.com','sub.ads.com.other.org','abc.ge','abd.co.uk'])
     assert.equal(query(host),false,host);
-  for(const host of ['aa.org','ads.co.uk','sub.ads.com.other.org','abcd.ge','abx.co.uk'])
+  for(const host of ['aa.org','ads.co.uk','abcd.ge','abx.co.uk'])
     assert.equal(query(host),undefined,host);
   assert.equal(query('abx.com','/tracker/tracker/'),false);
   assert.equal(query('abx.com','/tracker/tracker/allowed'),true);

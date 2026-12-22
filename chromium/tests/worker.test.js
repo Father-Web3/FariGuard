@@ -369,6 +369,7 @@ test('Fix this site finds the filter behind each block, says it is a best match,
   at.block('https://bundled-tracker.test/collect','ping');at.block('https://a.bundled-ad.test/x.png','image');at.block('https://a.mine.test/x.png','image');
   at.block('https://cdn.hagezi-ad.test/x.gif','image');at.block('https://frame-only.test/x.js','script',{frameId:3,parentFrameId:0,initiator:'https://widget.test'});
   at.block('https://elsewhere.test/x.js','script');at.block('https://swap.test/y.js','script');at.redirect('https://swap.test/x.js','image','chrome-extension://ext/resources/noopjs.js');
+  at.redirect('https://json.test/a','xmlhttprequest','data:application/json,%7B%7D');at.redirect('https://site.test/a','xmlhttprequest','data:text/plain,other');
   at.redirect('https://www.google-analytics.com/analytics.js','script','chrome-extension://ext/stand-ins/ga.js');
   at.redirect('https://www.googletagmanager.com/gtm.js','script','chrome-extension://ext/stand-ins/gtm.js');at.block('https://www.googletagmanager.com/other.js','script');
   await w.settled();
@@ -389,6 +390,8 @@ test('Fix this site finds the filter behind each block, says it is a best match,
   // Chrome reports what replaced a request itself, so a stand-in is certain.
   assert.deepEqual(by['www.google-analytics.com|script'],[['standin','','',false]]);
   assert.deepEqual(by['www.googletagmanager.com|script'],[['standin','','',false]]);
+  assert.deepEqual(by['json.test|xmlhttprequest'],[['substitute','A filter list','',false]]);assert.ok(!by['site.test|xmlhttprequest']);
+  assert.equal(r.rows.find(x=>x.key==='json.test|xmlhttprequest').count,1);
   assert.ok(r.rows.every(x=>x.named));
   await new Promise(done=>setTimeout(done,400));
   const kept=JSON.stringify([p.kept,p.db.wake,r]);
@@ -541,4 +544,16 @@ test('the manifest asks for exactly these permissions',()=>{
   assert.deepEqual(permissions,['declarativeNetRequest','storage','unlimitedStorage','alarms','webNavigation','webRequest','scripting']);
   assert.deepEqual(host_permissions,['<all_urls>']);
   assert.deepEqual([optional_permissions,optional_host_permissions],[undefined,undefined]);
+});
+test('the worker names its own version, the one in the manifest, and no other one uses its record',async()=>{
+  const {version}=JSON.parse(text('manifest.json'));
+  const p=profile();p.version=version;
+  let w=p.start();
+  assert.equal((await w.send('info')).code,version);assert.deepEqual(await w.send('idle'),{ok:true});
+  await w.settled();await new Promise(done=>setTimeout(done,50));
+  // Scripts from before that saved the record under the new manifest.
+  p.db.filters={lists:{},custom:'',dates:{},off:{},links:{}};
+  p.db.wake={...p.db.wake,version,saved:{...p.db.wake.saved,custom:'||mine.test^'}};delete p.db.wake.filed;
+  p.quit();w=p.start();await w.send('info');
+  assert.equal((await w.send('filters')).custom,'');
 });

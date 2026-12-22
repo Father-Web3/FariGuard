@@ -367,5 +367,7 @@
 "The browser can’t allow this service on its own": "浏览器无法单独允许此服务",
 "Fari Guard doesn’t warn about this site": "Fari Guard 不会对此网站发出警告",
 "A filter list": "过滤列表",
-"Filter list, or another extension": "过滤列表或其他扩展"
+"Filter list, or another extension": "过滤列表或其他扩展",
+"The files of Fari Guard were replaced, but the browser still runs part of the old version. Restart Fari Guard to finish. This page will close.": "Fari Guard 的文件已被替换，但浏览器仍在运行旧版本的一部分。请重新启动 Fari Guard 以完成更新。此页面将关闭。",
+"Restart Fari Guard": "重新启动 Fari Guard"
 }
