@@ -2,6 +2,10 @@
 lists have them: EasyList lets the connatix.com player through on some sites,
 EasyPrivacy blocks scripts on any cloudfront.net address. The * stands for
 anything, so they reach every folder. tests/browser/host-wildcards.py asks for the same in Firefox."""
+import time
+
+from playwright.sync_api import TimeoutError
+
 from kit import Chrome, check, finish
 
 PLAYER = '/connatix.player.js'
@@ -28,12 +32,19 @@ with Chrome({**{page + '/': '<!doctype html><title>News</title><p>News</p>' for 
         tab = chrome.tab(f'https://{page}/')
         check(tab.evaluate(LOAD, address) == loads, f'{address} on {page} {"loads" if loads else "is blocked"}')
         tab.close()
-    tab = chrome.tab('https://news.test/')
-    for address, stays in POPUPS.items():
-        tab.evaluate('address=>{document.body.innerHTML=`<a id="open" href="https://${address}" target="_blank" rel="opener">Open</a>`;}', address)
-        tab.click('#open')
-        tab.wait_for_timeout(1000)
+    chrome.ask('self.opened=0;chrome.webNavigation.onCreatedNavigationTarget.addListener(()=>opened++);')
+    for count, (address, stays) in enumerate(POPUPS.items(), 1):
+        opener = chrome.tab('https://news.test/')
+        opener.evaluate('address=>{document.body.innerHTML=`<a id="open" href="https://${address}" target="_blank">Open</a>`;}', address)
+        # Chrome doesn't always answer a click whose pop-up closed at once.
+        try:
+            opener.click('#open', timeout=3000)
+        except TimeoutError:
+            pass
+        chrome.until(lambda: chrome.ask('return opened') >= count)
+        time.sleep(1)
         left = chrome.ask('''const tabs=await chrome.tabs.query({url:'https://casinobet.com/*'});
           await chrome.tabs.remove(tabs.map(t=>t.id));return tabs.length;''')
-        check((left > 0) == stays, f'the pop-up {address} {"stays open" if stays else "is stopped"}')
+        opened = chrome.ask('return opened') == count
+        check(opened and (left > 0) == stays, f'the pop-up {address} {"stays open" if stays else "is stopped"}')
 finish()

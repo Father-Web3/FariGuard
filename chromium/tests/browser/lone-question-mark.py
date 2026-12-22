@@ -1,5 +1,9 @@
 """An address can end in a lone ? or #. A filter sees it as it was asked for.
 tests/browser/lone-question-mark.py asks for the same in Firefox."""
+import time
+
+from playwright.sync_api import TimeoutError
+
 from kit import Chrome, check, finish
 
 FILTERS = ['||lone.test/asks.js?', '||lone.test/ends.js|', '||lone.test/both.js?|', '||lone.test/apart.js^|', '||lone.test/ok/', '@@||lone.test/ok/ends.js|',
@@ -23,11 +27,19 @@ with Chrome({'news.test/': '<!doctype html><title>News</title><p>News</p>', **{'
     ran = page.evaluate(LOAD, list(ADDRESSES))
     for address, loads in ADDRESSES.items():
         check((address in ran) == loads, f'https://cdn.lone.test{address} is {"let through" if loads else "blocked"}')
-    for address, stays in POPUPS.items():
-        page.evaluate('address=>{document.body.innerHTML=`<a id="open" href="https://pop.test${address}" target="_blank" rel="opener">Open</a>`;}', address)
-        page.click('#open')
-        page.wait_for_timeout(1000)
+    chrome.ask('self.opened=0;chrome.webNavigation.onCreatedNavigationTarget.addListener(()=>opened++);')
+    for count, (address, stays) in enumerate(POPUPS.items(), 1):
+        opener = chrome.tab('https://news.test/')
+        opener.evaluate('address=>{document.body.innerHTML=`<a id="open" href="https://pop.test${address}" target="_blank">Open</a>`;}', address)
+        # Chrome doesn't always answer a click whose pop-up closed at once.
+        try:
+            opener.click('#open', timeout=3000)
+        except TimeoutError:
+            pass
+        chrome.until(lambda: chrome.ask('return opened') >= count)
+        time.sleep(1)
         left = chrome.ask('''const tabs=await chrome.tabs.query({url:'https://pop.test/*'});
           await chrome.tabs.remove(tabs.map(t=>t.id));return tabs.length;''')
-        check((left > 0) == stays, f'the pop-up https://pop.test{address} {"stays open" if stays else "is stopped"}')
+        opened = chrome.ask('return opened') == count
+        check(opened and (left > 0) == stays, f'the pop-up https://pop.test{address} {"stays open" if stays else "is stopped"}')
 finish()
