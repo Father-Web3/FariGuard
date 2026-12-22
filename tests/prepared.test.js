@@ -146,6 +146,11 @@ test('a list added by link blocks, survives a restart, updates and can be remove
   assert.equal(redirect,'follow');assert.equal(step.upgradeToSecure,true);
   assert.equal(s.listeners.filter[0]({tabId:-1,url:'http://x.test/',originUrl:'moz-extension://test/x'}).upgradeToSecure,undefined);
   assert.match((await s.send('addLink',{url})).error,/already added/);
+  // name##selector is a filter for that site, not a host with a comment.
+  network['https://lists.test/hide.txt']='! Title: Hide\nnews.test##.ad\nshop.test#@#.promo\nads-only.test # comment\n';
+  r=await s.send('addLink',{url:'https://lists.test/hide.txt'});
+  assert.equal(await s.blocks('news.test'),false);assert.equal(await s.blocks('shop.test'),false);assert.ok(await s.blocks('ads-only.test'));
+  assert.equal(r.stats.Link2.cosmetic,2);await s.send('removeLink',{name:'Link2'});
   await s.send('addLink',{url:'https://lists.test/hosts.txt'});await s.settled();
   assert.ok(await s.blocks('host-a.test'));
   network[url]='! Title: My list\n||linked.test^\n||linked-new.test^\n';
