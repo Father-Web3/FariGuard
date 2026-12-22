@@ -81,7 +81,6 @@
   "Allow": "დაშვება",
   "Save settings": "პარამეტრების შენახვა",
   "Back up settings": "პარამეტრების სარეზერვო ასლი",
-  "The file holds the switches on these pages and both domain lists. Filter lists, saved sites and activity stay on this device.": "ფაილში ამ გვერდების ჩამრთველები და დომენების ორივე სიაა. ფილტრების სიები, შენახული საიტები და აქტივობა ამ მოწყობილობაზე რჩება.",
   "Export settings": "პარამეტრების ექსპორტი",
   "Load settings file": "პარამეტრების ფაილის ჩატვირთვა",
   "Sites with their own profile, hidden elements or exceptions. Reset removes all three for that site.": "საიტები, რომლებსაც საკუთარი პროფილი, დამალული ელემენტები ან გამონაკლისები აქვს. „ჩამოყრა“ სამივეს შლის ამ საიტისთვის.",
@@ -393,5 +392,17 @@
   "Restart Fari Guard": "Fari Guard-ის გადატვირთვა",
   "{n} hidden items": "{n} დამალული ელემენტი",
   "Show again": "ისევ ჩვენება",
-  "The item is back. Reload the page to see it.": "ელემენტი დაბრუნდა. მის სანახავად გვერდი თავიდან ჩატვირთეთ."
+  "The item is back. Reload the page to see it.": "ელემენტი დაბრუნდა. მის სანახავად გვერდი თავიდან ჩატვირთეთ.",
+  "The file holds what you set in Fari Guard: the switches, both domain lists, saved sites with their exceptions and hidden items, My filters, the filter lists that are on, and the language. It names those sites, so share it with care. When you load a file, you first see what it changes. Lists you don’t have yet download when you save.": "ფაილში ინახება ის, რაც Fari Guard-ში დააყენეთ: ჩამრთველები, დომენების ორივე სია, შენახული საიტები თავიანთი გამონაკლისებითა და დამალული ელემენტებით, „ჩემი ფილტრები“, ჩართული ფილტრების სიები და ენა. მასში ამ საიტების სახელებიც წერია, ამიტომ სხვას სიფრთხილით გაუზიარეთ. ფაილის ჩატვირთვისას ჯერ ნახავთ, რას შეცვლის ის. სიები, რომლებიც ჯერ არ გაქვთ, შენახვისას ჩამოიტვირთება.",
+  "Text you haven’t saved yet isn’t in the file.": "ტექსტი, რომელიც ჯერ არ შეგინახავთ, ფაილში არ არის.",
+  "Hidden items": "დამალული ელემენტები",
+  "Protection off ({n}): {names}": "დაცვა გამოირთვება ({n}): {names}",
+  "Adds a list by link: {address}": "დაემატება სია ბმულით: {address}",
+  "New exceptions in My filters: {n}": "ახალი გამონაკლისები „ჩემს ფილტრებში“: {n}",
+  "Language: {name}": "ენა: {name}",
+  "Left out, because Fari Guard can’t use it: {n}": "გამოიტოვება, რადგან Fari Guard ვერ გამოიყენებს: {n}",
+  "Saved, but these lists couldn’t be downloaded: {names}. Try them again under Filter lists.": "შენახულია, მაგრამ ეს სიები ვერ ჩამოიტვირთა: {names}. ხელახლა სცადეთ „ფილტრების სიებში“.",
+  "Not downloaded yet. Press Update.": "ჯერ არ ჩამოტვირთულა. დააჭირეთ „განახლებას“.",
+  "This file is from a newer Fari Guard. Update Fari Guard first": "ეს ფაილი Fari Guard-ის უფრო ახალი ვერსიისაა. ჯერ Fari Guard განაახლეთ",
+  "Reload this page and try again": "თავიდან ჩატვირთეთ ეს გვერდი და ხელახლა სცადეთ"
 }

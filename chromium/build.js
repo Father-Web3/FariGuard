@@ -67,7 +67,7 @@ if(regexCount>1000) throw Error('Too many regular expression rules: '+regexCount
 const files=new Map();
 const put=(name,data)=>files.set(name,Buffer.isBuffer(data)?data:Buffer.from(data));
 const copy=['manifest.json','background.js','compat.js','dnr.js','explain.js','causes.js','lang.js','stand-ins.js','engine.js','syntax.js','layout.js','rules.js',
-  'feeds.js','cosmetics.js','content.js','popup.html','popup.js','settings.html','settings.js','blocked.html','blocked.js',
+  'feeds.js','backup.js','restore.js','cosmetics.js','content.js','popup.html','popup.js','settings.html','settings.js','blocked.html','blocked.js',
   'style.css','shield.svg','toolbar.svg','light.txt','easylist.txt','easyprivacy.txt','malware.txt','georgian.txt',
   'public_suffix_list.dat','LICENSE','NOTICE.md','icons/16.png','icons/32.png','icons/48.png','icons/128.png'];
 copy.push(...fs.readdirSync(src).filter(name=>/^language-[\w-]+\.json$/.test(name)).sort());

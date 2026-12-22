@@ -620,10 +620,11 @@
   });
   const info=()=>({version:pack?.version || 'Unavailable',count:pack?.set.size || 0,config,
     malware:{count:danger.set.size,updated:danger.updated,source:danger.source},scams:facts?.scams||[],recovery:unreadable});
-  async function save(next) {
+  // extra: what is saved in the same call. then puts it to use.
+  async function save(next,extra,then) {
     writable();
     const previous=config.auto;
-    await db.set({config:next}).catch(unsaved);config=next;compile();
+    await db.set({config:next,...extra}).catch(unsaved);config=next;then?.();compile();
     if(!config.cname) Aliases.clear();
     if(config.auto!==previous) await schedule();
     for(const id of pages.keys()) badge(id);
@@ -633,19 +634,23 @@
     if(typeof s!=='string' || s.length>200000) throw Error('Rule list too long');
     return [...Engine.list(s,false).set];
   }
-  // What a settings file would change in the domain lists. warned: the domains
-  // it allows whose sites, or sites below them, get the warning page today.
-  function review({block,allow}) {
+  // What a settings file would change in the domain lists, and what else it
+  // holds that can be used (file). warned: the sites that get the warning page
+  // today, or have one below them, and wouldn't with this file.
+  function review({block,allow,data={}}) {
+    const file=Backup.read(data);
+    // Lines that don't fit together are refused here, not after the review.
+    if(file.custom) Filters.compile({Personal:file.custom});
     const change=(now,text)=>{
       const next=domains(text), before=new Set(now), after=new Set(next);
-      return {added:next.filter(d=>!before.has(d)),removed:now.filter(d=>!after.has(d)).length};
+      return {added:next.filter(d=>!before.has(d)),removed:now.filter(d=>!after.has(d))};
     };
     const blocked=change(config.block,block), allowed=change(config.allow,allow);
-    const listed=new Set([...danger.set,...facts?.scams||[]]), fresh=new Set(allowed.added);
-    const warned=new Set(allowed.added.filter(d=>Engine.suffix(d,listed)));
+    const listed=new Set([...danger.set,...facts?.scams||[]]), was=Backup.open(config,saved.custom);
+    const fresh=new Set([...Backup.open({...Backup.merge(config,file),allow:domains(allow)},file.custom??saved.custom)].filter(d=>!was.has(d)));
+    const warned=new Set([...fresh].filter(d=>Engine.suffix(d,listed)));
     if(fresh.size) for(const h of listed) {const d=Engine.suffix(h,fresh);if(d) warned.add(d);}
-    const count=({added,removed})=>({added:added.length,removed});
-    return {block:count(blocked),allow:count(allowed),warned:[...warned]};
+    return {block:blocked,allow:allowed,warned:[...warned],file};
   }
   // Applies one editor's changes to a saved domain list: what was added and
   // removed there since it loaded (was). Changes saved elsewhere stay.
@@ -659,6 +664,40 @@
     next.block=block;next.allow=allow;
     const allowed=new Set(allow);
     if(block.some(x=>allowed.has(x))) throw Error('Remove domains present in both lists');
+  }
+  // Changes to the settings, one after the other.
+  let queue=Promise.resolve();
+  const inTurn=run=>queue=queue.then(run,run);
+  // A settings file, reviewed by the person. Switches it doesn't name, and parts
+  // it doesn't have, keep what is saved. Lists that aren't here yet download
+  // first. Then all of it is saved in one go, or none of it.
+  async function importFile(m) {
+    writable();
+    const file=Backup.read(m.data||{}), block=domains(m.block), allow=domains(m.allow);
+    setDomains({},block,allow);
+    const filters=file.custom!==undefined || !!file.lists || !!file.links;
+    if(filters && writing) throw Error('Another filter update is running');
+    if(filters) writing=true;
+    try {
+      const lists=filters?await judged(async refused=>Feeds.adopt(await whole(),file,rules,refused)):null;
+      return await inTurn(async()=>{
+        const next=normalize(Backup.merge(structuredClone(config),file)), extra=file.language?{language:file.language}:{};
+        for(const key of flagKeys) if(typeof m.flags?.[key]==='boolean') next[key]=m.flags[key];
+        setDomains(next,block,allow);
+        if(lists) Object.assign(extra,{filters:file.custom===undefined?kept(lists.next):lists.next,prepared:null});
+        await save(next,extra,()=>{
+          if(!lists) return;
+          if(file.custom!==undefined) unread=undefined;
+          saved=lists.next;rules=lists.index;facts=Feeds.facts(saved);
+        });
+        if(lists) {
+          prepareSoon();
+          for(const page of pages.values()) delete page.injection;
+          announce('filters');
+        }
+        return {...info(),failed:Object.entries(lists?.errors||{}).map(([name,why])=>({name:Feeds.about(saved,name).label,why}))};
+      });
+    } finally {if(filters) writing=false;}
   }
   const flagKeys=['auto','clean','cosmetic','popups','fonts','badge','cname','redirects','documents','malware'];
   async function handle(m,sender) {
@@ -677,6 +716,7 @@
     }
     if(internal && ['rules','fetchList','drop','enable','addLink','removeLink'].includes(m.action)) return changeLists(m);
     if(internal && m.action==='refreshLists') return refreshLists();
+    if(internal && m.action==='import') return importFile(m);
     const next=['styles','info','read','update','rollback'].includes(m.action)?null:normalize(structuredClone(config));
     if(internal) {
       if(m.action==='info') return info();
@@ -694,13 +734,6 @@
         await save(next);return info();
       }
       if(m.action==='review') return review(m);
-      // A settings file, reviewed by the person. Switches it doesn't name keep
-      // their saved value.
-      if(m.action==='import') {
-        for(const key of flagKeys) if(typeof m.flags?.[key]==='boolean') next[key]=m.flags[key];
-        setDomains(next,domains(m.block),domains(m.allow));
-        await save(next);return info();
-      }
       // One hidden item comes back, whatever else changed since the page loaded.
       if(m.action==='show') {
         const left=(next.hidden[m.site]||[]).filter(s=>s!==m.selector);
@@ -775,10 +808,9 @@
     }
     await save(next);return {ok:true};
   }
-  let queue=Promise.resolve();
   api.runtime.onMessage.addListener((m,sender)=>{
     const run=()=>handle(m,sender).catch(e=>({error:e.message}));
-    if(['read','styles','info','update','rollback','filters','fetchList','drop','enable','rules','refreshLists','pass','addLink','removeLink'].includes(m.action)) return run();
-    queue=queue.then(run,run);return queue;
+    if(['read','styles','info','update','rollback','filters','import','fetchList','drop','enable','rules','refreshLists','pass','addLink','removeLink'].includes(m.action)) return run();
+    return inTurn(run);
   });
 })();

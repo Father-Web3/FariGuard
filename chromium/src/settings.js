@@ -33,11 +33,8 @@ window.addEventListener('hashchange',show);show();
 // page, so an older Settings tab can't undo a choice made in a newer one.
 const editors=['block','allow'];
 const joined=v=>Array.isArray(v)?v.join('\n'):v;
-function values(){
-  return {...Object.fromEntries(flags.map(k=>[k,$(k).checked])),block:$('block').value,allow:$('allow').value};
-}
 // Nothing that writes settings works until they have loaded.
-const writers=()=>[...flags.map(k=>$(k)),$('save'),$('import')];
+const writers=()=>[...flags.map(k=>$(k)),$('save'),$('import'),$('export')];
 let loaded=false, saved={};
 // An import is a preview until Save settings or Discard. Holds the switches
 // to save with it: those the file names, and any changed during the preview.
@@ -83,8 +80,12 @@ function settle() {
 function banner(text,actions=[],lines=[]) {
   $('banner').hidden=!text;$('bannerText').textContent=text||'';
   $('bannerList').hidden=!lines.length;
-  $('bannerList').replaceChildren(...lines.map(([line,first])=>{
-    const item=document.createElement('li');item.textContent=line;if(first) item.className='first';return item;
+  $('bannerList').replaceChildren(...lines.map(([line,first,more])=>{
+    const item=document.createElement('li');if(first) item.className='first';
+    if(more?.length) {
+      const box=el('details','',item);el('summary',line,box);el('pre',more.join('\n'),box);
+    } else item.textContent=line;
+    return item;
   }));
   $('bannerActions').replaceChildren(...actions.map(([label,fn,primary])=>{
     const b=document.createElement('button');b.textContent=label;b.onclick=fn;if(primary) b.className='primary';return b;
@@ -140,6 +141,7 @@ async function run(action,extras={}) {
   apply(r,action);
   if(action==='update' && r.unchanged) note(Lang.join(t('Domain list checked.'),t('The malware list wasn’t updated: {why}.',{why:Lang.why(r.unchanged)})));
   else if(action!=='info') note(t({update:'Domain list checked.',rollback:'Built-in domain list restored.',forget:'Site reset.',show:'The item is back. Reload the page to see it.',flag:'Saved.'}[action]||'Settings saved.'));
+  return r;
 }
 // Another Settings tab, or the toolbar button, changed something: show it.
 async function follow(changed) {
@@ -199,60 +201,25 @@ for(const k of flags) {
 $('save').onclick=()=>{
   if(!loaded) return;
   const lists={block:$('block').value,allow:$('allow').value};
-  if(preview) run('import',{...lists,flags:Object.fromEntries([...preview].map(k=>[k,$(k).checked]))});
+  if(preview) saveFile(lists);
   else run('domains',{...lists,was:base});
 };
 for(const k of ['update','rollback']) $(k).onclick=async()=>{
   $('update').disabled=$('rollback').disabled=true;
   try {await run(k);} finally {$('update').disabled=$('rollback').disabled=false;}
 };
-$('export').onclick=()=>{
-  const a=document.createElement('a');
-  a.href=URL.createObjectURL(new Blob([JSON.stringify(values(),null,2)],{type:'application/json'}));
-  a.download='FariGuard-settings.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
-};
+// Export and Load settings file are in restore.js, which loads when one of them
+// is used. file: what the review of a settings file needs to know about it.
+let file=null, restoring;
+const restore=()=>restoring??=new Promise((done,fail)=>{
+  const script=document.createElement('script');
+  script.src='restore.js';script.onload=done;script.onerror=()=>{restoring=undefined;script.remove();fail(Error('Reload this page and try again'));};
+  document.body.append(script);
+});
+const withRestore=work=>restore().then(work).catch(e=>note(Lang.said(e.message)));
+$('export').onclick=()=>withRestore(()=>exportFile());
 $('import').onclick=()=>$('file').click();
-// What the settings file changes, each switch by its own name. What stops a
-// warning comes first. file: what the review needs to know about it.
-const title=k=>$(k).closest('.setting').querySelector('b').textContent;
-const some=names=>names.slice(0,5).join(', ')+(names.length>5?'…':'');
-let file=null;
-function review() {
-  const first=[], rest=[];
-  for(const k of flags) if(preview.has(k) && $(k).checked!==saved[k])
-    (k==='malware' && !$(k).checked?first:rest).push(t($(k).checked?'Turns on: {name}':'Turns off: {name}',{name:title(k)}));
-  if(file.warned.length && (saved.malware || $('malware').checked)) first.push(t('Opens without a warning ({n}): {names}',{n:Lang.number(file.warned.length),names:some(file.warned)}));
-  for(const [k,label] of [['block','Block'],['allow','Allow']]) {
-    const {added,removed}=file[k];
-    if(added || removed) rest.push(t('{list}: {added} added, {removed} removed',{list:t(label),added:Lang.number(added),removed:Lang.number(removed)}));
-  }
-  if(!first.length && !rest.length) rest.push(t('This file changes nothing.'));
-  if(file.ignored.length) rest.push(t('Not taken from the file: {names}',{names:some(file.ignored.map(k=>flags.includes(k)?title(k):k))}));
-  banner(t('These imported settings are shown but not saved. Switches won’t save one by one until you decide.'),
-    [[t('Save settings'),()=>$('save').click(),true],[t('Discard'),()=>run('info')]],
-    [...first.map(line=>[line,true]),...rest.map(line=>[line])]);
-}
-$('file').onchange=async()=>{
-  try{
-    const f=$('file').files[0];
-    if(!f || f.size>500000) throw Error();
-    const data=JSON.parse(await f.text());
-    // A settings file can't turn on page blocking or network updates
-    // without a local choice. Switches it doesn't name keep their value.
-    const named=flags.filter(k=>k in data && !['auto','documents'].includes(k));
-    if(!named.every(k=>typeof data[k]==='boolean') || !editors.every(k=>typeof data[k]==='string')) throw Error();
-    const found=await browser.runtime.sendMessage({action:'review',block:data.block,allow:data.allow});
-    if(found.error) {note(Lang.said(found.error));return;}
-    // Named in the review: what the file has and Settings doesn't take from it.
-    const ignored=Object.keys(data).filter(k=>!named.includes(k) && !editors.includes(k) && data[k]!==saved[k]);
-    file={...found,ignored};
-    preview=new Set(named);
-    for(const k of named) $(k).checked=data[k];
-    for(const k of editors) $(k).value=data[k];
-    review();window.scrollTo(0,0);
-  }catch{note(t('Invalid settings file.'));}
-  finally {$('file').value='';}
-};
+$('file').onchange=()=>withRestore(()=>openFile());
 
 // ---------- Filter lists ----------
 function el(tag,label,parent) {
@@ -334,7 +301,7 @@ function render(r) {
     for(const l of added) {
       const n=l.name, failure=r.failures[n];
       const meta=failure?t('Not in use: {why}.',{why:Lang.why(failure)}):failed[n]?t('Couldn’t update: {why}. Still using the saved copy.',{why:Lang.why(failed[n])}):
-        [updated(r.dates[n]),rules(r.stats[n]),chromeRules(r.stats[n])].filter(Boolean).join(', ');
+        !r.enabled.includes(n)?t('Not downloaded yet. Press Update.'):[updated(r.dates[n]),rules(r.stats[n]),chromeRules(r.stats[n])].filter(Boolean).join(', ');
       labels[n]=l.label;
       row(details,{key:n,label:l.label,meta,bad:!!failure||!!failed[n],home:l.url,
         update:()=>listAction('fetchList',{name:n}),

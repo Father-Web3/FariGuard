@@ -81,7 +81,6 @@
   "Allow": "Permitir",
   "Save settings": "Salvar configurações",
   "Back up settings": "Cópia de segurança das configurações",
-  "The file holds the switches on these pages and both domain lists. Filter lists, saved sites and activity stay on this device.": "O arquivo contém as chaves destas páginas e as duas listas de domínios. As listas de filtros, os sites salvos e a atividade ficam neste dispositivo.",
   "Export settings": "Exportar configurações",
   "Load settings file": "Carregar arquivo de configurações",
   "Sites with their own profile, hidden elements or exceptions. Reset removes all three for that site.": "Sites com perfil próprio, elementos ocultos ou exceções. “Redefinir” remove tudo isso para o site.",
@@ -408,5 +407,17 @@
     "other": "{n} elementos ocultos"
   },
   "Show again": "Mostrar de novo",
-  "The item is back. Reload the page to see it.": "O elemento voltou. Recarregue a página para vê-lo."
+  "The item is back. Reload the page to see it.": "O elemento voltou. Recarregue a página para vê-lo.",
+  "The file holds what you set in Fari Guard: the switches, both domain lists, saved sites with their exceptions and hidden items, My filters, the filter lists that are on, and the language. It names those sites, so share it with care. When you load a file, you first see what it changes. Lists you don’t have yet download when you save.": "O arquivo contém o que você definiu no Fari Guard: as chaves, as duas listas de domínios, os sites salvos com suas exceções e elementos ocultos, Meus filtros, as listas de filtros ativadas e o idioma. Ele cita esses sites, então compartilhe com cuidado. Ao carregar um arquivo, você vê primeiro o que ele muda. As listas que você ainda não tem são baixadas ao salvar.",
+  "Text you haven’t saved yet isn’t in the file.": "O texto que você ainda não salvou não está no arquivo.",
+  "Hidden items": "Elementos ocultos",
+  "Protection off ({n}): {names}": "Proteção desligada ({n}): {names}",
+  "Adds a list by link: {address}": "Adiciona uma lista por link: {address}",
+  "New exceptions in My filters: {n}": "Novas exceções em Meus filtros: {n}",
+  "Language: {name}": "Idioma: {name}",
+  "Left out, because Fari Guard can’t use it: {n}": "Deixado de fora, porque o Fari Guard não pode usar: {n}",
+  "Saved, but these lists couldn’t be downloaded: {names}. Try them again under Filter lists.": "Salvo, mas não foi possível baixar estas listas: {names}. Tente de novo em Listas de filtros.",
+  "Not downloaded yet. Press Update.": "Ainda não foi baixada. Aperte Atualizar.",
+  "This file is from a newer Fari Guard. Update Fari Guard first": "Este arquivo é de um Fari Guard mais novo. Atualize o Fari Guard primeiro",
+  "Reload this page and try again": "Recarregue esta página e tente de novo"
 }

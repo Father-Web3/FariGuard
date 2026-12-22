@@ -81,7 +81,6 @@
   "Allow": "İzin ver",
   "Save settings": "Ayarları kaydet",
   "Back up settings": "Ayarları yedekle",
-  "The file holds the switches on these pages and both domain lists. Filter lists, saved sites and activity stay on this device.": "Dosyada bu sayfalardaki anahtarlar ve iki alan adı listesi bulunur. Filtre listeleri, kayıtlı siteler ve etkinlik bu cihazda kalır.",
   "Export settings": "Ayarları dışa aktar",
   "Load settings file": "Ayar dosyası yükle",
   "Sites with their own profile, hidden elements or exceptions. Reset removes all three for that site.": "Kendi profili, gizlenmiş öğeleri veya istisnaları olan siteler. “Sıfırla” o site için bunların hepsini kaldırır.",
@@ -393,5 +392,17 @@
   "Restart Fari Guard": "Fari Guard’ı yeniden başlat",
   "{n} hidden items": "{n} gizlenen öğe",
   "Show again": "Yeniden göster",
-  "The item is back. Reload the page to see it.": "Öğe geri geldi. Görmek için sayfayı yenileyin."
+  "The item is back. Reload the page to see it.": "Öğe geri geldi. Görmek için sayfayı yenileyin.",
+  "The file holds what you set in Fari Guard: the switches, both domain lists, saved sites with their exceptions and hidden items, My filters, the filter lists that are on, and the language. It names those sites, so share it with care. When you load a file, you first see what it changes. Lists you don’t have yet download when you save.": "Dosyada Fari Guard’da ayarladıklarınız bulunur: anahtarlar, iki alan adı listesi, istisnaları ve gizlenen öğeleriyle kayıtlı siteler, Filtrelerim, açık olan filtre listeleri ve dil. Bu sitelerin adları dosyada geçer, bu yüzden paylaşırken dikkatli olun. Bir dosya yüklediğinizde önce neyi değiştirdiğini görürsünüz. Sizde olmayan listeler kaydettiğinizde indirilir.",
+  "Text you haven’t saved yet isn’t in the file.": "Henüz kaydetmediğiniz metin dosyada yok.",
+  "Hidden items": "Gizlenen öğeler",
+  "Protection off ({n}): {names}": "Koruma kapanacak ({n}): {names}",
+  "Adds a list by link: {address}": "Bağlantıyla liste ekler: {address}",
+  "New exceptions in My filters: {n}": "Filtrelerim’deki yeni istisnalar: {n}",
+  "Language: {name}": "Dil: {name}",
+  "Left out, because Fari Guard can’t use it: {n}": "Fari Guard kullanamadığı için dışarıda bırakıldı: {n}",
+  "Saved, but these lists couldn’t be downloaded: {names}. Try them again under Filter lists.": "Kaydedildi ama bu listeler indirilemedi: {names}. Filtre listeleri bölümünden yeniden deneyin.",
+  "Not downloaded yet. Press Update.": "Henüz indirilmedi. Güncelle’ye basın.",
+  "This file is from a newer Fari Guard. Update Fari Guard first": "Bu dosya daha yeni bir Fari Guard sürümünden. Önce Fari Guard’ı güncelleyin",
+  "Reload this page and try again": "Bu sayfayı yenileyip yeniden deneyin"
 }

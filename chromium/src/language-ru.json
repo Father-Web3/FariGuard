@@ -81,7 +81,6 @@
   "Allow": "Разрешить",
   "Save settings": "Сохранить настройки",
   "Back up settings": "Резервная копия настроек",
-  "The file holds the switches on these pages and both domain lists. Filter lists, saved sites and activity stay on this device.": "В файле хранятся переключатели с этих страниц и оба списка доменов. Списки фильтров, сохранённые сайты и активность остаются на этом устройстве.",
   "Export settings": "Экспортировать настройки",
   "Load settings file": "Загрузить файл настроек",
   "Sites with their own profile, hidden elements or exceptions. Reset removes all three for that site.": "Сайты со своим профилем, скрытыми элементами или исключениями. «Сбросить» удаляет всё это для выбранного сайта.",
@@ -418,5 +417,17 @@
     "other": "{n} скрытых элементов"
   },
   "Show again": "Показать снова",
-  "The item is back. Reload the page to see it.": "Элемент возвращён. Обновите страницу, чтобы увидеть его."
+  "The item is back. Reload the page to see it.": "Элемент возвращён. Обновите страницу, чтобы увидеть его.",
+  "The file holds what you set in Fari Guard: the switches, both domain lists, saved sites with their exceptions and hidden items, My filters, the filter lists that are on, and the language. It names those sites, so share it with care. When you load a file, you first see what it changes. Lists you don’t have yet download when you save.": "В файле хранится то, что вы настроили в Fari Guard: переключатели, оба списка доменов, сохранённые сайты с исключениями и скрытыми элементами, «Мои фильтры», включённые списки фильтров и язык. В нём названы эти сайты, поэтому делитесь им осторожно. При загрузке файла вы сначала увидите, что он меняет. Недостающие списки загрузятся при сохранении.",
+  "Text you haven’t saved yet isn’t in the file.": "Текста, который вы ещё не сохранили, в файле нет.",
+  "Hidden items": "Скрытые элементы",
+  "Protection off ({n}): {names}": "Защита выключится ({n}): {names}",
+  "Adds a list by link: {address}": "Добавится список по ссылке: {address}",
+  "New exceptions in My filters: {n}": "Новые исключения в «Моих фильтрах»: {n}",
+  "Language: {name}": "Язык: {name}",
+  "Left out, because Fari Guard can’t use it: {n}": "Пропущено, потому что Fari Guard не может это использовать: {n}",
+  "Saved, but these lists couldn’t be downloaded: {names}. Try them again under Filter lists.": "Сохранено, но эти списки не удалось загрузить: {names}. Попробуйте ещё раз в разделе «Списки фильтров».",
+  "Not downloaded yet. Press Update.": "Ещё не загружен. Нажмите «Обновить».",
+  "This file is from a newer Fari Guard. Update Fari Guard first": "Этот файл создан более новой версией Fari Guard. Сначала обновите Fari Guard",
+  "Reload this page and try again": "Обновите эту страницу и попробуйте ещё раз"
 }

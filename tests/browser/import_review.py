@@ -11,7 +11,7 @@ OPEN = '''const banner=document.getElementById('banner');
 const files=new DataTransfer();files.items.add(new File([JSON.stringify(DATA)],'settings.json',{type:'application/json'}));
 document.getElementById('file').files=files.files;document.getElementById('file').dispatchEvent(new Event('change'));
 for(let i=0;i<50 && banner.hidden;i++) await new Promise(done=>setTimeout(done,100));
-const said=banner.hidden?'':[...banner.querySelectorAll('p,li')].map(e=>e.textContent).join(' | ');
+const said=banner.hidden?'':[...banner.querySelectorAll('p,li')].map(e=>(e.querySelector('summary')||e).textContent).join(' | ');
 const names=Object.fromEntries([...document.querySelectorAll('.setting input')].map(c=>[c.id,c.closest('.setting').querySelector('b').textContent]));
 const after=Object.fromEntries(Object.keys(names).map(k=>[k,document.getElementById(k).checked]));
 if(!banner.hidden) document.querySelectorAll('#bannerActions button')[1].click();

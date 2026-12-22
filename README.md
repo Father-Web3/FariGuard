@@ -90,6 +90,10 @@ The cookie lists hide consent banners without answering them, so sites treat you
 
 **Settings → Block and allow** takes one domain per line, and subdomains are included. Allowed domains win over blocked ones. **Settings → My filters** accepts EasyList-style rules. See [filter syntax and examples](FILTERS.md).
 
+### Back up your settings
+
+**Settings → Block and allow → Export settings** saves everything you set in one file: switches, domain lists, saved sites, My filters, the lists that are on and the language. **Load settings file** shows every change the file makes, the risky ones first, and saves nothing until you press **Save settings**. Files from Firefox work in Chrome and Edge, and the other way round. The file names your saved sites, so share it with care.
+
 ### Change the language
 
 Fari Guard starts in English. Open **Settings** and pick a language from the menu under the sections, or at the top on a phone. The popup, Settings and the warning page change at once. Something reads wrong? [Tell us on GitHub](https://github.com/Father-Web3/FariGuard/issues) or [fix it](CONTRIBUTING.md#translations).

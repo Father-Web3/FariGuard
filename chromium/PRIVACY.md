@@ -26,4 +26,6 @@ The Support link in Settings opens fatherlab.dev/donate in a new tab only when y
 
 ## Exports
 
-Export settings saves your switches and Block and allow lists to a file on your computer. Check it before sharing it. In public GitHub issues, share only cleaned-up examples.
+**Export settings** saves a file on your computer with what you set in Fari Guard: the switches, both domain lists, your saved sites with their profiles, exceptions and hidden items, My filters, the names of the filter lists that are on, the addresses and titles of lists you added by link, and the language. So it names sites you visit. It holds no list texts, no blocked requests and nothing from private windows. Fari Guard sends it nowhere. Look through it before you share it. In public GitHub issues, share only cleaned-up examples.
+
+Loading such a file shows what it changes first. When you save, Fari Guard downloads the lists it turns on and doesn't have yet, from their publishers and from the addresses in the file.

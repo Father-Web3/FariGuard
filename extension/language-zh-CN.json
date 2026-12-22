@@ -81,7 +81,6 @@
   "Allow": "允许",
   "Save settings": "保存设置",
   "Back up settings": "备份设置",
-  "The file holds the switches on these pages and both domain lists. Filter lists, saved sites and activity stay on this device.": "文件包含这些页面上的开关和两个域名列表。过滤列表、已保存的网站和活动记录保留在此设备上。",
   "Export settings": "导出设置",
   "Load settings file": "载入设置文件",
   "Sites with their own profile, hidden elements or exceptions. Reset removes all three for that site.": "有自己的配置、隐藏元素或例外的网站。“重置”会移除该网站的这三项内容。",
@@ -393,5 +392,17 @@
   "Restart Fari Guard": "重新启动 Fari Guard",
   "{n} hidden items": "{n} 个隐藏的元素",
   "Show again": "重新显示",
-  "The item is back. Reload the page to see it.": "元素已恢复。重新加载页面即可看到。"
+  "The item is back. Reload the page to see it.": "元素已恢复。重新加载页面即可看到。",
+  "The file holds what you set in Fari Guard: the switches, both domain lists, saved sites with their exceptions and hidden items, My filters, the filter lists that are on, and the language. It names those sites, so share it with care. When you load a file, you first see what it changes. Lists you don’t have yet download when you save.": "文件包含你在 Fari Guard 中的设置：开关、两个域名列表、已保存的网站及其例外和隐藏的元素、我的过滤规则、已开启的过滤列表和语言。其中写有这些网站的名称，分享时请注意。载入文件时，你会先看到它会更改什么。还没有的列表会在保存时下载。",
+  "Text you haven’t saved yet isn’t in the file.": "尚未保存的文字不在文件中。",
+  "Hidden items": "隐藏的元素",
+  "Protection off ({n}): {names}": "保护将关闭（{n}）：{names}",
+  "Adds a list by link: {address}": "将通过链接添加列表：{address}",
+  "New exceptions in My filters: {n}": "我的过滤规则中的新例外：{n}",
+  "Language: {name}": "语言：{name}",
+  "Left out, because Fari Guard can’t use it: {n}": "因 Fari Guard 无法使用而略过：{n}",
+  "Saved, but these lists couldn’t be downloaded: {names}. Try them again under Filter lists.": "已保存，但无法下载这些列表：{names}。请在“过滤列表”中重试。",
+  "Not downloaded yet. Press Update.": "尚未下载。请按“更新”。",
+  "This file is from a newer Fari Guard. Update Fari Guard first": "此文件来自更新版本的 Fari Guard。请先更新 Fari Guard",
+  "Reload this page and try again": "请重新加载此页面后重试"
 }

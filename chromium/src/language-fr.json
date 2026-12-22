@@ -81,7 +81,6 @@
   "Allow": "Autoriser",
   "Save settings": "Enregistrer les réglages",
   "Back up settings": "Sauvegarder les réglages",
-  "The file holds the switches on these pages and both domain lists. Filter lists, saved sites and activity stay on this device.": "Le fichier contient les interrupteurs de ces pages et les deux listes de domaines. Les listes de filtres, les sites enregistrés et l’activité restent sur cet appareil.",
   "Export settings": "Exporter les réglages",
   "Load settings file": "Charger un fichier de réglages",
   "Sites with their own profile, hidden elements or exceptions. Reset removes all three for that site.": "Les sites qui ont leur propre profil, des éléments masqués ou des exceptions. « Réinitialiser » supprime tout cela pour le site.",
@@ -408,5 +407,17 @@
     "other": "{n} éléments masqués"
   },
   "Show again": "Afficher de nouveau",
-  "The item is back. Reload the page to see it.": "L’élément est de retour. Rechargez la page pour le voir."
+  "The item is back. Reload the page to see it.": "L’élément est de retour. Rechargez la page pour le voir.",
+  "The file holds what you set in Fari Guard: the switches, both domain lists, saved sites with their exceptions and hidden items, My filters, the filter lists that are on, and the language. It names those sites, so share it with care. When you load a file, you first see what it changes. Lists you don’t have yet download when you save.": "Le fichier contient ce que vous avez réglé dans Fari Guard : les interrupteurs, les deux listes de domaines, les sites enregistrés avec leurs exceptions et éléments masqués, Mes filtres, les listes de filtres activées et la langue. Il nomme ces sites : partagez-le avec prudence. Quand vous chargez un fichier, vous voyez d’abord ce qu’il change. Les listes manquantes sont téléchargées à l’enregistrement.",
+  "Text you haven’t saved yet isn’t in the file.": "Le texte pas encore enregistré n’est pas dans le fichier.",
+  "Hidden items": "Éléments masqués",
+  "Protection off ({n}): {names}": "Protection désactivée ({n}) : {names}",
+  "Adds a list by link: {address}": "Ajoute une liste par lien : {address}",
+  "New exceptions in My filters: {n}": "Nouvelles exceptions dans Mes filtres : {n}",
+  "Language: {name}": "Langue : {name}",
+  "Left out, because Fari Guard can’t use it: {n}": "Laissé de côté, car Fari Guard ne peut pas l’utiliser : {n}",
+  "Saved, but these lists couldn’t be downloaded: {names}. Try them again under Filter lists.": "Enregistré, mais ces listes n’ont pas pu être téléchargées : {names}. Réessayez dans Listes de filtres.",
+  "Not downloaded yet. Press Update.": "Pas encore téléchargée. Appuyez sur Mettre à jour.",
+  "This file is from a newer Fari Guard. Update Fari Guard first": "Ce fichier vient d’un Fari Guard plus récent. Mettez d’abord Fari Guard à jour",
+  "Reload this page and try again": "Rechargez cette page et réessayez"
 }

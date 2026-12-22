@@ -4,7 +4,7 @@ The Chromium (Manifest V3) build of Fari Guard, for Chrome, Edge, Brave, Opera a
 
 - First pull request: https://github.com/Father-Web3/FariGuard/pull/27
 - Browse the code: https://github.com/Father-Web3/FariGuard/tree/main/chromium
-- What changed after the review of 0.4.1: see [its section](#changes-after-the-review-of-041). The speed work in 0.4.3 is in [its section](#speed-in-043), 0.5.0 in [its own](#changes-in-050), 0.6.0 in [its own](#changes-in-060), and what 0.6.1 changes is in [the last one](#changes-in-061).
+- What changed after the review of 0.4.1: see [its section](#changes-after-the-review-of-041). The speed work in 0.4.3 is in [its section](#speed-in-043), 0.5.0 in [its own](#changes-in-050), 0.6.0 in [its own](#changes-in-060), 0.6.1 in [its own](#changes-in-061), and what 0.7.0 changes is in [the last one](#changes-in-070).
 - Get it locally:
 
 ```sh
@@ -38,7 +38,7 @@ done
 | `popup.*`, `style.css` | Best matches, inherited profiles and their one style, the shim script tag. |
 | `engine.js`, `syntax.js`, `blocked.*` | Small changes: an export, `env_chromium`, prepared suffixes, how the warning page reads the address. |
 | `manifest.json` | Manifest V3. |
-| `causes.js`, `content.js`, `cosmetics.js`, `lang.js`, `layout.js`, `language-*.json`, lists | Identical to Firefox. `dns.js` isn't included. |
+| `backup.js`, `causes.js`, `content.js`, `cosmetics.js`, `lang.js`, `layout.js`, `restore.js`, `language-*.json`, lists | Identical to Firefox. `dns.js` isn't included. |
 
 ## How blocking works
 
@@ -273,3 +273,9 @@ Speed: waking takes 47 ms (47 before) and adding a filter 20 ms (20). The popup 
 **Where to look hardest.** `doubt()` and `current()` in `feeds.js`, `limiter()` and `exposed()` in `rules.js`, `sync()` in `background.js` and `review()` in `settings.js`.
 
 **How it was compared with 0.6.0.** With the same lists in both, 4,811,700 requests made from the built-in filters differ in 5,709 decisions. Each comes from a filter with a `*` in its host, or from an address that ends in a lone `?` or `#`. Hiding rules are the same on all 8,762 sites named in the lists.
+
+## Changes in 0.7.0
+
+**Settings file** (`backup.js`, `restore.js`, `importFile()` in `background.js`). The export holds the settings of 0.6.1 at the same places, and next to them `sites`, `families`, `hidden`, `filters` (My filters), `lists` (names from the catalog), `links` (address and title) and `language`. `format` is 2. A file is data from anyone, so `Backup.read()` makes every part anew from values Fari Guard could have saved itself: exact host names, no public suffixes, known request types, only the selectors that Hide an element makes, HTTPS links. Entries that don't fit are left out and counted. A part of the wrong kind refuses the whole file. The worker checks twice, for the review and again for the save, and the page only ever writes text. Page blocking and daily checks still can't be turned on by a file. The review downloads nothing. After Save settings the missing lists download, then settings, lists, language and the worker's record go into one `storage.local.set`, once Chrome took the rules. If that fails, all of it stays as it was. A list that can't be downloaded stays off, or keeps its link, and is named.
+
+**Hidden items** come back one by one (`show` in `background.js`).

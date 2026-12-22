@@ -81,7 +81,6 @@
   "Allow": "Erlauben",
   "Save settings": "Einstellungen speichern",
   "Back up settings": "Einstellungen sichern",
-  "The file holds the switches on these pages and both domain lists. Filter lists, saved sites and activity stay on this device.": "Die Datei enthält die Schalter dieser Seiten und beide Domainlisten. Filterlisten, gespeicherte Websites und Aktivität bleiben auf diesem Gerät.",
   "Export settings": "Einstellungen exportieren",
   "Load settings file": "Einstellungsdatei laden",
   "Sites with their own profile, hidden elements or exceptions. Reset removes all three for that site.": "Websites mit eigenem Profil, ausgeblendeten Elementen oder Ausnahmen. „Zurücksetzen“ entfernt alles davon für die Website.",
@@ -408,5 +407,17 @@
     "other": "{n} ausgeblendete Elemente"
   },
   "Show again": "Wieder anzeigen",
-  "The item is back. Reload the page to see it.": "Das Element ist wieder da. Lade die Seite neu, um es zu sehen."
+  "The item is back. Reload the page to see it.": "Das Element ist wieder da. Lade die Seite neu, um es zu sehen.",
+  "The file holds what you set in Fari Guard: the switches, both domain lists, saved sites with their exceptions and hidden items, My filters, the filter lists that are on, and the language. It names those sites, so share it with care. When you load a file, you first see what it changes. Lists you don’t have yet download when you save.": "Die Datei enthält, was du in Fari Guard eingestellt hast: die Schalter, beide Domainlisten, gespeicherte Websites mit ihren Ausnahmen und ausgeblendeten Elementen, „Meine Filter“, die eingeschalteten Filterlisten und die Sprache. Sie nennt diese Websites, also gib sie nur mit Bedacht weiter. Wenn du eine Datei lädst, siehst du zuerst, was sie ändert. Fehlende Listen werden beim Speichern heruntergeladen.",
+  "Text you haven’t saved yet isn’t in the file.": "Noch nicht gespeicherter Text ist nicht in der Datei.",
+  "Hidden items": "Ausgeblendete Elemente",
+  "Protection off ({n}): {names}": "Schutz aus ({n}): {names}",
+  "Adds a list by link: {address}": "Fügt eine Liste per Link hinzu: {address}",
+  "New exceptions in My filters: {n}": "Neue Ausnahmen in „Meine Filter“: {n}",
+  "Language: {name}": "Sprache: {name}",
+  "Left out, because Fari Guard can’t use it: {n}": "Weggelassen, weil Fari Guard es nicht verwenden kann: {n}",
+  "Saved, but these lists couldn’t be downloaded: {names}. Try them again under Filter lists.": "Gespeichert, aber diese Listen konnten nicht heruntergeladen werden: {names}. Versuche es unter „Filterlisten“ noch einmal.",
+  "Not downloaded yet. Press Update.": "Noch nicht heruntergeladen. Drücke „Aktualisieren“.",
+  "This file is from a newer Fari Guard. Update Fari Guard first": "Diese Datei stammt von einem neueren Fari Guard. Aktualisiere zuerst Fari Guard",
+  "Reload this page and try again": "Lade diese Seite neu und versuche es noch einmal"
 }

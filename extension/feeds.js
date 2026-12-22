@@ -165,6 +165,7 @@ const Feeds=(()=>{
   // title live in saved.links, their text in saved.lists like any download.
   const MAX_LINKS=10;
   const linked=(saved,name)=>/^Link\d{1,4}$/.test(name) && Object.hasOwn(saved.links||{},name);
+  const inCatalog=url=>Object.values(catalog).some(c=>c.url===url);
   const known=(saved,name)=>Object.hasOwn(catalog,name) || linked(saved,name);
   const active=saved=>[...Object.keys(catalog),...Object.keys(saved.links||{}).filter(n=>linked(saved,n))]
     .filter(name=>current(saved,name));
@@ -358,6 +359,15 @@ const Feeds=(()=>{
   // The usable rules a download must hold. Fari List is short, and a list added
   // by link may be shorter still.
   const fewest=(saved,name)=>linked(saved,name)?1:name==='Georgian'?20:100;
+  function enough(s,saved,name) {
+    const least=fewest(saved,name);
+    if(!s || s.network+s.cosmetic+s.duplicates<least) throw Error(least>1?'Too few usable rules':'Fari Guard found no rules it can use in this list');
+  }
+  function freeLink({links}) {
+    let n=1;
+    while(Object.hasOwn(links,'Link'+n)) n++;
+    return 'Link'+n;
+  }
   // Puts a download in place of the copy in use.
   function put(next,name,body) {
     next.lists[name]=body;next.dates[name]=Date.now();
@@ -368,12 +378,10 @@ const Feeds=(()=>{
     if(m.action==='addLink') {
       const url=linkAddress(m.url), links=Object.values(saved.links||{});
       if(links.some(l=>l.url===url)) throw Error('That list is already added');
-      if(Object.values(catalog).some(c=>c.url===url)) throw Error('That list is in the catalog. Turn it on there');
+      if(inCatalog(url)) throw Error('That list is in the catalog. Turn it on there');
       if(links.length>=MAX_LINKS) throw Error('Up to '+MAX_LINKS+' lists can be added by link. Remove one first');
       const {title,body}=readLink((await readText(url,8000000,true)).body,url);
-      let n=1;
-      while(Object.hasOwn(next.links,'Link'+n)) n++;
-      m={...m,name:'Link'+n};
+      m={...m,name:freeLink(next)};
       next.links[m.name]={url,title};next.lists[m.name]=body;next.dates[m.name]=Date.now();
     } else if(m.action==='removeLink') {
       if(!linked(saved,m.name)) throw Error('That list is no longer in Fari Guard');
@@ -414,10 +422,58 @@ const Feeds=(()=>{
     const index=Filters.compile(input);
     index.failures=failures;
     if(m.action==='fetchList' || m.action==='addLink') {
-      const s=index.stats[m.name], least=fewest(next,m.name);
-      if(!s || s.network+s.cosmetic+s.duplicates<least) throw Error(least>1?'Too few usable rules':'Fari Guard found no rules it can use in this list');
+      enough(index.stats[m.name],next,m.name);
     }
     return m.action==='addLink'?{index,next,name:m.name}:{index,next};
+  }
+  // A settings file: My filters, which lists are on and the ones added by link.
+  // file is what Backup.read() gave. What isn't here yet is downloaded first, a
+  // few at a time. A list that can't be downloaded or used stays off, or keeps
+  // its link, and is named in errors. gone: the lists that are off now.
+  async function adopt(saved,file,before,refused={}) {
+    const next={...saved,lists:{...saved.lists},dates:{...saved.dates},off:{...saved.off},links:{...saved.links},...(saved.over?{over:{...saved.over}}:{})};
+    const failures={...before?.failures}, errors={}, gone=[], missing=[], bodies=new Map();
+    const forget=name=>{
+      for(const map of [next.lists,next.dates,next.over||{},refused,failures]) delete map[name];
+      gone.push(name);
+    };
+    if(file.custom!==undefined) {next.custom=file.custom;delete failures.Personal;}
+    if(file.lists) for(const name of Object.keys(catalog)) {
+      if(!file.lists.includes(name)) {
+        if(!current(next,name)) continue;
+        forget(name);
+        if(Object.hasOwn(bundled,name)) next.off[name]=true;
+      } else if(!current(next,name)) {
+        delete next.off[name];
+        if(!packaged[name]) missing.push(name);
+      }
+    }
+    if(file.links) {
+      const wanted=new Set(file.links.map(l=>l.url));
+      for(const [name,l] of Object.entries(next.links)) if(!wanted.has(l.url)) {delete next.links[name];forget(name);}
+      const had=new Map(Object.entries(next.links).map(([name,l])=>[l.url,name]));
+      for(const {url,title} of file.links) {
+        const name=had.get(url)||freeLink(next);
+        if(!had.has(url)) next.links[name]={url,title};
+        if(!next.lists[name]) missing.push(name);
+      }
+    }
+    const left=[...missing];
+    const work=async()=>{
+      for(let name;name=left.shift();) try {
+        const body=await download(name,next);
+        enough(Filters.compile({[name]:body}).stats[name],next,name);
+        bodies.set(name,body);
+      } catch(e) {errors[name]=e.message;}
+    };
+    await Promise.all([1,2,3,4].map(work));
+    // In the order of the file, not in the order they came in.
+    for(const name of missing) if(bodies.has(name)) put(next,name,bodies.get(name));
+    const input=sources(next);
+    for(const name of Object.keys(failures)) delete input[name];
+    const index=Filters.compile(input);
+    index.failures=failures;
+    return {index,next,errors,gone};
   }
   // Daily checks and Update all: download every list that is on, then
   // compile once. A list that fails keeps its previous text, and one bad
@@ -476,7 +532,7 @@ const Feeds=(()=>{
     const updated=fresh.filter(n=>!weak.includes(n));
     return {index,next,errors,failed,updated};
   }
-  return {build,restore,facts,about,report,edit,refresh,readBase,install,active,readMalware,downloadMalware,upgrade,tidy,numbers,takes,keeps,surpassed,wellKnown,
+  return {names:Object.keys(catalog),inCatalog,adopt,build,restore,facts,about,report,edit,refresh,readBase,install,active,readMalware,downloadMalware,upgrade,tidy,numbers,takes,keeps,surpassed,wellKnown,
     sources,followRedirects,following:()=>following>0,readLink,linkAddress,MAX_LINKS};
 })();
 if(typeof module!=='undefined') module.exports=Feeds;

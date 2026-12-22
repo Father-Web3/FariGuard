@@ -16,7 +16,7 @@
  * and domain lists load only when something needs them.
  */
 'use strict';
-importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','rules.js','feeds.js','cosmetics.js','dnr.js','explain.js');
+importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','rules.js','feeds.js','backup.js','cosmetics.js','dnr.js','explain.js');
 (() => {
   const api=browser, db=api.storage.local, session=api.storage.session, net=chrome.declarativeNetRequest;
   // The warning page, stand-ins and substitutes load from a per-session
@@ -1160,9 +1160,10 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   // Puts changed lists to use only when Chrome took their rules and they are
   // saved. If either fails, the lists and rules from before come back.
   const commit=(...change)=>changing(()=>apply(...change));
-  async function apply(next,change,counted) {
-    const before={saved,rules,facts,failures,base,filed};
-    const back=()=>{({saved,rules,facts,failures,base,filed}=before);};
+  // extra: what is saved in the same call. Settings in it (config) are used too.
+  async function apply(next,change,counted,extra={}) {
+    const before={saved,rules,facts,failures,base,filed,config};
+    const back=()=>{({saved,rules,facts,failures,base,filed,config}=before);compile();};
     const light=!holdsTexts(next);
     // My filters also goes into the saved filters while those are small.
     // A text that is damaged in storage, so that My filters shows none, stays
@@ -1174,12 +1175,13 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     const store=async()=>{
       const all=change.facts || light;
       if(all) filed=Dnr.hashText(next.custom);
-      return remember(all?{filters:await kept()}:{});
+      return remember({...extra,...(all?{filters:await kept()}:{})});
     };
     let quick=false;
     try {
       quick=!change.facts && await goAhead(next);
       saved=next;({rules,facts=facts,failures=failures,base=base}=change);
+      if(extra.config) {config=extra.config;compile();}
       if(quick) await store();
       else {await sync(true);await store();}
     } catch(e) {
@@ -1191,6 +1193,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     keepStats(counted).catch(()=>{});
     compile();
     for(const page of pages.values()) delete page.injection;
+    if(extra.config) await showConfig(before.config);
     announce('filters');
   }
   // My filters on their own: the other lists stay compiled as they are.
@@ -1278,18 +1281,22 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   }
   // Settings change only once Chrome has taken their rules and they are
   // saved. If either fails, the previous settings and rules come back.
-  const save=next=>changing(()=>saveConfig(next));
-  async function saveConfig(next) {
+  // extra: what is saved in the same call.
+  const save=(next,extra)=>changing(()=>saveConfig(next,extra));
+  async function saveConfig(next,extra) {
     writable();
     const before=config;
     config=next;compile();
-    try {await sync(true);await db.set({config:next}).catch(unsaved);}
+    try {await sync(true);await db.set({config:next,...extra}).catch(unsaved);}
     catch(e) {
       config=before;compile();
       await sync().catch(()=>{});
       throw e;
     }
-    if(next.auto!==before.auto) await schedule().catch(e=>console.warn('Daily check not scheduled',e.message));
+    await showConfig(before);
+  }
+  async function showConfig(before) {
+    if(config.auto!==before.auto) await schedule().catch(e=>console.warn('Daily check not scheduled',e.message));
     for(const id of pages.keys()) badge(id);
     announce('config');
   }
@@ -1297,19 +1304,23 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     if(typeof s!=='string' || s.length>200000) throw Error('Rule list too long');
     return [...Engine.list(s,false).set];
   }
-  // What a settings file would change in the domain lists. warned: the domains
-  // it allows whose sites, or sites below them, get the warning page today.
-  async function review({block,allow}) {
+  // What a settings file would change in the domain lists, and what else it
+  // holds that can be used (file). warned: the sites that get the warning page
+  // today, or have one below them, and wouldn't with this file.
+  async function review({block,allow,data={}}) {
+    const file=Backup.read(data);
+    // Lines that don't fit together are refused here, not after the review.
+    if(file.custom) Filters.compile({Personal:file.custom});
     const change=(now,text)=>{
       const next=domains(text), before=new Set(now), after=new Set(next);
-      return {added:next.filter(d=>!before.has(d)),removed:now.filter(d=>!after.has(d)).length};
+      return {added:next.filter(d=>!before.has(d)),removed:now.filter(d=>!after.has(d))};
     };
     const blocked=change(config.block,block), allowed=change(config.allow,allow);
-    const listed=new Set([...(await dangerInFull()).set,...facts?.scams||[]]), fresh=new Set(allowed.added);
-    const warned=new Set(allowed.added.filter(d=>Engine.suffix(d,listed)));
+    const listed=new Set([...(await dangerInFull()).set,...facts?.scams||[]]), was=Backup.open(config,saved.custom);
+    const fresh=new Set([...Backup.open({...Backup.merge(config,file),allow:domains(allow)},file.custom??saved.custom)].filter(d=>!was.has(d)));
+    const warned=new Set([...fresh].filter(d=>Engine.suffix(d,listed)));
     if(fresh.size) for(const h of listed) {const d=Engine.suffix(h,fresh);if(d) warned.add(d);}
-    const count=({added,removed})=>({added:added.length,removed});
-    return {block:count(blocked),allow:count(allowed),warned:[...warned]};
+    return {block:blocked,allow:allowed,warned:[...warned],file};
   }
   // Applies one editor's changes to a saved domain list: what was added and
   // removed there since it loaded (was). Changes saved elsewhere stay.
@@ -1323,6 +1334,33 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     next.block=block;next.allow=allow;
     const allowed=new Set(allow);
     if(block.some(x=>allowed.has(x))) throw Error('Remove domains present in both lists');
+  }
+  // Changes to the settings, one after the other.
+  let queue=Promise.resolve();
+  const inTurn=run=>queue=queue.then(run,run);
+  // A settings file, reviewed by the person. Switches it doesn't name, and parts
+  // it doesn't have, keep what is saved. Lists that aren't here yet download
+  // first. Then all of it is saved in one go, or none of it.
+  async function importFile(m) {
+    writable();
+    const file=Backup.read(m.data||{}), block=domains(m.block), allow=domains(m.allow);
+    setDomains({},block,allow);
+    const filters=file.custom!==undefined || !!file.lists || !!file.links;
+    if(filters && repairing) await repairing.catch(()=>{});
+    if(filters && writing) throw Error('Another filter update is running');
+    if(filters) writing=true;
+    try {
+      const lists=filters?await judged(async({refused})=>Feeds.adopt(await whole(),file,{failures},refused)):null;
+      const change=lists && await changed(lists.next,lists.index);
+      return await inTurn(async()=>{
+        const next=normalize(Backup.merge(structuredClone(config),file)), extra=file.language?{language:file.language}:{};
+        for(const key of flagKeys) if(typeof m.flags?.[key]==='boolean') next[key]=m.flags[key];
+        setDomains(next,block,allow);
+        if(lists) await commit(lists.next,change,lists.index.stats,{config:next,...extra});
+        else await save(next,extra);
+        return {...info(),failed:Object.entries(lists?.errors||{}).map(([name,why])=>({name:Feeds.about(saved,name).label,why}))};
+      });
+    } finally {if(filters) writing=false;}
   }
   const flagKeys=['auto','clean','cosmetic','popups','fonts','badge','documents','malware'];
   async function handle(m,sender) {
@@ -1357,6 +1395,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     }
     if(internal && ['rules','fetchList','drop','enable','addLink','removeLink'].includes(m.action)) return changeLists(m);
     if(internal && m.action==='refreshLists') return refreshLists();
+    if(internal && m.action==='import') return importFile(m);
     const next=['styles','info','read','explain','update','rollback','idle'].includes(m.action)?null:normalize(structuredClone(config));
     if(internal) {
       if(m.action==='info') return info();
@@ -1377,14 +1416,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
         setDomains(next,merged(config.block,m.block,m.was?.block),merged(config.allow,m.allow,m.was?.allow));
         await save(next);return info();
       }
-      // A settings file, reviewed by the person. Switches it doesn't name keep
-      // their saved value.
       if(m.action==='review') return review(m);
-      if(m.action==='import') {
-        for(const key of flagKeys) if(typeof m.flags?.[key]==='boolean') next[key]=m.flags[key];
-        setDomains(next,domains(m.block),domains(m.allow));
-        await save(next);return info();
-      }
       // One hidden item comes back, whatever else changed since the page loaded.
       if(m.action==='show') {
         const left=(next.hidden[m.site]||[]).filter(s=>s!==m.selector);
@@ -1477,11 +1509,10 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     }
     await save(next);return {ok:true};
   }
-  let queue=Promise.resolve();
   api.runtime.onMessage.addListener((m,sender)=>{
     const run=()=>handle(m,sender).catch(e=>({error:e.message}));
-    if(['read','explain','styles','info','idle','update','rollback','filters','fetchList','drop','enable','rules','refreshLists','pass','addLink','removeLink'].includes(m?.action)) return run();
-    queue=queue.then(run,run);return queue;
+    if(['read','explain','styles','info','idle','update','rollback','filters','import','fetchList','drop','enable','rules','refreshLists','pass','addLink','removeLink'].includes(m?.action)) return run();
+    return inTurn(run);
   });
   api.runtime.onInstalled.addListener(()=>whenReady(()=>changing(()=>sync()).catch(e=>console.error('Rules not updated',e))));
   // Wake with the browser, so the warning rule gets this session's address

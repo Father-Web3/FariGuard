@@ -10,4 +10,4 @@ The DNS permission allows an optional alias check. When enabled, Firefox may sen
 
 The Support link in Settings opens fatherlab.dev/donate in a new tab only when you click it. Fari Guard sends nothing to that site.
 
-Export saves global settings and custom domain lists in a local file. Check it before sharing. Only share sanitized examples in public GitHub issues.
+**Export settings** saves a file on your device with what you set in Fari Guard: the switches, both domain lists, your saved sites with their profiles, exceptions and hidden items, My filters, the names of the filter lists that are on, the addresses and titles of lists you added by link, and the language. So it names sites you visit. It holds no list texts, no blocked requests and nothing from private windows. Fari Guard sends it nowhere. Look through it before you share it. Only share sanitized examples in public GitHub issues. Loading such a file shows what it changes first. When you save, Fari Guard downloads the lists it turns on and doesn't have yet, from their publishers and from the addresses in the file.
