@@ -12,7 +12,7 @@ files = {*manifest['background']['scripts'], *manifest['content_scripts'][0]['js
          *manifest['icons'].values(), *manifest['browser_action']['default_icon'].values(),
          manifest['browser_action']['default_popup'],
          manifest['options_ui']['page'], 'manifest.json', 'light.txt', 'easylist.txt', 'easyprivacy.txt', 'malware.txt', 'georgian.txt', 'blocked.html', 'blocked.js', 'public_suffix_list.dat', 'LICENSE',
-         'NOTICE.md', 'prepare.js', 'causes.js', 'lang.js', 'popup.js', 'settings.js', 'restore.js', 'report.js', 'welcome.js', 'style.css',
+         'NOTICE.md', 'prepare.js', 'causes.js', 'lang.js', 'opening.js', 'popup.js', 'settings.js', 'restore.js', 'report.js', 'welcome.js', 'style.css',
          *(path.name for path in src.glob('language-*.json'))}
 dest = root / 'dist'
 dest.mkdir(exist_ok=True)

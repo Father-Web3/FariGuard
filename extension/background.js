@@ -796,7 +796,8 @@
     }
     const id=internal ? m.id : sender.tab?.id;
     if(!Number.isInteger(id) || id<0) throw Error('No active tab');
-    const tab=await api.tabs.get(id), site=Engine.host(tab.url);
+    // The popup sends the tab along when it opens.
+    const tab=internal && m.action==='read' && m.tab || await api.tabs.get(id), site=Engine.host(tab.url);
     if(!site || Object.hasOwn(Object.prototype,site) || (m.site && site!==m.site)) throw Error('Open a regular website and try again.');
     if(!internal && (sender.frameId!==0 || Engine.host(sender.url)!==site)) return;
     // Nothing from a private window is written to disk, and saved changes
@@ -855,6 +856,9 @@
     }
     await save(next);return {ok:true};
   }
+  // What the popup and Settings ask when they open, without a message. Only
+  // Fari Guard's own pages can reach this.
+  globalThis.answer=m=>['read','info','filters'].includes(m.action)?handle(m,{url:api.runtime.getURL('')}).catch(e=>({error:e.message})):undefined;
   api.runtime.onMessage.addListener((m,sender)=>{
     const run=()=>handle(m,sender).catch(e=>({error:e.message}));
     if(['read','styles','info','update','rollback','filters','import','goBack','fetchList','drop','enable','rules','refreshLists','pass','addLink','removeLink'].includes(m.action)) return run();

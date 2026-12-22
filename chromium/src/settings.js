@@ -13,16 +13,34 @@ const note=text=>{
 // ---------- Sections ----------
 const panes=[...document.querySelectorAll('.pane')];
 const links=[...document.querySelectorAll('.sidebar nav a')];
+// The filter lists, the rules in use and the saved sites are drawn when their
+// section is open. Until then the newest drawing waits here.
+const undrawn={};
+let section;
+function draw(name,work) {
+  undrawn[name]=work;
+  if(section===name) drawSection();
+}
+function drawSection() {
+  const work=undrawn[section];
+  delete undrawn[section];work?.();
+}
 function show() {
-  const wanted=location.hash.slice(1);
-  const name=panes.some(p=>p.dataset.pane===wanted)?wanted:'protection';
+  const wanted=location.hash.slice(1), started=!section;
+  const name=section=panes.some(p=>p.dataset.pane===wanted)?wanted:'protection';
   for(const p of panes) p.hidden=p.dataset.pane!==name;
   for(const a of links) {
     if(a.hash==='#'+name) a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current');
   }
-  window.scrollTo(0,0);
+  if(undrawn[name]) {drawSection();if(acting) busy(true);}
+  // A new page is at the top, unless the address names something in it. Asking
+  // for more here would lay the page out twice: now, and once it is filled in.
+  if(!started || document.getElementById(wanted)) window.scrollTo(0,0);
+  if(started) requestAnimationFrame(reveal); else reveal();
+}
+function reveal() {
   // On a phone the sections are a scrolling row: keep the current one in view.
-  const nav=document.querySelector('.sidebar nav'), current=links.find(a=>a.hash==='#'+name);
+  const nav=document.querySelector('.sidebar nav'), current=links.find(a=>a.hash==='#'+section);
   if(current && nav.scrollWidth>nav.clientWidth) nav.scrollLeft=current.offsetLeft-(nav.clientWidth-current.offsetWidth)/2;
 }
 window.addEventListener('hashchange',show);show();
@@ -114,7 +132,7 @@ function apply(r,action) {
   if(r.malware?.updated) $('malwareInfo').textContent=t(r.malware.source==='downloaded'?'{n} malware hosts, downloaded, updated {date}':'{n} malware hosts, built in, updated {date}',
     {n:Lang.number(r.malware.count),date:Lang.date(r.malware.updated)});
   showBudget(r.rules);
-  sites(r.config);
+  draw('sites',()=>sites(r.config));
   if(r.earlier) backButtons(r.earlier);
   const fresh=['info','import'].includes(action);
   if(fresh) preview=file=null;
@@ -131,6 +149,12 @@ function apply(r,action) {
   trouble=!!r.recovery;
   compare(r.code);
 }
+// The first answer to info and filters is already on its way (opening.js).
+function ask(action,extras) {
+  const answer=opening.answers[action];
+  delete opening.answers[action];
+  return answer||browser.runtime.sendMessage({action,...extras});
+}
 async function run(action,extras={}) {
   const key=action==='flag'?extras.key:null;
   if(key) waiting[key]=(waiting[key]||0)+1;
@@ -138,7 +162,7 @@ async function run(action,extras={}) {
   if(action==='goBack') $('backHaGeZi').disabled=$('backMalware').disabled=true;
   let r;
   try {
-    r=await browser.runtime.sendMessage({action,...extras});
+    r=await ask(action,extras);
     await Lang.ready;
     if(r.error) throw Error(r.error);
   }catch(e){
@@ -170,6 +194,7 @@ async function follow(changed) {
   } catch {}
 }
 browser.runtime.onMessage.addListener(m=>{if(['config','filters'].includes(m?.changed)) follow(m.changed);});
+opening.listening();
 const profiles={balanced:'Balanced profile',streaming:'Streaming profile',strict:'Strict profile',maximum:'Maximum profile',custom:'Custom profile',off:'Protection off'};
 // The items hidden by hand on a site, the newest first. They are drawn when
 // someone opens them.
@@ -287,7 +312,13 @@ function showBudget(budget) {
 function render(r) {
   last=r;
   for(const c of r.catalog) labels[c.name]=c.label;
+  for(const l of r.links||[]) labels[l.name]=l.label;
   backButtons(r.earlier);
+  draw('lists',()=>drawLists(r));
+  draw('filters',()=>report(r));
+  showBudget(r.rules);
+}
+function drawLists(r) {
   const back=n=>r.earlier?.[n] && r.enabled.includes(n)?backLabel(r.earlier[n],r.builtIn?.[n]?.inUse?0:r.dates[n]):'';
   const box=$('sources');box.replaceChildren();
   for(const [group,title] of Object.entries(groups)) {
@@ -325,17 +356,14 @@ function render(r) {
       const n=l.name, failure=r.failures[n];
       const meta=failure?t('Not in use: {why}.',{why:Lang.why(failure)}):failed[n]?t('Couldn’t update: {why}. Still using the saved copy.',{why:Lang.why(failed[n])}):
         !r.enabled.includes(n)?t('Not downloaded yet. Press Update.'):[updated(r.dates[n]),rules(r.stats[n]),chromeRules(r.stats[n])].filter(Boolean).join(', ');
-      labels[n]=l.label;
       row(details,{key:n,label:l.label,meta,back:back(n),bad:!!failure||!!failed[n],home:l.url,
         update:()=>listAction('fetchList',{name:n}),
         remove:()=>{if(confirm(t('Remove {name}?',{name:l.label}))) listAction('removeLink',{name:n});}});
     }
   }
-  showBudget(r.rules);
   $('addLink').disabled=added.length>=(r.maxLinks||10);
   first=false;
   search();
-  report(r);
 }
 function report(r) {
   $('report').replaceChildren();
@@ -397,7 +425,7 @@ async function listAction(action,extra={}) {
     if(action==='fetchList') note(t('Downloading {name}…',{name}));
     if(action==='addLink') note(t('Downloading the list…'));
     if(action==='refreshLists') note(t('Updating every list that is on…'));
-    const r=await browser.runtime.sendMessage({action,...extra});
+    const r=await ask(action,extra);
     await Lang.ready;
     if(r.error) throw Error(r.error);
     if(r.conflict) return rulesConflict(r.custom);
