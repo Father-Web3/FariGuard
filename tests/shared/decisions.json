@@ -156,6 +156,26 @@
   {"url": "https://www.google-analytics.com/analytics.js", "type": "script", "expect": "allow"},
   {"url": "https://{easylist}/x.png", "type": "image", "expect": {"firefox": "allow", "chromium": "block"}, "difference": "badfilter"}
 ]},
+{"name": "exceptions for a site that a warning list names, for visits", "filters": ["@@||{malware}^$document"], "requests": [
+  {"url": "https://{malware}/", "type": "main_frame", "expect": "allow"},
+  {"url": "https://sub.{malware}/", "type": "main_frame", "expect": "allow"},
+  {"url": "https://{malware}/x.js", "type": "script", "expect": "allow"}
+]},
+{"name": "exceptions for a site that a warning list names, for its files", "filters": ["@@||{malware}^"], "requests": [
+  {"url": "https://{malware}/", "type": "main_frame", "expect": "warn"},
+  {"url": "https://{malware}/x.js", "type": "script", "expect": "allow"},
+  {"url": "https://sub.{malware}/x.png", "type": "image", "expect": "allow"}
+]},
+{"name": "an exception for one address below a site that a warning list names", "filters": ["@@||ok.{malware}^$document"], "requests": [
+  {"url": "https://ok.{malware}/", "type": "main_frame", "expect": "allow"},
+  {"url": "https://{malware}/", "type": "main_frame", "expect": "warn"},
+  {"url": "https://ok.{malware}/x.js", "type": "script", "expect": "allow"},
+  {"url": "https://{malware}/x.js", "type": "script", "expect": "block"}
+]},
+{"name": "an exception with more conditions leaves the warning lists alone", "filters": ["@@||{malware}^$script,domain=other.test"], "requests": [
+  {"url": "https://{malware}/", "type": "main_frame", "expect": "warn"},
+  {"url": "https://{malware}/x.js", "type": "script", "expect": "block"}
+]},
 {"name": "page visits with page blocking off", "filters": ["||visit.test^$document"], "requests": [
   {"url": "https://visit.test/", "type": "main_frame", "expect": "allow"},
   {"url": "https://visit.test/x.js", "type": "script", "expect": "allow"}
