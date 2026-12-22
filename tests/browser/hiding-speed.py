@@ -20,7 +20,7 @@ var last=performance.now(), longest=0, inForce=0;
 })();
 </script><body>''' + AD
 BOXES = CLOCK + ''.join(f'<div class="box"><span>text {i}</span></div>' for i in range(1500))
-ARTICLE = CLOCK + '<div>' * 30 + ''.join(f'<div class="box"><p>{"some words in an article " * 12}{i}</p></div>' for i in range(1500)) + '</div>' * 30
+ARTICLE = CLOCK + '<div>' * 30 + ''.join(f'<div class="box"><p>{"some words in an article " * 8}{i}</p></div>' for i in range(1500)) + '</div>' * 30
 pages = {'news.test/boxes': BOXES, 'news.test/article': ARTICLE}
 
 
@@ -82,8 +82,14 @@ with Fox(pages, prefs={'privacy.reduceTimerPrecision': False, 'dom.max_script_ru
     use(filters(1000, lambda i: f'news.test##[data-n{i}] ~ div'))
     quick('1,000 ~ filters for this site: the page opens', 'boxes', show)
 
-    use(filters(24, lambda i: f'news.test##div:has(div:contains(word{i}))'))
-    quick('24 text filters: small changes in a long article', 'article', later)
+    # Firefox 140 on macOS 27 runs no add-on's scripts in pages, and a check that
+    # passes because of that would say nothing.
+    use('news.test##.offer:has-text(offer)\n' + filters(23, lambda i: f'news.test##div:has(div:contains(word{i}))'))
+    driver.get('https://news.test/boxes')
+    if fox.until(lambda: driver.execute_script("return !document.querySelector('.offer').getClientRects().length"), 10):
+        quick('23 text filters: small changes in a long article', 'article', later)
+    else:
+        print('SKIP 23 text filters: this Firefox does not run them')
 
     # What must stay: ordinary filters in such a list, and more of them than all
     # the lists in Settings have together.

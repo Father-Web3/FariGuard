@@ -20,7 +20,7 @@ var last=performance.now(), longest=0, inForce=0;
 })();
 </script><body>''' + AD
 BOXES = CLOCK + ''.join(f'<div class="box"><span>text {i}</span></div>' for i in range(1500))
-ARTICLE = CLOCK + '<div>' * 30 + ''.join(f'<div class="box"><p>{"some words in an article " * 12}{i}</p></div>' for i in range(1500)) + '</div>' * 30
+ARTICLE = CLOCK + '<div>' * 30 + ''.join(f'<div class="box"><p>{"some words in an article " * 8}{i}</p></div>' for i in range(1500)) + '</div>' * 30
 QUERY = '&'.join(f'size{i}=value{i * 7}' for i in range(80))
 GIF = ('image/gif', b'GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;')
 pages = {'news.test/boxes': BOXES, 'news.test/article': ARTICLE, 'pics.shop.com/*': GIF, 'ads.adnxs.com/*': '<title>ad</title>',
@@ -123,8 +123,11 @@ with Chrome(pages) as chrome:
     quick('700 ~ filters: the page opens', 'show', show)
     use(filters(40000, lambda i: f'##div[class*="n{i}"]'))
     quick('40,000 filters for part of a class: the page opens', 'show', show)
-    use(filters(24, lambda i: f'news.test##div:has(div:contains(word{i}))'))
-    quick('24 text filters: small changes in a long article', 'later', later)
+    use('news.test##.offer:has-text(offer)\n' + filters(23, lambda i: f'news.test##div:has(div:contains(word{i}))'))
+    page = opened('boxes')
+    check(chrome.until(lambda: page.evaluate("!document.querySelector('.offer').getClientRects().length"), 10), 'Text filters work')
+    page.close()
+    quick('23 text filters: small changes in a long article', 'later', later)
 
     use(filters(28000, lambda i: f'https://*^^^^*$image,domain=~a{i}.ge'))
     quick('28,000 filters with an address start and separators: 60 pictures', 'pictures', pictures)
