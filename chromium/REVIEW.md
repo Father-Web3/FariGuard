@@ -13,7 +13,7 @@ cd FariGuard
 node chromium/build.js     # Node 18+, no dependencies
 ```
 
-The build writes `chromium/dist/unpacked/`. To install it, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and pick that folder. The build is deterministic. With 0.4.3, the store package `chromium/dist/FariGuard-chromium.zip` has SHA-256 `1b142c955edd2c7a9e2a1ff8c462ec63ede50cc024c46ddee031db633fd3551c`. The source files check out with LF line endings on every system, so a Windows checkout gives the same bytes.
+The build writes `chromium/dist/unpacked/`. To install it, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and pick that folder. The build is deterministic. With 0.4.3, the store package `chromium/dist/FariGuard-chromium.zip` has SHA-256 `034df4651f632db4dcc219ae5e47520ad07c874ba32c0f99c3eb7a095f97de99`. The source files check out with LF line endings on every system, so a Windows checkout gives the same bytes.
 
 ## Scope
 
@@ -42,7 +42,7 @@ done
 
 Chromium extensions can't cancel requests from JavaScript. Chrome blocks from rules in three layers:
 
-1. **Packaged rule sets** (`build.js` → `rules/*.json`), 13,089 rules on by default: `core` (Fari Guard's built-in ad domains, ad-path regex, 6 stand-in redirects), `easylist` 3,740, `easyprivacy` 9,325, `georgian` 14, `hagezi` (one rule, 91,545 domains), `malware` (one rule, 2,309 hosts). `easylist-documents` and `easyprivacy-documents` hold `$document` rules and are off unless page-visit blocking is on.
+1. **Packaged rule sets** (`build.js` → `rules/*.json`), 13,094 rules on by default: `core` (Fari Guard's built-in ad domains, ad-path regex, 6 stand-in redirects), `easylist` 3,742, `easyprivacy` 9,328, `georgian` 14, `hagezi` (one rule, 91,545 domains), `malware` (one rule, 2,434 hosts). `easylist-documents` and `easyprivacy-documents` hold `$document` rules and are off unless page-visit blocking is on.
 2. **Dynamic rules**, written by `sync()` in `background.js`. Slot 0 holds the rules made from settings (`Dnr.settings`). Every list that runs as dynamic rules gets its own slot of 100,000 IDs: My filters, optional lists, lists added by link, and newer downloads of EasyList, EasyPrivacy, HaGeZi and the malware list. Each list compiles on its own, with the `$badfilter` lines of the others, so no list's rules depend on which lists come before it. A newer download replaces its packaged set, and new rules go in before the old set turns off. In a full check, removals come from the rules Chrome actually holds (`getDynamicRules`), and every regular expression is checked with `isRegexSupported` before it is added. The budget is 28,500 rules (Chrome allows 30,000; 1,500 stay free), 5,000 redirects and 1,000 regexes.
 3. **Session rules** for one tab: Fix this site trials and Continue anyway on the malware page. One more session rule upgrades Fari Guard's own `http://` requests to HTTPS, so a list link that redirects through plain http never sends anything in the clear.
 
