@@ -38,7 +38,7 @@ done
 | `popup.*`, `style.css` | Best matches, inherited profiles and their one style, the shim script tag. |
 | `engine.js`, `syntax.js`, `blocked.*` | Small changes: an export, `env_chromium`, prepared suffixes, how the warning page reads the address. |
 | `manifest.json` | Manifest V3. |
-| `backup.js`, `causes.js`, `content.js`, `cosmetics.js`, `lang.js`, `layout.js`, `restore.js`, `welcome.js`, `language-*.json`, lists | Identical to Firefox. `dns.js` isn't included. |
+| `backup.js`, `causes.js`, `content.js`, `cosmetics.js`, `lang.js`, `layout.js`, `report.js`, `restore.js`, `welcome.js`, `language-*.json`, lists | Identical to Firefox. `dns.js` isn't included. |
 
 ## How blocking works
 
@@ -283,3 +283,7 @@ Speed: waking takes 47 ms (47 before) and adding a filter 20 ms (20). The popup 
 **Earlier copies of lists** (`Feeds.keep()`, `goBack`). When a download replaces a list, the copy that was in use goes into a key of its own (`earlier:EasyList`), in the same storage call as the new list. `checks.earlier` says which there are, so neither startup nor Settings reads a text. Going back swaps the two copies and sets `undo`: while it is set, a download that equals the copy that was left is refused (`left` in `edit()` and `refresh()`, and by version for the domain and malware lists). A copy that equals the packaged one uses the packaged rule set again. If storage has no room for the earlier copy, the update is saved without it. `unlimitedStorage` was there before. The Firefox build doesn't need it: Firefox gives an extension up to a tenth of the disk, 10 GB at most.
 
 **The first language** (`welcome.js`, `first()` in `lang.js`). When Fari Guard is installed and nothing is saved yet, the worker sets `offer`. Until someone answers or chooses a language, the popup and Settings show one question in the browser's language and in English. An answer is an ordinary language choice, so it needs no record of its own, and later opens load nothing more. Installs from before 0.7.0 have no `offer` and aren't asked.
+
+**Report a problem** (`report.js`). `Report.make()` is a pure function: what the popup knows goes in, the text and the address of a new GitHub issue come out. `namesSite()` decides whether a host or a filter has the site's name in it: its address, any name in it other than the ending, also written with other hyphens. Those are replaced as a whole. The person's own filters and the titles of lists they added are never in it. The text sits in a code block without backticks, line breaks or text direction marks from outside, so nothing in it can address someone on GitHub. The address stays under 7,000 characters, and rows that don't fit are counted. `tabs.create` runs only on the click on Open on GitHub.
+
+**Where to look hardest.** `read()` in `backup.js`, `keep()` and `adopt()` in `feeds.js`, `apply()` in `background.js` and `namesSite()` in `report.js`.

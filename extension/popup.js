@@ -23,7 +23,7 @@ const picker=['Tap what you want to hide','Click to hide on this site','Esc to c
   'Fari Guard can’t read its saved settings right now, so nothing was changed. Protection stays on',
   'The browser couldn’t save this: {why}','Something went wrong: {why}'];
 const typed=key=>{const [host,type]=key.split('|');return host+' · '+t(labels[type]||type);};
-let id,site,saved={};
+let id,site,saved={}, about;
 // Site profiles are a radio group of buttons.
 const modes=[...document.querySelectorAll('#modes [data-mode]')];
 let mode='balanced';
@@ -38,6 +38,14 @@ function setMode(value,focus=false) {
 }
 // Scope state for the shared-profile checkbox.
 const scope={eligible:false,exact:false,shared:false,touched:false,family:''};
+// Report a problem is in report.js, which loads when it is used.
+$('report').onclick=()=>{
+  $('report').disabled=true;
+  const script=document.createElement('script');
+  script.src='report.js';script.onerror=()=>{script.remove();$('report').disabled=false;};
+  script.onload=()=>Report.show($('reportBox'),about).then(()=>{$('report').hidden=true;},e=>{script.remove();message(Lang.said(e.message));});
+  document.body.append(script);
+};
 function message(t) { $('status').textContent=t; $('status').hidden=!t; }
 function button(parent,label,fn) {
   const b=document.createElement('button');b.textContent=label;b.onclick=fn;parent.append(b);return b;
@@ -127,6 +135,7 @@ function showRows(data) {
   const place=$('rows'), busy=!!data.test && !data.test.ended;
   if(!data.rows.length) {text(place,t('No blocked requests recorded on this page.'));return;}
   const ranked=Causes.rank(data.rows,data);
+  about.rows=ranked.map(r=>r.row);
   if(!ranked[0].likely) text(place,t('Nothing here stands out. Pages rarely need what’s below. If this one is broken, try them from the top, or set the profile to Off to see if Fari Guard is the cause.')).className='note';
   for(const [i,{row,likely,why,tried}] of ranked.entries()) {
     if(i===1 && ranked[0].likely) text(place,t('Also blocked'),'h3');
@@ -147,7 +156,8 @@ async function load() {
   const tab=await pageTab();
   if(!web(tab)) throw Error('Fari Guard isn’t available on this page. Open a regular website and try again.');
   id=tab.id;
-  const data=await send('read');site=data.site;
+  const data=await send('read'), {origin,pathname}=new URL(tab.url);site=data.site;
+  about={site,family:data.family,mode:data.mode,rows:data.rows,address:origin+pathname};
   await Lang.ready;
   message('');$('sitePanel').hidden=false;$('domain').textContent=site;
   for(const k of ['blocked','popups','cleaned']) $(k).textContent=Lang.number(data[k]);

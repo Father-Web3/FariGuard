@@ -410,5 +410,10 @@
   "The other copy is in use now.": "現在使用的是另一個副本。",
   "The publisher still has the copy you went back from": "發布者提供的仍是你已放棄的副本",
   "There is no earlier copy of this list": "此清單沒有更早的副本",
-  "Show Fari Guard in this language?": "用繁體中文顯示 Fari Guard？"
+  "Show Fari Guard in this language?": "用繁體中文顯示 Fari Guard？",
+  "Report a problem": "回報問題",
+  "For a page with a problem, press this button in the popup instead, under Fix this site. That report says what was blocked there.": "如果問題出在某個頁面，請改在彈出視窗的「修復此網站」中按此按鈕。那份回報會寫明該頁面封鎖了什麼。",
+  "This text opens as a new report on GitHub. GitHub gets it when the page opens, and it is public once you submit it there.": "這段文字會在 GitHub 上以新回報開啟。頁面開啟時 GitHub 就會收到它，你在那裡送出後它會公開。",
+  "Add the address of this page": "加上此頁面的網址",
+  "Open on GitHub": "在 GitHub 上開啟"
 }

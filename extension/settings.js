@@ -198,18 +198,21 @@ for(const k of ['update','rollback']) $(k).onclick=async()=>{
   $('update').disabled=$('rollback').disabled=true;
   try {await run(k);} finally {$('update').disabled=$('rollback').disabled=false;}
 };
-// Export and Load settings file are in restore.js, which loads when one of them
-// is used. file: what the review of a settings file needs to know about it.
-let file=null, restoring;
-const restore=()=>restoring??=new Promise((done,fail)=>{
+// Parts of this page that are seldom used are in files of their own, which load
+// once when they are needed: export and Load settings file, and the report.
+// file: what the review of a settings file needs to know about it.
+let file=null;
+const parts={};
+const part=name=>parts[name]??=new Promise((done,fail)=>{
   const script=document.createElement('script');
-  script.src='restore.js';script.onload=done;script.onerror=()=>{restoring=undefined;script.remove();fail(Error('Reload this page and try again'));};
+  script.src=name;script.onload=done;script.onerror=()=>{delete parts[name];script.remove();fail(Error('Reload this page and try again'));};
   document.body.append(script);
 });
-const withRestore=work=>restore().then(work).catch(e=>note(Lang.said(e.message)));
-$('export').onclick=()=>withRestore(()=>exportFile());
+const using=(name,work)=>part(name).then(work).catch(e=>note(Lang.said(e.message)));
+$('export').onclick=()=>using('restore.js',()=>exportFile());
 $('import').onclick=()=>$('file').click();
-$('file').onchange=()=>withRestore(()=>openFile());
+$('file').onchange=()=>using('restore.js',()=>openFile());
+$('problem').onclick=()=>using('report.js',()=>Report.show($('reportBox')));
 
 // ---------- Filter lists ----------
 function el(tag,label,parent) {

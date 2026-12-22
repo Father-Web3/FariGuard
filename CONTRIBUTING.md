@@ -26,6 +26,7 @@ Fork the repository, create a branch, make a focused change and open a pull requ
 - extension/content.js handles page cleanup and element selection.
 - extension/backup.js checks a settings file: only what Fari Guard could have saved itself gets through.
 - extension/restore.js exports settings and shows what a settings file changes. Settings loads it when one of the two is used.
+- extension/report.js writes the report for Report a problem and keeps the site's name out of it. The popup and Settings load it when the button is pressed.
 - extension/causes.js ranks the rows in Fix this site, the most likely cause first, and says what allowing one lets through.
 - extension/popup.* and settings.* contain the interface.
 - extension/lang.js and language-*.json hold its languages. extension/welcome.js offers the browser's own on a new install.

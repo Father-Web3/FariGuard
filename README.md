@@ -103,7 +103,7 @@ Fari Guard starts in English. On a new install it asks once whether to use your 
 ## Updates and privacy
 
 - **Lists update once a day.** Fari Guard downloads them from the publishers' own sites: easylist.to, GitHub (HaGeZi, Fari List and AdGuard's lists), malware-filter.gitlab.io and secure.fanboy.co.nz. A list you add by link downloads from that link. The requests carry no cookies and no page addresses. To contact no one, turn off **Check daily for list updates** under **Settings → Protection**. Every list then stays at the copy it has.
-- **Nothing leaves your computer.** Fari Guard has no account, analytics or ads, and never sends your browsing history anywhere.
+- **Nothing leaves your computer.** Fari Guard has no account, analytics or ads, and never sends your browsing history anywhere. A report goes to GitHub only when you write one and click.
 - **Lists can't run code.** Fari Guard reads filter lists with its own engine. Rules that would run code on a page are skipped.
 
 Details are in the privacy policies for [Firefox](PRIVACY.md) and for [Chrome and Edge](chromium/PRIVACY.md).
@@ -117,7 +117,7 @@ Details are in the privacy policies for [Firefox](PRIVACY.md) and for [Chrome an
 
 ## Support Fari Guard
 
-Fari Guard is free and stays free. If it helps you, you can [support Father Lab](https://fatherlab.dev/donate) on Ko-fi or with crypto. Donations don't unlock anything. Found an ad it misses or a site it breaks? [Report it](https://github.com/Father-Web3/FariGuard/issues).
+Fari Guard is free and stays free. If it helps you, you can [support Father Lab](https://fatherlab.dev/donate) on Ko-fi or with crypto. Donations don't unlock anything. Found an ad it misses or a site it breaks? Open the popup on that page and choose **Fix this site → Report a problem**. It writes the report for you and shows it first. It doesn't name the site unless you tick the box, and nothing is sent until you click **Open on GitHub**.
 
 ## For developers
 

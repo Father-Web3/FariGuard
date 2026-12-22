@@ -435,5 +435,10 @@
   "The other copy is in use now.": "Теперь используется другая копия.",
   "The publisher still has the copy you went back from": "У издателя всё ещё та копия, от которой вы отказались",
   "There is no earlier copy of this list": "Прошлой копии этого списка нет",
-  "Show Fari Guard in this language?": "Показывать Fari Guard на русском?"
+  "Show Fari Guard in this language?": "Показывать Fari Guard на русском?",
+  "Report a problem": "Сообщить о проблеме",
+  "For a page with a problem, press this button in the popup instead, under Fix this site. That report says what was blocked there.": "Если проблема на странице, нажмите эту кнопку в окошке расширения, в разделе «Исправить сайт». В том отчёте будет сказано, что там заблокировано.",
+  "This text opens as a new report on GitHub. GitHub gets it when the page opens, and it is public once you submit it there.": "Этот текст откроется как новое сообщение на GitHub. GitHub получит его, когда откроется страница, а публичным он станет, когда вы отправите его там.",
+  "Add the address of this page": "Добавить адрес этой страницы",
+  "Open on GitHub": "Открыть на GitHub"
 }

@@ -24,6 +24,10 @@ The domain list, EasyList, EasyPrivacy, Fari List and the malware list come insi
 
 The Support link in Settings opens fatherlab.dev/donate in a new tab only when you click it. Fari Guard sends nothing there.
 
+## Reports
+
+**Report a problem**, in the popup under Fix this site and in Settings, writes a report for GitHub and shows you all of it. It has Fari Guard's version, the browser with its version, the system, the names of the lists that are on and how many you added by link. From the popup it also has the site's profile and what was blocked on the page: host, type, how often, and the list and filter behind it. The site isn't named. Where its name is in a blocked host or a filter, the report says only that. The hosts that were blocked are in it, and they can hint at a site. The address of the page goes in only if you tick the box, without anything after a `?` or `#`. Your own filters, blocked domains and the names and addresses of lists you added stay out. Nothing is saved or sent until you click **Open on GitHub**. That opens github.com in a new tab with the text in the address, so GitHub receives it then. It becomes public when you submit it there.
+
 ## Exports
 
 **Export settings** saves a file on your computer with what you set in Fari Guard: the switches, both domain lists, your saved sites with their profiles, exceptions and hidden items, My filters, the names of the filter lists that are on, the addresses and titles of lists you added by link, and the language. So it names sites you visit. It holds no list texts, no blocked requests and nothing from private windows. Fari Guard sends it nowhere. Look through it before you share it. In public GitHub issues, share only cleaned-up examples.

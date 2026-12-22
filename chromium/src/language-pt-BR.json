@@ -425,5 +425,10 @@
   "The other copy is in use now.": "Agora a outra cópia está em uso.",
   "The publisher still has the copy you went back from": "O autor da lista ainda oferece a cópia que você deixou",
   "There is no earlier copy of this list": "Não há cópia anterior desta lista",
-  "Show Fari Guard in this language?": "Mostrar o Fari Guard em português?"
+  "Show Fari Guard in this language?": "Mostrar o Fari Guard em português?",
+  "Report a problem": "Relatar um problema",
+  "For a page with a problem, press this button in the popup instead, under Fix this site. That report says what was blocked there.": "Se o problema é em uma página, use este botão na janelinha, em Consertar este site. Esse relato diz o que foi bloqueado lá.",
+  "This text opens as a new report on GitHub. GitHub gets it when the page opens, and it is public once you submit it there.": "Este texto abre como um novo relato no GitHub. O GitHub o recebe quando a página abre, e ele fica público depois que você o envia lá.",
+  "Add the address of this page": "Incluir o endereço desta página",
+  "Open on GitHub": "Abrir no GitHub"
 }

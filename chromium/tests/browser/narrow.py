@@ -1,9 +1,20 @@
 """On a phone 360 px wide, and on one of 320 px, no text is cut off or runs out
 of its box: in Settings, the popup and the warning page, in every language. The
 popup shows the profiles in two columns."""
+from pathlib import Path
+import json
+import sys
+
 from kit import Chrome, check, finish
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'tests' / 'shared'))
+from settings_file import FILE
 
 CODES = ['en', 'de', 'es', 'fr', 'ka', 'pl', 'pt-BR', 'ru', 'tr', 'uk', 'zh-CN', 'zh-TW']
+# What opens only when someone uses it: the review of a settings file, and the report.
+UNTIL = "for(let i=0;i<100 && !view.document.querySelector('%s');i++) await new Promise(done=>setTimeout(done,30));if(!view.document.querySelector('%s')) throw Error('%s is not there');"
+MORE = {'domains': "const files=new view.DataTransfer();files.items.add(new view.File([" + json.dumps(json.dumps(FILE)) + "],'a.json'));const input=view.document.getElementById('file');"
+                   "input.files=files.files;input.dispatchEvent(new view.Event('change'));" + UNTIL.replace('%s', '#bannerList li') + "view.document.querySelectorAll('#bannerList details').forEach(d=>{d.open=true;});",
+        'support': "view.document.getElementById('problem').click();" + UNTIL.replace('%s', '#reportBox pre')}
 PANES = ['protection', 'lists', 'malware', 'browsing', 'filters', 'domains', 'sites', 'support']
 # What is cut off or runs out of its box in the window `view`. The bar with the
 # sections scrolls sideways, and long lines in an editor wrap.
@@ -54,13 +65,13 @@ with Chrome(pages, storage=storage) as chrome:
             page.set_viewport_size({'width': width, 'height': 740})
             assert chrome.until(lambda: page.evaluate("document.querySelectorAll('#sources .list').length>5 && !document.getElementById('save').disabled")), 'Settings is not ready'
             for pane in PANES:
-                look('Settings', page, 'view.location.hash="%s";view.document.querySelectorAll(\'details\').forEach(d=>{d.open=true;});await new Promise(done=>setTimeout(done,60));' % pane)
+                look('Settings', page, 'view.location.hash="%s";view.document.querySelectorAll(\'details\').forEach(d=>{d.open=true;});await new Promise(done=>setTimeout(done,60));' % pane + MORE.get(pane, ''))
             page.close()
             page = chrome.popup('http://news.test/')
             page.set_viewport_size({'width': width, 'height': 740})
             assert chrome.until(lambda: page.evaluate("!document.getElementById('sitePanel').hidden")), 'the popup is not ready'
             for tab in (0, 1):
-                look('the popup', page, "document.body.classList.add('mobile');document.querySelectorAll('.tabs button')[%d].click();" % tab)
+                look('the popup', page, "document.body.classList.add('mobile');document.querySelectorAll('.tabs button')[%d].click();" % tab + ("view.document.getElementById('report').click();" + UNTIL.replace('%s', '#reportBox pre') if tab else ''))
             page.close()
             page = chrome.open('blocked.html#https://fari-guard-check.adjarabet.top/')
             page.set_viewport_size({'width': width, 'height': 740})

@@ -410,5 +410,10 @@
   "The other copy is in use now.": "ახლა მეორე ასლი გამოიყენება.",
   "The publisher still has the copy you went back from": "სიის ავტორთან ჯერ ისევ ის ასლია, რომელზეც უარი თქვით",
   "There is no earlier copy of this list": "ამ სიის წინა ასლი არ არის",
-  "Show Fari Guard in this language?": "გსურთ Fari Guard ქართულად?"
+  "Show Fari Guard in this language?": "გსურთ Fari Guard ქართულად?",
+  "Report a problem": "პრობლემის შეტყობინება",
+  "For a page with a problem, press this button in the popup instead, under Fix this site. That report says what was blocked there.": "თუ პრობლემა კონკრეტულ გვერდზეა, ეს ღილაკი პატარა ფანჯარაში დააჭირეთ, განყოფილებაში „საიტის გასწორება“. იმ შეტყობინებაში ეწერება, რა დაიბლოკა იქ.",
+  "This text opens as a new report on GitHub. GitHub gets it when the page opens, and it is public once you submit it there.": "ეს ტექსტი GitHub-ზე ახალ შეტყობინებად გაიხსნება. GitHub მას გვერდის გახსნისთანავე მიიღებს, საჯარო კი მას შემდეგ გახდება, რაც იქ გაგზავნით.",
+  "Add the address of this page": "ამ გვერდის მისამართის დამატება",
+  "Open on GitHub": "GitHub-ზე გახსნა"
 }

@@ -45,7 +45,7 @@ let saving=false;
 function review() {
   if(saving) return;
   const first=[], rest=[], next=file.file, now=answered.config;
-  const part=(name,{added,removed})=>{
+  const compare=(name,{added,removed})=>{
     if(added.length || removed.length) rest.push([t('{list}: {added} added, {removed} removed',{list:t(name),added:Lang.number(added.length),removed:Lang.number(removed.length)}),false,
       [...added.map(x=>'+ '+x),...removed.map(x=>'− '+x)]]);
   };
@@ -60,11 +60,11 @@ function review() {
   const filters=next.custom===undefined?null:difference(lineList(last?.custom||''),lineList(next.custom));
   const through=filters?.added.filter(l=>l.startsWith('@@') || /#@/.test(l))||[];
   if(through.length) first.push([t('New exceptions in My filters: {n}',{n:Lang.number(through.length)}),true,through]);
-  part('Block',file.block);part('Allow',file.allow);
-  for(const [kind,name] of [['profiles','Saved sites'],['exceptions','Saved exceptions'],['hidden','Hidden items']]) part(name,difference(kinds[kind](now),kinds[kind](config)));
-  if(filters) part('My filters',filters);
-  if(next.lists) part('Filter lists',difference(lists.map(called),next.lists.map(called)));
-  if(next.links) part('Added by link',difference(links,next.links.map(l=>l.url)));
+  compare('Block',file.block);compare('Allow',file.allow);
+  for(const [kind,name] of [['profiles','Saved sites'],['exceptions','Saved exceptions'],['hidden','Hidden items']]) compare(name,difference(kinds[kind](now),kinds[kind](config)));
+  if(filters) compare('My filters',filters);
+  if(next.lists) compare('Filter lists',difference(lists.map(called),next.lists.map(called)));
+  if(next.links) compare('Added by link',difference(links,next.links.map(l=>l.url)));
   if(next.language && next.language!==Lang.code) rest.push([t('Language: {name}',{name:Lang.names[next.language]})]);
   if(!first.length && !rest.length) rest.push([t('This file changes nothing.')]);
   if(file.ignored.length) rest.push([t('Not taken from the file: {names}',{names:some(file.ignored.map(k=>flags.includes(k)?title(k):cut(k,60)))})]);
@@ -72,7 +72,7 @@ function review() {
   banner(t('These imported settings are shown but not saved. Switches won’t save one by one until you decide.'),
     [[t('Save settings'),()=>$('save').click(),true],[t('Discard'),()=>run('info')]],[...first,...rest]);
 }
-const parts=['sites','families','hidden','filters','lists','links','language'];
+const held=['sites','families','hidden','filters','lists','links','language'];
 async function openFile() {
   try{
     const f=$('file').files[0];
@@ -83,14 +83,14 @@ async function openFile() {
     // without a local choice. Switches it doesn't name keep their value.
     const named=flags.filter(k=>k in data && !['auto','cname','documents'].includes(k));
     if(!named.every(k=>typeof data[k]==='boolean') || !editors.every(k=>typeof data[k]==='string')) throw Error();
-    const held=Object.fromEntries(['format',...parts].filter(k=>data[k]!==undefined).map(k=>[k,data[k]]));
-    if(typeof held.language==='string' && !Object.hasOwn(Lang.names,held.language)) held.language='';
+    const taken=Object.fromEntries(['format',...held].filter(k=>data[k]!==undefined).map(k=>[k,data[k]]));
+    if(typeof taken.language==='string' && !Object.hasOwn(Lang.names,taken.language)) taken.language='';
     if(!last) await listAction('filters');
-    const found=await browser.runtime.sendMessage({action:'review',block:data.block,allow:data.allow,data:held});
+    const found=await browser.runtime.sendMessage({action:'review',block:data.block,allow:data.allow,data:taken});
     if(found.error) {note(Lang.said(found.error));return;}
     // Named in the review: what the file has and Settings doesn't take from it.
-    const ignored=Object.keys(data).filter(k=>!named.includes(k) && !editors.includes(k) && !parts.includes(k) && !['format','version'].includes(k) && data[k]!==saved[k]);
-    file={...found,ignored,held};
+    const ignored=Object.keys(data).filter(k=>!named.includes(k) && !editors.includes(k) && !held.includes(k) && !['format','version'].includes(k) && data[k]!==saved[k]);
+    file={...found,ignored,taken};
     preview=new Set(named);
     for(const k of named) $(k).checked=data[k];
     for(const k of editors) $(k).value=data[k];
@@ -100,11 +100,11 @@ async function openFile() {
 }
 async function saveFile(lists) {
   if(saving) return;
-  const {held,file:next}=file, here=new Set([...last?.enabled||[],...last?.links.map(l=>l.url)||[]]);
+  const {taken,file:next}=file, here=new Set([...last?.enabled||[],...last?.links.map(l=>l.url)||[]]);
   const missing=[...(next.lists||[]).filter(n=>!here.has(n) && !last?.builtIn[n]).map(called),...(next.links||[]).filter(l=>!here.has(l.url)).map(l=>l.title)];
   saving=true;
   if(missing.length) banner(t('Downloading {name}…',{name:some(missing)}));
-  const r=await run('import',{...lists,flags:Object.fromEntries([...preview].map(k=>[k,$(k).checked])),data:held});
+  const r=await run('import',{...lists,flags:Object.fromEntries([...preview].map(k=>[k,$(k).checked])),data:taken});
   saving=false;
   if(!r) {if(file) review();return;}
   if(next.language && next.language!==Lang.code) {await Lang.use(next.language).catch(e=>note(Lang.said(e.message)));words();}
