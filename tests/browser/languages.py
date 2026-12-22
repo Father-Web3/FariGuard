@@ -11,8 +11,12 @@ def slow(name, text):
     return text.replace("fetch('language-'", "(async file=>{await new Promise(done=>setTimeout(done,200));return fetch(file);})('language-'") if name == 'lang.js' else text
 
 
-# Chooses languages in the menu, each at its own time.
-CHOOSE = '''await Promise.all(%s.map(async([at,code])=>{await new Promise(done=>setTimeout(done,at-Date.now()));
+# Chooses languages in the menu, each at its own time. Timers in a tab behind
+# another can be late, so messages count the last moments.
+CHOOSE = '''const {port1,port2}=new MessageChannel(), beat=()=>new Promise(done=>{port1.addEventListener('message',done,{once:true});port2.postMessage(0);});
+port1.start();
+await Promise.all(%s.map(async([at,code])=>{await new Promise(done=>setTimeout(done,at-Date.now()-300));
+  while(Date.now()<at) await beat();
   const menu=document.getElementById('language');menu.value=code;menu.dispatchEvent(new Event('change'));}));return 1;'''
 STATE = "return [document.documentElement.lang,document.getElementById('language').value,localStorage.getItem('language')]"
 
