@@ -7,6 +7,7 @@ on:
       - 'chromium/**'
       - 'tests/shared/**'
       - '.github/workflows/chromium*.yml'
+      - '.github/workflows/release.yml'
       - '.github/publish-release.sh'
   push:
     branches: [main]

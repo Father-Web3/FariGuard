@@ -1,8 +1,10 @@
 name: Release
-# Publishes the version in extension/manifest.json as a GitHub release when a
-# commit whose message starts with "[release]" lands on main, or by hand from
-# the Actions tab. Tests run first, build.py makes the ZIP, and the notes come
-# from that version's CHANGELOG.md section. An existing tag is never replaced.
+# Publishes Fari Guard for Firefox and for Chrome and Edge as one GitHub
+# release, when a commit whose message starts with "[release]" lands on main,
+# or by hand from the Actions tab. Both builds carry the same version. Tests
+# run first, build.py and chromium/build.js make the ZIPs, and the notes come
+# from that version's section in both changelogs. An existing tag is never
+# replaced.
 on:
   push:
     branches: [main]
@@ -13,10 +15,10 @@ concurrency:
   group: release
   cancel-in-progress: false
 jobs:
-  # Testing installs Selenium and system packages from outside this
-  # repository, so it runs in its own job without write access. Only the
+  # Testing installs Selenium, Playwright, browsers and system packages from
+  # outside this repository, so it runs in jobs without write access. Only the
   # release job below can publish, and it runs nothing but Node, Python and gh.
-  test:
+  firefox:
     # Only main is released, whether by a [release] merge or by hand.
     if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, '[release]'))
     runs-on: ubuntu-latest
@@ -49,8 +51,44 @@ jobs:
           .venv/bin/python tests/effectiveness.py
           .venv/bin/python tests/interaction.py
           .venv/bin/python tests/video.py
+  chromium:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, '[release]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check the source and build the package
+        id: build
+        run: |
+          for file in chromium/src/*.js chromium/*.js chromium/tests/*.js; do node --check "$file"; done
+          node --test chromium/tests/*.test.js
+          node chromium/build.js
+          (cd chromium/dist && sha256sum -c SHA256SUMS)
+          echo "digest=$(cut -d' ' -f1 chromium/dist/SHA256SUMS)" >> "$GITHUB_OUTPUT"
+      - name: Test the package in Chromium
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install -q playwright==1.66.1
+          .venv/bin/python -m playwright install --with-deps chromium
+          sudo sysctl -w net.ipv4.ip_unprivileged_port_start=0
+          .venv/bin/python chromium/tests/chrome.py
+      - name: Test the package in the oldest supported Chrome
+        # Chrome for Testing in the version manifest.json names as its minimum.
+        run: |
+          oldest=$(python3 -c "import json;print(json.load(open('chromium/src/manifest.json'))['minimum_chrome_version'])")
+          test "$oldest" = "${CHROME_OLDEST%%.*}"
+          curl --proto '=https' -fsSL --retry 2 -o "$RUNNER_TEMP/chrome.zip" \
+            "https://storage.googleapis.com/chrome-for-testing-public/$CHROME_OLDEST/linux64/chrome-linux64.zip"
+          unzip -q "$RUNNER_TEMP/chrome.zip" -d "$RUNNER_TEMP"
+          FARI_CHROME="$RUNNER_TEMP/chrome-linux64/chrome" .venv/bin/python chromium/tests/chrome.py
+        env:
+          CHROME_OLDEST: 145.0.7632.117
   release:
-    needs: test
+    needs: [firefox, chromium]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -59,45 +97,36 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Build the package again
+      - name: Build both packages again
         run: |
-          node --test tests/*.test.js
+          node --test tests/*.test.js chromium/tests/*.test.js
           python3 build.py
+          node chromium/build.js
           (cd dist && sha256sum -c SHA256SUMS)
-      - name: Check it is the package that was tested
+          (cd chromium/dist && sha256sum -c SHA256SUMS)
+      - name: Check they are the packages that were tested
         # The same commit gives the same bytes on the same runner image. The
-        # tested digest arrives in an environment variable, never as script
+        # tested digests arrive in environment variables, never as script
         # text, and must be 64 hex digits.
         env:
-          TESTED: ${{ needs.test.outputs.digest }}
+          FIREFOX: ${{ needs.firefox.outputs.digest }}
+          CHROMIUM: ${{ needs.chromium.outputs.digest }}
         run: |
-          built=$(cut -d' ' -f1 dist/SHA256SUMS)
-          if ! [[ "$TESTED" =~ ^[0-9a-f]{64}$ ]] || [ "$TESTED" != "$built" ]; then
-            echo "The package built here ($built) is not the one that was tested." >&2
-            exit 1
-          fi
+          same() {
+            built=$(cut -d' ' -f1 "$2")
+            if ! [[ "$1" =~ ^[0-9a-f]{64}$ ]] || [ "$1" != "$built" ]; then
+              echo "The package built here ($built, $2) is not the one that was tested." >&2
+              exit 1
+            fi
+          }
+          same "$FIREFOX" dist/SHA256SUMS
+          same "$CHROMIUM" chromium/dist/SHA256SUMS
       - name: Write the release notes
-        run: |
-          python3 - <<'EOF'
-          import json, re
-          from pathlib import Path
-          version = json.loads(Path('extension/manifest.json').read_text())['version']
-          log = Path('CHANGELOG.md').read_text()
-          match = re.search(rf'^## {re.escape(version)}\b[^\n]*\n(.*?)(?=^## |\Z)', log, re.S | re.M)
-          if not match or 'unreleased' in match.group(0).splitlines()[0].lower():
-              raise SystemExit(f'CHANGELOG.md needs a dated section for {version}')
-          digest = Path('dist/SHA256SUMS').read_text().split()[0]
-          notes = [
-              f'Unsigned build for Firefox desktop 140 or later. Load FariGuard.zip temporarily from '
-              f'about:debugging, or install the signed version from Mozilla Add-ons once it is published there.',
-              '', f'SHA-256 of FariGuard.zip: `{digest}`', '', '### Changes', '', match.group(1).strip(), '']
-          Path('notes.md').write_text('\n'.join(notes))
-          Path('version.txt').write_text(version)
-          EOF
+        run: python3 .github/release-notes.py release
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version=$(cat version.txt)
-          .github/publish-release.sh "v$version" "Fari Guard $version for Firefox" notes.md true \
-            dist/FariGuard.zip dist/SHA256SUMS
+          version=$(cat release/version.txt)
+          .github/publish-release.sh "v$version" "Fari Guard $version" release/notes.md true \
+            dist/FariGuard.zip chromium/dist/FariGuard-chromium.zip release/SHA256SUMS

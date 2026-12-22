@@ -114,7 +114,7 @@ test('settings scope to the site in the address bar, never to the frame that ask
 
 test('the workflows test the oldest Chrome the manifest allows',()=>{
   const oldest=JSON.parse(fs.readFileSync(path.join(src,'manifest.json'),'utf8')).minimum_chrome_version;
-  for(const name of ['chromium.yml','chromium-release.yml']) {
+  for(const name of ['chromium.yml','release.yml']) {
     const text=fs.readFileSync(path.join(src,'../../.github/workflows',name),'utf8');
     assert.equal(/CHROME_OLDEST: (\d+)\./.exec(text)?.[1],oldest,name);
   }
