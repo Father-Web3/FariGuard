@@ -6,7 +6,7 @@
 
 Fari (ფარი) means shield in Georgian. Fari Guard blocks ads, trackers and pop-ups in Firefox, Chrome and Edge. In Firefox it filters with its own engine, written from scratch. In Chrome and Edge it turns the same filter lists and settings into the browser's own blocking rules. Everything happens on your computer. There's no account, no analytics and no ads.
 
-<p align="center"><img src="brand/popup-protection.png" width="320" alt="The Fari Guard popup on a news site: 24 requests blocked, and a button for each site profile"> &nbsp; <img src="brand/popup-fix-this-site.png" width="320" alt="Fix this site, listing each blocked service with a Try button"></p>
+<p align="center"><img src="brand/popup-protection.png" width="320" alt="The Fari Guard popup on a news site: 24 requests blocked, and a button for each site profile"> &nbsp; <img src="brand/popup-most-likely-cause.png" width="320" alt="Fix this site, with the most likely cause first, the filter that blocked it and what allowing it lets through"></p>
 
 ## What it does
 
