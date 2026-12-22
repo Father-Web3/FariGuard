@@ -416,3 +416,12 @@ test('a list’s description finds what the worker needs without its text',()=>{
   assert.notEqual(Dnr.hashText('a'),Dnr.hashText('b'));
   assert.notEqual(Dnr.indexKey([['EasyList',d]],''),Dnr.indexKey([['EasyList',d]],'||c.test^$badfilter'));
 });
+
+test('a filter for one site in a linked list never blocks the site',()=>{
+  const read=body=>Feeds.readLink(body,'https://lists.test/l.txt').body;
+  const lines=['news.test##.ad','news.test#@#.promo','news.test#?#.x:has-text(Ad)','news.test#$#.y { height: 0 !important; }','news.test,shop.test##.z','||ads.test^'];
+  assert.equal(read('! Title: My list\n'+lines.join('\n')),'! Title: My list\n'+lines.join('\n'));
+  const out=read('ads.test # comment\ntrack.test#comment\n0.0.0.0 more.test # x\nplain.test\nnews.test##.ad\n'+Array.from({length:9},(_,i)=>'h'+i+'.test').join('\n'));
+  for(const h of ['ads.test','track.test','more.test','plain.test']) assert.ok(out.includes('||'+h+'^\n'),h);
+  assert.ok(out.includes('\nnews.test##.ad\n') && !out.includes('||news.test^'));
+});

@@ -13,7 +13,7 @@ cd FariGuard
 node chromium/build.js     # Node 18+, no dependencies
 ```
 
-The build writes `chromium/dist/unpacked/`. To install it, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and pick that folder. The build is deterministic. With 0.4.3, the store package `chromium/dist/FariGuard-chromium.zip` has SHA-256 `9b8967af23f381ee91b459d2fc273aa6a711d34d7ce60712b654eb993646c243`. The source files check out with LF line endings on every system, so a Windows checkout gives the same bytes.
+The build writes `chromium/dist/unpacked/`. To install it, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and pick that folder. The build is deterministic. With 0.4.3, the store package `chromium/dist/FariGuard-chromium.zip` has SHA-256 `d87519420370e8dd61c9372792454b0e93dcd6c2e6aa1055af14a20fcd7cbc7c`. The source files check out with LF line endings on every system, so a Windows checkout gives the same bytes.
 
 ## Scope
 
@@ -87,7 +87,7 @@ The service worker handles what rules can't: element hiding (`scripting.insertCS
 ## Build and test
 
 ```sh
-node --test chromium/tests/*.test.js          # 45 unit tests
+node --test chromium/tests/*.test.js          # 46 unit tests
 node chromium/build.js                         # chromium/dist/unpacked/, ZIP, SHA256SUMS
 python3 -m venv .venv && .venv/bin/pip install playwright==1.66.1
 .venv/bin/python -m playwright install chromium
@@ -192,4 +192,4 @@ After one daily update the downloaded lists run as about 13,000 dynamic rules th
 - the same with the worker stopped at a random storage or browser call in the middle of a change, comparing what the next worker ends up with;
 - 11,700 checks of randomly changing pages, comparing the page's HTML.
 
-Not the same on purpose: rules that Chrome lost for some other reason come back at the next browser start instead of the next wake, and when a filter of yours is also in a built-in list, Settings counts it in both.
+Not the same on purpose: in a linked list without an `[Adblock …]` line, `name##selector` is now a filter for that site. 0.4.2 read it as a host with a comment and blocked the site (`hostLine` in `feeds.js`). Rules that Chrome lost for some other reason come back at the next browser start instead of the next wake, and when a filter of yours is also in a built-in list, Settings counts it in both.

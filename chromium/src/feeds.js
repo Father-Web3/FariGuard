@@ -151,8 +151,10 @@ const Feeds=(()=>{
   // Adblock syntax a bare name would match any address that contains it, so
   // only a list that declares that syntax with an [Adblock…] line keeps such
   // lines as they are. Anything else must look like an Adblock-style list: a
-  // page of loose words would otherwise turn into rules of its own.
-  const hostLine=/^(?:(?:0\.0\.0\.0|127\.0\.0\.1|::1?)\s+)?([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+)\.?(?:\s*#.*)?$/i;
+  // page of loose words would otherwise turn into rules of its own. A # after
+  // the name starts a comment, but name##selector and its variants are filters
+  // for that site, not a host to block.
+  const hostLine=/^(?:(?:0\.0\.0\.0|127\.0\.0\.1|::1?)\s+)?([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+)\.?(?:\s+#.*|#(?!@?[#$?%^]).*)?$/i;
   const ignoredHosts=new Set(['localhost','localhost.localdomain','local','broadcasthost','ip6-localhost','ip6-loopback','0.0.0.0']);
   // The machine's own names at the top of most hosts files.
   const localLine=/^(?:0\.0\.0\.0|127\.0\.\d+\.\d+|255\.255\.255\.255|::1?|fe80::1%lo0|ff0\d::\d+)\s+(\S+)/i;

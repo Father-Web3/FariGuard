@@ -237,7 +237,12 @@ def settings_and_scope(ctx, settings, page, send, ext_id):
     check(not loaded('svcLoaded') and not loaded('subsvcLoaded'), 'the filter blocks the service and its subdomain')
     r = act('test', 'https://page.test/service.html', key='svc-fix.test|script', seconds=300)
     load('https://page.test/service.html')
-    check(r.get('ok') is True and loaded('svcLoaded') and not loaded('subsvcLoaded'), 'a trial lets only that exact host through')
+    ok = r.get('ok') is True and loaded('svcLoaded') and not loaded('subsvcLoaded')
+    check(ok, 'a trial lets only that exact host through')
+    if not ok:
+        print('  test reply:', r, 'svc', loaded('svcLoaded'), 'subsvc', loaded('subsvcLoaded'),
+              '\n  rows:', act('read', 'https://page.test/service.html').get('rows'),
+              '\n  session rules:', ask('()=>chrome.declarativeNetRequest.getSessionRules()'))
     act('keep', 'https://page.test/service.html')
     load('https://page.test/service.html')
     check(loaded('svcLoaded') and not loaded('subsvcLoaded'), 'a kept exception lets only that exact host through')
