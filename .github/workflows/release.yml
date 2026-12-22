@@ -84,12 +84,14 @@ jobs:
           test "$oldest" = "${CHROME_OLDEST%%.*}"
           curl --proto '=https' -fsSL --retry 2 -o "$RUNNER_TEMP/chrome.zip" \
             "https://storage.googleapis.com/chrome-for-testing-public/$CHROME_OLDEST/linux64/chrome-linux64.zip"
+          echo "$CHROME_SHA256  $RUNNER_TEMP/chrome.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/chrome.zip" -d "$RUNNER_TEMP"
           export FARI_CHROME="$RUNNER_TEMP/chrome-linux64/chrome"
           .venv/bin/python chromium/tests/chrome.py
           .venv/bin/python chromium/tests/browser/run.py --jobs 2
         env:
           CHROME_OLDEST: 145.0.7632.117
+          CHROME_SHA256: b373fbc7cc71922082febe41fe413e02bb6c4ae31b6b6626ddb2c764289ef15d
   release:
     needs: [firefox, chromium]
     runs-on: ubuntu-latest

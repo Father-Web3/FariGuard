@@ -53,3 +53,10 @@ test('a tag that somebody makes in the meantime leaves the release a draft',()=>
   assert.equal(r.code,1);assert.match(r.text,/left as a draft/);
   assert.deepEqual([r.calls,r.release.draft],['create',true]);
 });
+test('the oldest Chrome is compared with a known checksum before it runs',()=>{
+  for(const file of ['chromium.yml','release.yml']) {
+    const s=fs.readFileSync(path.join(__dirname,'..','.github','workflows',file),'utf8');
+    assert.match(s,/CHROME_SHA256: [0-9a-f]{64}\n/,file);
+    assert.ok(/chrome-linux64\.zip"\n +echo "\$CHROME_SHA256 {2}\$RUNNER_TEMP\/chrome\.zip" \| sha256sum -c -\n +unzip /.test(s),file);
+  }
+});
