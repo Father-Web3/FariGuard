@@ -150,6 +150,7 @@ input[type=checkbox].switch:checked{background:var(--brand)}
 input[type=checkbox].switch:disabled{opacity:.5;cursor:default}
 @media(prefers-reduced-motion:reduce){.switch,.switch::after{transition:none}}
 /* Filter lists */
+.listbar+#searchHint{margin:-6px 0 14px}
 .listbar{display:flex;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
 .search{flex:1 1 260px;display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--surface);border-radius:var(--radius);padding:0 12px}
 .search svg{width:16px;height:16px;color:var(--muted);flex:none}
