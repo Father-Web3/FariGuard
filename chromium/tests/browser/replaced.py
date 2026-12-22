@@ -118,6 +118,20 @@ with tempfile.TemporaryDirectory() as folder, Chrome(profile=folder, change=rele
     page.close()
     page, said = notice(chrome)
     check('files of Fari Guard were replaced' in said, f'Settings says that the browser still runs the old version ({said!r})')
+    # One banner: a question that is open comes first, and then the notice again.
+    says = lambda: page.inner_text('#bannerText') if page.is_visible('#banner') else ''
+    page.set_input_files('#file', {'name': 'a.json', 'mimeType': 'application/json', 'buffer': b'{"block":"","allow":"","malware":false}'})
+    chrome.until(lambda: 'imported settings' in says(), 5)
+    chrome.send({'action': 'flag', 'key': 'badge', 'value': False})
+    page.wait_for_timeout(500)
+    asked = says()
+    page.click('#bannerActions button:nth-child(2)')
+    chrome.until(lambda: 'were replaced' in says(), 5)
+    check('imported settings' in asked and 'were replaced' in says(), f'it waits for the review of a settings file ({asked!r}, then {says()!r})')
+    page.evaluate("rulesConflict('||other.test^')")
+    asked = says()
+    page.click('#bannerActions button:nth-child(2)')
+    check('another Settings tab' in asked and 'were replaced' in says(), f'and for a question about My filters ({asked!r}, then {says()!r})')
     if said:
         other = chrome.context.new_page()
         page.click('#bannerActions button')

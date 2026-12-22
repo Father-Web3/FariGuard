@@ -109,7 +109,7 @@ test('base updates enforce the decoded byte limit even without a length header',
     await assert.rejects(Feeds.readBase(),/exceeds 6 MB/);
     assert.ok(cancelled);
     global.fetch=async()=>new Response(new Uint8Array([0xc0,0x80]));
-    await assert.rejects(Feeds.readBase(),TypeError);
+    await assert.rejects(Feeds.readBase(),{message:'The download was damaged, or it isn’t text',download:true});
     global.fetch=async()=>new Response('intact');
     assert.equal(await Feeds.readBase(),'intact');
   } finally {global.fetch=original;}
