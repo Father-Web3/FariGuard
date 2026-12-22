@@ -240,9 +240,14 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       api.action.setBadgeText({tabId:id,text}).catch(()=>{});
     },120));
   }
+  // The frames of pages that Chrome loads ahead of a visit, by the page's document.
+  const awaited=new Map();
   function begin(id,site,docId='') {
-    rememberDoc(docId);
-    const p={site,docId,blocked:0,cleaned:0,popups:0,rows:new Map()};
+    // framed is left open for a page that was here before, and after the worker
+    // stopped: roomFor() then looks which frames there are.
+    const framed=awaited.get(docId)||(docId && !seenDocs.has(docId)?new Set():undefined);
+    awaited.delete(docId);rememberDoc(docId);
+    const p={site,docId,blocked:0,cleaned:0,popups:0,rows:new Map(),framed};
     pages.set(id,p);
     badge(id);persist();return p;
   }
@@ -977,6 +982,30 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     }
     return '';
   }
+  // The general styles take a browser 1 to 3 ms and 2 to 3 MB in every frame,
+  // however they are inserted: it shares nothing between documents. So only this
+  // many frames of a page get them at a time. The styles for the frame's own
+  // site cost next to nothing, and every frame gets those.
+  const FRAMES=30;
+  const frameIds=id=>api.webNavigation.getAllFrames({tabId:id}).then(list=>list.map(f=>f.frameId).filter(Boolean));
+  async function roomFor(page,id,frameId) {
+    if(!page.framed) {
+      page.starting??=frameIds(id).catch(()=>[]).then(live=>{page.framed=new Set(live.slice(0,FRAMES));});
+      await page.starting;
+    }
+    if(page.framed.has(frameId)) return true;
+    // Full: frames that are gone make room again, checked once a second at most.
+    if(page.framed.size>=FRAMES) {
+      const now=Date.now();
+      if(!(page.counted>now-1000)) {
+        page.counted=now;
+        page.counting=frameIds(id).then(live=>{for(const f of page.framed) if(!live.includes(f)) page.framed.delete(f);},()=>{});
+      }
+      await page.counting;
+    }
+    if(page.framed.size>=FRAMES) return false;
+    page.framed.add(frameId);return true;
+  }
   // The site in the address bar decides whether anything is hidden, and the
   // frame's own site decides what. A page that Chrome loads ahead of a visit
   // isn't in the address bar yet.
@@ -985,13 +1014,19 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     if(d.documentLifecycle==='prerender') {
       let top=d;
       while(top?.parentDocumentId) top=await around(top);
-      page={site:Engine.host(top?.url)};
+      if(!top) return;
+      if(!awaited.has(top.documentId)) {
+        if(awaited.size>=20) awaited.delete(awaited.keys().next().value);
+        awaited.set(top.documentId,new Set());
+      }
+      page={site:Engine.host(top.url),framed:awaited.get(top.documentId)};
     }
     if(!page?.site || !config.cosmetic || mode(page.site)==='off') return;
     const site=await frameSite(d,page);
     if(!site) return;
     const css=look(site);
-    insert(d.tabId,css.generic,d.documentId);insert(d.tabId,css.specific,d.documentId);
+    insert(d.tabId,css.specific,d.documentId);
+    if(css.generic && await roomFor(page,d.tabId,d.frameId)) insert(d.tabId,css.generic,d.documentId);
   }
   api.webNavigation.onCommitted.addListener(d=>{
     if(d.tabId<0) return;

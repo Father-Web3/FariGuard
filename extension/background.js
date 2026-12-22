@@ -139,7 +139,7 @@
     },120));
   }
   function begin(id,site) {
-    const p={site,blocked:0,cleaned:0,popups:0,rows:new Map()};
+    const p={site,blocked:0,cleaned:0,popups:0,rows:new Map(),framed:new Set()};
     pages.set(id,p);
     badge(id);return p;
   }
@@ -485,7 +485,7 @@
   api.tabs.onRemoved.addListener(id=>{
     cleaned.delete(id);targets.delete(id);redirects.delete(id);
     for(const [key,t] of targets) if(t.id===id) targets.delete(key);
-    pages.delete(id);tests.delete(id);tried.delete(id);passes.delete(id);markers.delete(id);tabPrivacy.delete(id);clearTimeout(timers.get(id));timers.delete(id);
+    pages.delete(id);tests.delete(id);tried.delete(id);passes.delete(id);returned.delete(id);markers.delete(id);tabPrivacy.delete(id);clearTimeout(timers.get(id));timers.delete(id);
   });
   // One random marker per tab. A cached injection from the previous
   // document and the fresh one inserted at commit must always agree, even
@@ -538,21 +538,60 @@
     }
     return '';
   }
+  // The general styles take a browser 1 to 3 ms and 2 to 3 MB in every frame,
+  // however they are inserted: it shares nothing between documents. So only this
+  // many frames of a page get them at a time. The styles for the frame's own
+  // site cost next to nothing, and every frame gets those.
+  const FRAMES=30;
+  const frameIds=id=>api.webNavigation.getAllFrames({tabId:id}).then(list=>list.map(f=>f.frameId).filter(Boolean));
+  async function roomFor(page,id,frameId) {
+    if(page.framed.has(frameId)) return true;
+    // Full: frames that are gone make room again, checked once a second at most.
+    if(page.framed.size>=FRAMES) {
+      const now=Date.now();
+      if(!(page.counted>now-1000)) {
+        page.counted=now;
+        page.counting=frameIds(id).then(live=>{for(const f of page.framed) if(!live.includes(f)) page.framed.delete(f);},()=>{});
+      }
+      await page.counting;
+    }
+    if(page.framed.size>=FRAMES) return false;
+    page.framed.add(frameId);return true;
+  }
+  // On the way back to a page, Firefox reports its frames before the page. They
+  // still have their styles, and a second copy would cost as much again.
+  // owners: for each frame with general styles, its page's list of them. returned: the frames
+  // that are back, per tab, until their page is too.
+  const owners=new Map(), returned=new Map();
+  function isBack(id,page,frameId) {
+    const owner=owners.get(frameId);
+    if(!owner || owner===page.framed) return false;
+    if(!returned.has(id)) returned.set(id,[]);
+    returned.get(id).push(frameId);return true;
+  }
+  function pageBack(id,page) {
+    for(const f of returned.get(id)||[]) {page.framed.add(f);owners.set(f,page.framed);}
+    returned.delete(id);
+  }
   // The site in the address bar decides whether anything is hidden, and the
   // frame's own site decides what. Firefox lets nobody into a frame from a data:
   // or blob: address, or into a sandboxed one without an address.
   async function injectFrame(d) {
     await ready;
     const page=pages.get(d.tabId);
-    if(!page || !config.cosmetic || mode(page.site)==='off') return;
-    // On the way back to a page, its frames can be reported before the page.
-    // They have their styles since the first visit.
+    if(!page || !await early && isBack(d.tabId,page,d.frameId)) return;
+    if(!config.cosmetic || mode(page.site)==='off') return;
+    // Frames without general styles come back too.
     const top=await api.webNavigation.getFrame({tabId:d.tabId,frameId:0}).catch(()=>null);
     if(Engine.host(top?.url)!==page.site) return;
     const site=await frameSite(d,page);
     if(!site) return;
     const css=look(site);
-    insert(d.tabId,css.generic,d.frameId);insert(d.tabId,css.specific,d.frameId);
+    insert(d.tabId,css.specific,d.frameId);
+    if(!css.generic || !await roomFor(page,d.tabId,d.frameId)) return;
+    owners.delete(d.frameId);owners.set(d.frameId,page.framed);
+    if(owners.size>1000) owners.delete(owners.keys().next().value);
+    insert(d.tabId,css.generic,d.frameId);
   }
   // Before version 153, Firefox reports a frame's document as committed while the
   // one before it is still there. Its next event comes when it has been read.
@@ -571,6 +610,7 @@
     if(!s) {pages.delete(d.tabId);tests.delete(d.tabId);badge(d.tabId);}
     else {
       const page=begin(d.tabId,s);
+      pageBack(d.tabId,page);
       if(cleaned.get(d.tabId)?.site===s) page.cleaned=1;
       ready.then(()=>{if(pages.get(d.tabId)===page) inject(d.tabId,page);});
     }
