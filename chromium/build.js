@@ -42,14 +42,7 @@ global.Engine=Engine;global.Filters=Filters;
 const Feeds=need('feeds.js'), hostList=Feeds.readMalware(text('malware.txt')), malware=[...hostList.set];
 
 // Local stand-ins replace blocked tag scripts that pages call into.
-const standIns=StandIns.keys().map(key=>{
-  const [host,...rest]=key.split('/'), pathname='/'+rest.join('/');
-  const file='/stand-ins/'+key.replace(/[^a-z0-9.]+/gi,'-')+'.js';
-  const escape=s=>s.replace(/[.*+?^${}()|[\]\\/]/g,'\\$&');
-  return {file,source:StandIns.source(key),rule:{priority:Dnr.P.standIn,
-    action:{type:'redirect',redirect:{extensionPath:file}},
-    condition:{regexFilter:'^https://'+escape(host)+escape(pathname)+'([?#]|$)',resourceTypes:['script'],requestMethods:['get']}}};
-});
+const standIns=StandIns.keys().map(key=>({...Dnr.standIn(key),source:StandIns.source(key)}));
 
 const sets={
   core:[Dnr.domainRule(Engine.builtin),Dnr.adPaths,...standIns.map(s=>s.rule)],
@@ -73,7 +66,7 @@ if(regexCount>1000) throw Error('Too many regular expression rules: '+regexCount
 // ---------- Files ----------
 const files=new Map();
 const put=(name,data)=>files.set(name,Buffer.isBuffer(data)?data:Buffer.from(data));
-const copy=['manifest.json','background.js','compat.js','dnr.js','stand-ins.js','engine.js','syntax.js','layout.js','rules.js',
+const copy=['manifest.json','background.js','compat.js','dnr.js','explain.js','causes.js','stand-ins.js','engine.js','syntax.js','layout.js','rules.js',
   'feeds.js','cosmetics.js','content.js','popup.html','popup.js','settings.html','settings.js','blocked.html','blocked.js',
   'style.css','shield.svg','toolbar.svg','light.txt','easylist.txt','easyprivacy.txt','malware.txt','georgian.txt',
   'public_suffix_list.dat','LICENSE','NOTICE.md','icons/16.png','icons/32.png','icons/48.png','icons/128.png'];

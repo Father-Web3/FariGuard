@@ -190,6 +190,15 @@ const Dnr=(()=>{
   const adPaths={priority:P.list,action:{type:'block'},condition:{
     regexFilter:'^https?://[^/]+/(pagead/|gampad/ads([?]|$)|(adsbygoogle|prebid([.]min)?)[.]js([^a-z0-9_]|$))',isUrlFilterCaseSensitive:false}};
 
+  // The rule that swaps a known tag script, named as in stand-ins.js by its host
+  // and path, for a local file.
+  function standIn(key) {
+    const [host,...rest]=key.split('/'), escape=s=>s.replace(/[.*+?^${}()|[\]\\/]/g,'\\$&');
+    const file='/stand-ins/'+key.replace(/[^a-z0-9.]+/gi,'-')+'.js';
+    return {file,rule:{priority:P.standIn,action:{type:'redirect',redirect:{extensionPath:file}},
+      condition:{regexFilter:'^https://'+escape(host)+escape('/'+rest.join('/'))+'([?#]|$)',resourceTypes:['script'],requestMethods:['get']}}};
+  }
+
   // Tracking parameters Chrome can remove. Engine.clean also removes any
   // other utm_ parameter; Chrome needs exact names.
   const trackingParams=['utm_source','utm_medium','utm_campaign','utm_term','utm_content','utm_id','utm_name',
@@ -255,14 +264,13 @@ const Dnr=(()=>{
 
   // Rules made from settings: profiles, Off, saved exceptions, Block and
   // allow, external fonts, link cleaning and the malware warning page.
-  // top: whether this Chrome supports topDomains (Chrome 145+). Older
-  // versions scope by the requesting frame instead.
-  function settings(config,{warningUrl,malware=[],top=true}={}) {
+  // topDomains scopes a rule to the site in the address bar, as on Firefox.
+  function settings(config,{warningUrl,malware=[]}={}) {
     const rules=[];
     const scope=(names,exclude=[])=>{
       const out={};
-      if(names) out[top?'topDomains':'initiatorDomains']=names;
-      if(exclude.length) out[top?'excludedTopDomains':'excludedInitiatorDomains']=exclude;
+      if(names) out.topDomains=names;
+      if(exclude.length) out.excludedTopDomains=exclude;
       return out;
     };
     const sites=Object.entries(config.sites||{}).filter(([n])=>isSite(n));
@@ -331,10 +339,10 @@ const Dnr=(()=>{
   // Temporary rules for one tab: a Fix this site trial, or Continue anyway
   // on the malware warning. A trial lets one exact host through. Pop-ups need
   // no rule, because the worker closes those.
-  function trial(tabId,site,key,top=true) {
+  function trial(tabId,site,key) {
     const [host,type]=key.split('|');
     if(!isHost(host) || !typeMap[type]) return [];
-    const where=type!=='main_frame' && top && isHost(site)?{topDomains:[site]}:{};
+    const where=type!=='main_frame' && isHost(site)?{topDomains:[site]}:{};
     return exactly(host,type).map(only=>({priority:P.trial,action:{type:'allow'},
       condition:{tabIds:[tabId],...only,resourceTypes:[typeMap[type]],...where}}));
   }
@@ -408,7 +416,7 @@ const Dnr=(()=>{
   // How many dynamic rules a slot uses and which are unsafe (redirects).
   const unsafe=rules=>rules.filter(r=>!['block','allow','allowAllRequests'].includes(r.action.type)).length;
 
-  return {P,SLOT,ALL,fromFilter,group,compileLists,resourceFiles,domainRule,adPaths,settings,trial,pass,number,unsafe,
+  return {P,SLOT,ALL,fromFilter,group,compileLists,resourceFiles,domainRule,adPaths,standIn,settings,trial,pass,number,unsafe,
     cleanRule,signedRules,trackingParams,isDomain,isHost,isSite,names,governing,entityRegex,wildcardRegex,slimLine,slimList,trustedDomains,badfilters,ids,hashText,describe,indexKey,slimSources};
 })();
 if(typeof module!=='undefined') module.exports=Dnr;

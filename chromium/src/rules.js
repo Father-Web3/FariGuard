@@ -430,6 +430,12 @@ const Filters = (() => {
     }
     return true;
   }
+  // Whether one parsed filter matches a request, without an index. Slow for a
+  // whole list, enough for the few filters that explain.js picks.
+  function fits(rule,d,site,host) {
+    if(rule.host && !rule.glob && !within(host,rule.host)) return false;
+    return matches(rule,{site,host,type:d.type==='beacon'?'ping':d.type,third:d.thirdParty,url:d.url,lower:d.url.toLowerCase()});
+  }
   function add(map,key,rule) {
     if(!map.has(key)) map.set(key,[]);
     map.get(key).push(rule);
@@ -604,6 +610,7 @@ const Filters = (() => {
         } else {
           if(r.compiled && ++regexCount>256) throw Error('Too many regular expression filters');
           count.network++;
+          r.line=s;
           if(r.all || r.yes.includes('main_frame')) count.documents++;
           onRule?.(name,s,r);
           if(r.glob) add(tokens,tokenFor(r.token,tokens),r);
@@ -828,7 +835,7 @@ const Filters = (() => {
         if(r) {
           let i=d.names.length-1;
           while(d.names[i][1]>n) i--;
-          r.name=d.names[i][0];
+          r.name=d.names[i][0];r.line=lines[n];
           if(Object.hasOwn(d.trimmed,n)) r.sites.yes=d.trimmed[n];
         }
         made[n]=r||null;
@@ -864,6 +871,6 @@ const Filters = (() => {
       everywhere:new Set(d.everywhere),genericExceptions:new Set(d.genericExceptions),
       specificExceptions:new Set(d.specificExceptions),stats:d.stats,lines:d.counted[0],regexes:d.counted[1]}]);
   }
-  return {compile,join,prepare,load,parse,substitutes};
+  return {compile,join,prepare,load,parse,fits,substitutes};
 })();
 if(typeof module!=='undefined') module.exports=Filters;

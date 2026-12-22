@@ -16,7 +16,7 @@
  * and domain lists load only when something needs them.
  */
 'use strict';
-importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','rules.js','feeds.js','cosmetics.js','dnr.js');
+importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','rules.js','feeds.js','cosmetics.js','dnr.js','explain.js');
 (() => {
   const api=browser, db=api.storage.local, session=api.storage.session, net=chrome.declarativeNetRequest;
   // The warning page, stand-ins and substitutes load from a per-session
@@ -53,7 +53,6 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   const cleaned=new Map();
   // Rule counts per list from the last full compile, and from the build.
   let stats={}, dnrInfo={used:0,limit:LIMIT-MARGIN,lists:{},fallback:[]};
-  let top=true;
   function normalize(c) {
     for(const key of ['sites','families','hidden']) c[key]=Object.assign(Object.create(null),c[key]);
     // Firefox-only switches don't apply here.
@@ -192,19 +191,21 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     if(saving) return;
     saving=setTimeout(()=>{
       saving=undefined;
+      // Only these parts of a page. Its addresses (asked) stay in memory.
       const tabs=[...pages].map(([id,p])=>[id,{site:p.site,docId:p.docId||'',blocked:p.blocked,cleaned:p.cleaned,popups:p.popups,rows:[...p.rows.values()]}]);
       session.set({tabs,tests:[...tests],passes:[...passes].map(([id,m])=>[id,[...m]]),markers:[...markers],
-        privacy:[...tabPrivacy]}).catch(()=>{});
+        privacy:[...tabPrivacy],tried:[...tried].map(([id,t])=>[id,{site:t.site,keys:[...t.keys]}])}).catch(()=>{});
     },300);
   }
   // Also returns what an earlier worker of this browser session settled.
   async function restoreTabs() {
-    const s=await session.get(['tabs','tests','passes','markers','privacy','settled']).catch(()=>({}));
-    for(const [id,p] of s.tabs||[]) {pages.set(id,{...p,docId:p.docId||'',rows:new Map(p.rows.map(r=>[r.key,r]))});rememberDoc(p.docId);}
+    const s=await session.get(['tabs','tests','passes','markers','privacy','settled','tried']).catch(()=>({}));
+    for(const [id,p] of s.tabs||[]) {pages.set(id,{...p,docId:p.docId||'',rows:new Map(p.rows.map(r=>[r.key,{by:[],...r}]))});rememberDoc(p.docId);}
     for(const [id,t] of s.tests||[]) tests.set(id,t);
     for(const [id,list] of s.passes||[]) passes.set(id,new Map(list));
     for(const [id,m] of s.markers||[]) markers.set(id,m);
     for(const [id,v] of s.privacy||[]) tabPrivacy.set(id,v);
+    for(const [id,t] of s.tried||[]) tried.set(id,{site:t.site,keys:new Set(t.keys)});
     return s.settled;
   }
   function badge(id) {
@@ -223,20 +224,41 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     pages.set(id,p);
     badge(id);persist();return p;
   }
-  function record(id,p,h,type,reason) {
+  // by: what blocked it, as far as Chrome or Fari Guard knows for certain. d:
+  // the request, when there is still something to find out. The settings and
+  // domain lists say what they can right away. Filter lists are only searched
+  // when Fix this site asks (explain).
+  function record(id,p,h,type,by,d) {
     p.blocked++;
     if(type==='popup') p.popups++;
     const key=h+'|'+type;
-    const row=p.rows.get(key);
+    let row=p.rows.get(key);
     if(row) row.count++;
     else if(p.rows.size<120) {
-      const made={key,host:h,type,reason:typeof reason==='string'?reason:'',count:1};
-      p.rows.set(key,made);
+      p.rows.set(key,row={key,host:h,type,reason:by?.reason||'',count:1,by:by?[by]:[],named:!d});
       // Naming the list takes the domain lists, which may still be loading.
-      if(typeof reason==='function') names().then(()=>{made.reason=reason();persist();});
+      if(!by) names().then(()=>{if(!row.reason && !row.explained) Object.assign(row,reasonFor(d,p.site,h));persist();});
+    }
+    // Up to three addresses of a row, for that search. They are only in the
+    // worker's memory, never in storage, and go with the page, after the
+    // search, or when the browser stops the worker.
+    if(row && d && row.by.length<3) {
+      const asked=p.asked??=new Map(), list=asked.get(key)||[], url=d.url.slice(0,8192);
+      if(list.length<3 && !list.some(x=>x.url===url)) {
+        list.push({url,method:d.method,from:Engine.host(d.initiator),replaced:by?.kind==='substitute'});
+        asked.set(key,list);row.named=false;
+      }
     }
     badge(id);persist();
   }
+  // Services a trial didn't help with, per tab and site, so Fix this site
+  // moves on to the next one.
+  const tried=new Map();
+  function giveUp(id,site,key) {
+    if(tried.get(id)?.site!==site) tried.set(id,{site,keys:new Set()});
+    tried.get(id).keys.add(key);persist();
+  }
+  const rowsOf=p=>[...p.rows.values()].map(({key,host,type,reason,count,by,named,missing})=>({key,host,type,reason:reason||UNNAMED,count,by,named,missing}));
   const tabPrivacy=new Map();
   api.tabs.onCreated.addListener(t=>{tabPrivacy.set(t.id,!!t.incognito);persist();});
   const party=h=>{
@@ -244,15 +266,90 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     return /^\d+(?:\.\d+){3}$|:/.test(h)?h:h.split('.').slice(-2).join('.');
   };
   const UNNAMED='Filter list, or another extension';
-  // Why Chrome blocked a request, for Fix this site. The worker keeps the
-  // domain lists and settings, so it can name those. Chrome reports a block by
-  // a filter list and one by another extension the same way.
+  // What a decision rests on, in words for Fix this site: the kind of cause,
+  // the list or setting, and the filter or domain in it. best: worked out
+  // here, because Chrome doesn't say what it used.
+  function cause({reason,kind,rule},h) {
+    if(rule) {
+      const list=Feeds.about(saved,rule.name), line=rule.line||'';
+      return {kind:kind==='list'?list.kind:kind,list:list.label,filter:line.length>400?line.slice(0,400)+'…':line,best:true};
+    }
+    switch(kind) {
+      case 'mine': return {kind,list:'Your blocked domains',filter:Engine.suffix(h,new Set(config.block)),best:true};
+      case 'site': return {kind,list:'Saved for this site',filter:'',best:true};
+      case 'malware': return {kind,list:'URLhaus malware list',filter:/^\d+(?:\.\d+){3}$/.test(h)?h:Engine.suffix(h,danger.set),best:true};
+      case 'address': return {kind,list:'Fari Guard’s ad addresses',filter:'',best:true};
+      case 'profile': return {kind,list:reason.split(' ')[0]+' profile',filter:'',best:true};
+      case 'font': return {kind,list:'Block third-party fonts',filter:'',best:true};
+    }
+    return server(h);
+  }
+  function server(h) {
+    const own=Engine.suffix(h,Engine.builtin), listed=own||Engine.suffix(h,pack.set);
+    return listed?{kind:'server',list:own?'Fari Guard’s ad domains':'HaGeZi Light',filter:listed,best:true}:null;
+  }
+  // What the settings and domain lists say about a blocked request. Chrome
+  // reports a block by a filter list and one by another extension the same way.
   function reasonFor(d,site,h) {
     try {
-      const hit=decide?.({url:d.url,type:d.type,method:d.method,thirdParty:party(h)!==party(site)},site,mode(site),h,!!passes.get(d.tabId)?.has(h));
-      if(hit?.reason) return hit.reason;
+      const from=Engine.host(d.initiator)||site;
+      const hit=decide?.({url:d.url,type:d.type,method:d.method,thirdParty:party(h)!==party(from)},site,mode(site),h,!!passes.get(d.tabId)?.has(h));
+      if(hit?.reason) return {reason:hit.reason,by:[cause(hit,h)].filter(Boolean)};
     } catch {}
-    return UNNAMED;
+    return {reason:UNNAMED,by:[]};
+  }
+  // Every filter in use that could match one of these requests, as Chrome's
+  // rules were made from it: list by list, without the ones Chrome can't take.
+  async function candidates(requests) {
+    const now=present(), {statics,bad}=layout(now), texts=Feeds.sources(await whole(now.saved)), files=await resources(), out=[];
+    const packagedCopy=name=>dnrInfo.fallback?.includes(name)?Feeds.current({...now.saved,lists:{}},name):undefined;
+    const lists=[...(now.saved.custom && !now.failures.Personal?['Personal']:[]),...usable(now).map(([name])=>name)];
+    for(const name of lists) {
+      const copy=packagedCopy(name), body=Explain.pick(copy??texts[name]??'',requests);
+      if(!body) continue;
+      // A packaged set was made on its own. The others follow $badfilter lines
+      // in every list (see slotRules).
+      const alone=copy || statics.has(name.toLowerCase());
+      const personal=alone || name==='Personal'?'':bad.filter(([n])=>n==='Personal').map(([,b])=>b).join('\n');
+      const external=alone?'':bad.filter(([n])=>n!==name && n!=='Personal').map(([,b])=>b).join('\n');
+      Filters.compile({...(personal?{Personal:personal}:{}),...(external?{' others':external}:{}),[name]:body},undefined,(list,line,rule)=>{
+        if(list===name && Dnr.fromFilter(line,rule,files,{}).some(r=>!r.document || now.config.documents)) out.push(rule);
+      });
+    }
+    return out;
+  }
+  // Finds the best match for every row that has none yet. When the browser
+  // stopped the worker since, the addresses are gone, and only a filter for the
+  // whole host can still be found.
+  async function explain(id,p) {
+    const rows=[...p.rows.values()].filter(row=>!row.named);
+    if(!rows.length) return;
+    const used=new Map(rows.map(row=>[row,p.asked?.get(row.key)?.slice()||[]]));
+    const requests=rows.flatMap(row=>(used.get(row).length?used.get(row):[{}]).map(({url,method='GET',from,replaced=row.by[0]?.kind==='substitute'})=>
+      ({row,host:row.host,type:row.type,method,replaced,known:!!url,url:url||'https://'+row.host+'/',from:from||p.site})));
+    const [filters]=await Promise.all([candidates(requests),names()]);
+    const lists=Explain.index(filters,Filters.fits), judge=Engine.compile(config,pack.set,lists,profile,danger.set), found=new Map();
+    for(const {row,host,...request} of requests) {
+      const d={...request,thirdParty:party(host)!==party(request.from)};
+      const hit=judge(d,p.site,mode(p.site),host,!!passes.get(id)?.has(host));
+      // Chrome applies the domain lists to the page's own host too.
+      const by=hit?cause(hit,host):host===p.site && !lists.match(d,p.site,host)?server(host):null;
+      // A stand-in that Chrome reported stays, next to what the search finds.
+      const list=found.get(row)||(row.explained?[...row.by]:row.by.filter(x=>x.kind==='standin'));
+      if(by && list.length<3 && !list.some(x=>x.list===by.list && x.filter===by.filter)) list.push(by);
+      found.set(row,list);
+    }
+    for(const [row,by] of found) {
+      if(by.length) row.by=by;
+      row.explained=true;
+      // Addresses that came in meanwhile wait for the next time.
+      const left=p.asked?.get(row.key)?.filter(x=>!used.get(row).includes(x))||[];
+      if(left.length) p.asked.set(row.key,left); else p.asked?.delete(row.key);
+      row.named=used.get(row).length>0 && !left.length;
+      // missing: a filter that looks at the address, which is gone.
+      row.missing=!used.get(row).length && !row.by.length;
+    }
+    persist();
   }
 
   // ---------- Startup ----------
@@ -276,14 +373,13 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   let first=true;
   const ready=(async()=>{
     const [local,settled,suffixes]=await Promise.all([readStored([0,150,600]),restoreTabs(),read('prepared/suffixes.txt').catch(()=>'')]);
-    if(settled) {first=false;sure=marked=true;top=settled.top;dnrInfo=settled.info;use=settled.use;}
+    if(settled) {first=false;sure=marked=true;dnrInfo=settled.info;use=settled.use;}
     try {FilterSyntax.installPrepared(suffixes);}
     catch {
       try {FilterSyntax.installSuffixes(await read('public_suffix_list.dat'));}
       catch {console.warn('Entity filters disabled. Missing public suffix data.');}
     }
     api.action.setBadgeBackgroundColor({color:'#12634f'}).catch(()=>{});
-    if(first) top=await supportsTop();
     if(!settled?.https) await httpsOnly().then(()=>{https=true;},e=>console.warn('Downloads not limited to HTTPS, so list links can’t redirect',e.message));
     else https=true;
     Feeds.followRedirects(https);
@@ -439,16 +535,6 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   const announce=changed=>{try {api.runtime.sendMessage({changed})?.catch?.(()=>{});} catch {}};
 
   // ---------- Chrome rules ----------
-  // topDomains (Chrome 145+) scopes a rule to the site in the address bar,
-  // like Firefox. Older versions scope to the requesting frame.
-  async function supportsTop() {
-    const probe={id:1999999999,priority:1,action:{type:'allow'},condition:{topDomains:['fari-guard.invalid'],requestDomains:['fari-guard.invalid']}};
-    try {
-      await net.updateSessionRules({removeRuleIds:[probe.id],addRules:[probe]});
-      await net.updateSessionRules({removeRuleIds:[probe.id]});
-      return true;
-    } catch {return false;}
-  }
   // Fari Guard's own downloads never go out over plain http, even when a
   // list link redirects there. Requests from pages are untouched.
   async function httpsOnly() {
@@ -492,7 +578,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     const list=Dnr.compileLists(Filters,{...(personal?{Personal:personal}:{}),...(external?{' others':external}:{}),[name]:body},await resources()).lists[name];
     return now.config.documents?[...list.rules,...list.documents]:list.rules;
   }
-  const settingsRules=async({config,danger})=>Dnr.settings(config,{warningUrl,malware:config.malware?[...(await dangerInFull(danger)).set]:[],top});
+  const settingsRules=async({config,danger})=>Dnr.settings(config,{warningUrl,malware:config.malware?[...(await dangerInFull(danger)).set]:[]});
   const count=list=>({total:list.length,unsafe:Dnr.unsafe(list),regex:list.filter(r=>r.condition.regexFilter).length});
   const add3=(a,b,sign=1)=>({total:a.total+sign*b.total,unsafe:a.unsafe+sign*b.unsafe,regex:a.regex+sign*b.regex});
   const room={total:LIMIT-MARGIN,unsafe:UNSAFE,regex:REGEX};
@@ -525,7 +611,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       busy--;
       if(!busy && sure && !marked && !ahead && !unreadable) {
         marked=true;
-        session.set({settled:{top,https,info:dnrInfo,use}}).catch(()=>{});
+        session.set({settled:{https,info:dnrInfo,use}}).catch(()=>{});
       }
     }
   }
@@ -737,12 +823,12 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     if(d.type==='main_frame') {
       // A blocked page visit belongs to the page the visitor is leaving.
       const from=pages.get(id);
-      if(from && mode(from.site)!=='off') record(id,from,h,'main_frame',()=>reasonFor(d,from.site,h));
+      if(from && mode(from.site)!=='off') record(id,from,h,'main_frame',null,d);
       return;
     }
     const p=pageForRequest(d);
     if(!p || mode(p.site)==='off') return;
-    record(id,p,h,d.type,()=>reasonFor(d,p.site,h));
+    record(id,p,h,d.type,null,d);
   }
   // Redirects to Fari Guard's own files: a local stand-in or substitute.
   // Chrome's own link cleaning shows as an internal redirect on the page.
@@ -754,7 +840,11 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       if(local(d.redirectUrl)) {
         if(d.type==='main_frame' || (d.documentLifecycle && !['active','prerender'].includes(d.documentLifecycle))) return;
         const p=pageForRequest(d);
-        if(p && mode(p.site)!=='off') record(d.tabId,p,h,d.type,d.redirectUrl.includes('/stand-ins/')?'Local compatibility script':'Filter list · local substitute');
+        if(!p || mode(p.site)==='off') return;
+        // Chrome reports these redirects, so what replaced the request is
+        // certain. Which filter asked for an empty copy is a best match.
+        if(d.redirectUrl.includes('/stand-ins/')) record(d.tabId,p,h,d.type,{kind:'standin',list:'',filter:'',reason:'Local compatibility script'});
+        else record(d.tabId,p,h,d.type,{kind:'substitute',list:'A filter list',filter:'',reason:'Filter list · local substitute'},d);
         return;
       }
       if(d.type==='main_frame' && Engine.host(d.redirectUrl)===h && Engine.clean(d.url)!==d.url &&
@@ -766,7 +856,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     for(const [key,t] of targets) if(t.id===id) targets.delete(key);
     whenReady(()=>{
       dropTrial(id);dropPasses(id);
-      pages.delete(id);tests.delete(id);markers.delete(id);tabPrivacy.delete(id);clearTimeout(timers.get(id));timers.delete(id);
+      pages.delete(id);tests.delete(id);tried.delete(id);markers.delete(id);tabPrivacy.delete(id);clearTimeout(timers.get(id));timers.delete(id);
       persist();
     });
   });
@@ -797,10 +887,9 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     if(d.frameId!==0 || d.tabId<0) return;
     whenReady(()=>{
       const s=Engine.host(d.url), id=d.tabId, docId=d.documentId||'';
-      // A trial ends when the tab leaves the web. On a site of its own it
-      // only pauses, as on Firefox, unless Chrome can't scope it to its site.
-      const t=tests.get(id);
-      if(t && (!s || (!top && t.site!==s))) dropTrial(id);
+      // A trial ends when the tab leaves the web. On another site it only
+      // pauses, as on Firefox.
+      if(!s && tests.has(id)) dropTrial(id);
       if(!s) {pages.delete(id);badge(id);persist();}
       else {
         // Pre-commit subresource events or content.js may have started this
@@ -834,7 +923,9 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
          mode(h)==='off' || currentTest(sourceId,p.site)?.key===h+'|popup') return;
       if(tab.pinned || (tab.url && tab.url!=='about:blank' && Engine.host(tab.url)!==h && Engine.host(tab.pendingUrl)!==h)) return;
       await api.tabs.remove(tabId);
-      record(sourceId,p,h,'popup',hit.reason);
+      // Fari Guard closed this one itself, so it knows why.
+      const by={...cause(hit,h),reason:hit.reason};delete by.best;
+      record(sourceId,p,h,'popup',by);
     } catch {}
   }
   // A pop-up that opened blank and then navigates.
@@ -862,7 +953,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   }
   async function startTrial(id,site,key,until) {
     await dropTrial(id);
-    const list=Dnr.trial(id,site,key,top), t={site,key,until,rules:[]};
+    const list=Dnr.trial(id,site,key), t={site,key,until,rules:[]};
     if(!list.length && !key.endsWith('|popup')) throw Error('The browser can’t allow this service on its own');
     for(let i=0;i<list.length;i++) t.rules.push(await sessionId());
     if(list.length) await net.updateSessionRules({addRules:list.map((rule,i)=>({id:t.rules[i],...rule}))});
@@ -1115,7 +1206,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     }
     if(internal && ['rules','georgian','fetchList','drop','enable','addLink','removeLink'].includes(m.action)) return changeLists(m);
     if(internal && m.action==='refreshLists') return refreshLists();
-    const next=['styles','info','read','update','rollback'].includes(m.action)?null:normalize(structuredClone(config));
+    const next=['styles','info','read','explain','update','rollback'].includes(m.action)?null:normalize(structuredClone(config));
     if(internal) {
       if(m.action==='info') return info();
       if(m.action==='update' || m.action==='rollback') return update(m.action==='rollback');
@@ -1175,8 +1266,12 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     const test=recentTest(id,site);
     // Rows still waiting for the domain lists to say why they were blocked.
     if(m.action==='read' && [...p.rows.values()].some(r=>!r.reason)) await names();
+    if(m.action==='explain') {
+      await explain(id,p);
+      return {rows:rowsOf(p)};
+    }
     if(m.action==='read') return {site,private:!!tab.incognito,mode:mode(site),blocked:p.blocked,popups:p.popups,cleaned:p.cleaned,
-      rows:[...p.rows.values()].map(r=>r.reason?r:{...r,reason:UNNAMED}),test:test&&{site:test.site,key:test.key,until:test.until,ended:!!test.until&&test.until<=Date.now()},family,exact:!!pref.mode,shared:!!config.families[family]?.mode,types:selected?.types||[],rules:Object.keys(pref.rules),blocks:Object.keys(pref.rules).filter(k=>pref.rules[k]==='block'),
+      rows:rowsOf(p),tried:tried.get(id)?.site===site?[...tried.get(id).keys]:[],test:test&&{site:test.site,key:test.key,until:test.until,ended:!!test.until&&test.until<=Date.now()},family,exact:!!pref.mode,shared:!!config.families[family]?.mode,types:selected?.types||[],rules:Object.keys(pref.rules),blocks:Object.keys(pref.rules).filter(k=>pref.rules[k]==='block'),
       hidden:config.hidden[site]?.length||0,clean:selected?.clean??config.clean,count:pack.count||0,
       // Where the profile and any exceptions come from, when not this host.
       from:rule?.name||'',inherited:Dnr.names(site).slice(1).flatMap(name=>Object.entries(config.sites[name]?.rules||{})
@@ -1204,10 +1299,10 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       case 'test':
         if(!p.rows.has(m.key) || ![30,300,3600,0].includes(m.seconds)) throw Error('Refresh and try again');
         await startTrial(id,site,m.key,m.seconds?Date.now()+1000*m.seconds:0);return {ok:true};
-      case 'undo': await dropTrial(id);return {ok:true};
+      case 'undo': if(test) giveUp(id,site,test.key);await dropTrial(id);return {ok:true};
       case 'keep':
         if(!test) throw Error('That trial ended more than 10 minutes ago. Try it again.');
-        pref.rules[test.key]='allow';next.sites[site]=pref;await dropTrial(id);break;
+        pref.rules[test.key]='allow';next.sites[site]=pref;await dropTrial(id);tried.get(id)?.keys.delete(test.key);break;
       case 'block':
         if(pref.rules[m.key]!=='allow') throw Error('Select a saved exception');
         pref.rules[m.key]='block';next.sites[site]=pref;break;
@@ -1221,7 +1316,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   let queue=Promise.resolve();
   api.runtime.onMessage.addListener((m,sender)=>{
     const run=()=>handle(m,sender).catch(e=>({error:e.message}));
-    if(['read','styles','info','update','rollback','filters','fetchList','drop','enable','rules','georgian','refreshLists','pass','addLink','removeLink'].includes(m?.action)) return run();
+    if(['read','explain','styles','info','update','rollback','filters','fetchList','drop','enable','rules','georgian','refreshLists','pass','addLink','removeLink'].includes(m?.action)) return run();
     queue=queue.then(run,run);return queue;
   });
   api.runtime.onInstalled.addListener(()=>whenReady(()=>changing(()=>sync()).catch(e=>console.error('Rules not updated',e))));

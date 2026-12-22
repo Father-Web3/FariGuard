@@ -104,11 +104,20 @@ test('a subdomain with its own profile is left out of its domain profile',()=>{
   assert.deepEqual(offSub.condition.excludedTopDomains,['www.shop.test']);
 });
 
-test('without topDomains, rules scope to the requesting frame',()=>{
-  const config={...structuredClone(Engine.defaults),sites:{'news.test':{mode:'maximum',rules:{}}}};
-  const rule=Dnr.settings(config,{top:false}).find(r=>r.condition.domainType);
-  assert.deepEqual(rule.condition.initiatorDomains,['news.test']);
-  assert.equal(rule.condition.topDomains,undefined);
+test('settings scope to the site in the address bar, never to the frame that asks',()=>{
+  const config={...structuredClone(Engine.defaults),clean:true,sites:{'news.test':{mode:'maximum',rules:{'cdn.test|script':'allow'}},'off.test':{mode:'off',rules:{}}},
+    families:{'shop.test':{mode:'strict'}}};
+  const out=Dnr.settings(config);
+  assert.ok(out.every(r=>!r.condition.initiatorDomains && !r.condition.excludedInitiatorDomains));
+  assert.deepEqual([...new Set(out.flatMap(r=>r.condition.topDomains||[]))].sort(),['news.test','off.test','shop.test']);
+});
+
+test('the workflows test the oldest Chrome the manifest allows',()=>{
+  const oldest=JSON.parse(fs.readFileSync(path.join(src,'manifest.json'),'utf8')).minimum_chrome_version;
+  for(const name of ['chromium.yml','chromium-release.yml']) {
+    const text=fs.readFileSync(path.join(src,'../../.github/workflows',name),'utf8');
+    assert.equal(/CHROME_OLDEST: (\d+)\./.exec(text)?.[1],oldest,name);
+  }
 });
 
 test('trials and malware passes are tab rules',()=>{
@@ -271,24 +280,10 @@ test('the worker checks selector shape without CSS',()=>{
 });
 
 // How Chrome reads a rule, enough to compare it with the filter it came from.
-const chromeMatches=(rule,{url,type,site})=>{
-  const c=rule.condition, host=new URL(url).hostname, under=(list,h)=>list.some(d=>h===d || h.endsWith('.'+d));
-  if(c.resourceTypes?!c.resourceTypes.includes(type):c.excludedResourceTypes?c.excludedResourceTypes.includes(type):type==='main_frame') return false;
-  if(c.requestDomains && !under(c.requestDomains,host)) return false;
-  if(c.excludedRequestDomains && under(c.excludedRequestDomains,host)) return false;
-  if(c.initiatorDomains && !under(c.initiatorDomains,site)) return false;
-  if(c.excludedInitiatorDomains && under(c.excludedInitiatorDomains,site)) return false;
-  if(c.regexFilter) return new RegExp(c.regexFilter,c.isUrlFilterCaseSensitive?'':'i').test(url);
-  if(c.urlFilter) {
-    const body=c.urlFilter.replace(/^\|\|/,'\x01').replace(/^\|/,'\x02').replace(/\|$/,'\x03').split('')
-      .map(ch=>ch==='\x01'?'^[a-z]+://([^/?#]*\\.)?':ch==='\x02'?'^':ch==='\x03'?'$':ch==='*'?'.*':ch==='^'?'(?:[^A-Za-z0-9_.%-]|$)':ch.replace(/[.+?${}()[\]\\/|]/g,'\\$&')).join('');
-    return new RegExp(body,c.isUrlFilterCaseSensitive?'':'i').test(url);
-  }
-  return true;
-};
+const {matches:chromeMatches,winner}=require('./model.js');
 const acts=(text,request)=>{
-  const out=rules(text), all=[...out.rules,...out.documents].filter(r=>chromeMatches(r,{site:'news.test',type:'script',...request}));
-  return all.sort((a,b)=>b.priority-a.priority)[0]?.action.type;
+  const out=rules(text);
+  return winner([...out.rules,...out.documents],{site:'news.test',type:'script',...request})?.action.type;
 };
 
 test('a filter that only excludes types never stops a page visit',()=>{

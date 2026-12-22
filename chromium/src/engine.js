@@ -90,18 +90,20 @@ const Engine = (() => {
     }
     // passed: the person chose Continue anyway for this host in this tab.
     // That skips only the malware decision; every other protection runs.
+    // A decision carries its kind and, from a filter list, the filter itself,
+    // so Fix this site can name what blocked something.
     function decide(d,site,mode,h=host(d.url),passed=false) {
       if(!h || !site || mode==='off') return null;
       if(d.type==='main_frame') {
         // A known malware site gets a warning page instead of loading.
         if(!passed && risky(h) && !suffix(h,allow) && config.sites[site]?.rules?.[h+'|main_frame']!=='allow')
-          return {cancel:true,warn:true,danger:true,reason:'Malware site · URLhaus'};
+          return {cancel:true,warn:true,danger:true,reason:'Malware site · URLhaus',kind:'malware'};
         // Only an explicit document filter can stop a page request. The
         // user must enable this independently of popup and redirect checks.
         if(config.documents && d.method==='GET' && !permits(h,d.type,site)) {
           const rule=extra?.match(d,site,h);
           if((rule?.all || rule?.yes?.includes('main_frame')) && !rule.allow) {
-            return {cancel:true,reason:rule.name+' · document filter'};
+            return {cancel:true,reason:rule.name+' · document filter',kind:'list',rule};
           }
         }
         if((profile(site)?.clean ?? config.clean) && d.method==='GET') {
@@ -114,42 +116,43 @@ const Engine = (() => {
       const prefs=config.sites[site];
       const exception=prefs?.rules?.[h+'|'+d.type];
       if(exception==='allow') return null;
-      const deny=reason=>({cancel:true,reason});
-      if(exception==='block') return deny('Site rule');
+      const deny=(reason,kind,rule)=>({cancel:true,reason,kind,rule});
+      if(exception==='block') return deny('Site rule','site');
       if(suffix(h,allow)) return null;
-      if(suffix(h,block)) return deny('Your blocklist');
-      if(!passed && risky(h)) return {...deny('Malware site · URLhaus'),danger:true};
+      if(suffix(h,block)) return deny('Your blocklist','mine');
+      if(!passed && risky(h)) return {...deny('Malware site · URLhaus','malware'),danger:true};
       // A redirect is a navigation, never an ordinary subresource.
       const matched=d.type==='redirect'?null:extra?.match(d,site,h);
       if(matched?.substitute && !matched.allow && d.method==='GET' &&
          !['websocket','popup','redirect'].includes(d.type)) {
-        return {redirectUrl:matched.substitute,reason:matched.name+' · local substitute'};
+        return {redirectUrl:matched.substitute,reason:matched.name+' · local substitute',kind:'substitute',rule:matched};
       }
       const listBlock=matched && !matched.allow;
       if(!listBlock && h===site && !d.thirdParty && !/\/(?:pagead|gampad|adsbygoogle|prebid)/i.test(d.url)) return null;
       if(!matched?.allow) {
         const reason=listBlock?matched.name+' · filter':suffix(h,builtin)?'Ad or tracker domain':suffix(h,pack)?'HaGeZi Light':'';
         if(reason) {
+          const rule=listBlock?matched:undefined;
           if(d.type==='script' && d.method==='GET' && standIns) {
             const redirectUrl=standIns.find(h,d.url);
-            if(redirectUrl) return {redirectUrl,reason:'Local compatibility script'};
+            if(redirectUrl) return {redirectUrl,reason:'Local compatibility script',kind:'standin',rule};
           }
-          return deny(reason);
+          return deny(reason,rule?'list':'server',rule);
         }
       }
       if(d.type==='popup' || d.type==='redirect') return null;
       if(!matched?.allow && /^(?:https?:\/\/[^/]+)\/(?:pagead\/|gampad\/ads(?:\?|$)|adsbygoogle\.js\b|prebid(?:\.min)?\.js\b)/i.test(d.url))
-        return deny('Ad resource');
+        return deny('Ad resource','address');
       if(d.thirdParty) {
         const flags=d.urlClassification?.thirdParty || [];
-        if(flags.some(x=>trackers.has(x))) return deny('Firefox tracker match');
-        if(config.fonts && d.type==='font') return deny('External font');
-        if(mode==='maximum') return deny('Maximum · third party');
-        if(mode==='streaming' && ['ping','beacon','object'].includes(d.type)) return deny('Streaming · third party');
-        if(mode==='custom' && profile(site)?.types?.includes(d.type)) return deny('Custom · third party');
+        if(flags.some(x=>trackers.has(x))) return deny('Firefox tracker match','tracker');
+        if(config.fonts && d.type==='font') return deny('External font','font');
+        if(mode==='maximum') return deny('Maximum · third party','profile');
+        if(mode==='streaming' && ['ping','beacon','object'].includes(d.type)) return deny('Streaming · third party','profile');
+        if(mode==='custom' && profile(site)?.types?.includes(d.type)) return deny('Custom · third party','profile');
         if(mode==='strict') {
-          if(flags.includes('any_strict_tracking')) return deny('Strict tracker match');
-          if(['sub_frame','beacon','ping','object','script'].includes(d.type)) return deny('Strict · third party');
+          if(flags.includes('any_strict_tracking')) return deny('Strict tracker match','profile');
+          if(['sub_frame','beacon','ping','object','script'].includes(d.type)) return deny('Strict · third party','profile');
         }
       }
       return null;

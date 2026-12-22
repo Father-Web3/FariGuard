@@ -13,7 +13,7 @@ const help={
 const types={script:'Scripts',sub_frame:'Frames',image:'Images',media:'Media',font:'Fonts',
   xmlhttprequest:'API calls',websocket:'WebSockets',beacon:'Beacons',ping:'Pings',object:'Plug-ins'};
 // Blocked rows can also show page visits, popups and redirects.
-const labels={...types,main_frame:'Page visits',popup:'Popups',redirect:'Redirects'};
+const labels={...types,main_frame:'Page visits',popup:'Popups',stylesheet:'Stylesheets',csp_report:'Error reports',webtransport:'WebTransport',webbundle:'Bundles',other:'Other requests'};
 let id,site,saved={};
 // Site profiles are a radio group of buttons.
 const modes=[...document.querySelectorAll('#modes [data-mode]')];
@@ -100,6 +100,43 @@ async function pageTab() {
   return others.find(t=>!!t.incognito===!!tab?.incognito)||others[0]||tab;
 }
 android.then(yes=>{if(yes) document.body.classList.add('mobile');});
+// What blocked a row: each list or setting, with the filter or domain in it.
+// The browser doesn't say which one it used, so most are a best match.
+function causes(parent,row) {
+  for(const {kind,list,filter,best} of row.by) {
+    const line=text(parent,'','small');line.className='cause';
+    line.append((kind==='standin'?'Replaced by a local stand-in':kind==='substitute'?'Replaced by an empty copy':'')||(best?'Best match':list));
+    if(list && (best || kind==='substitute')) line.append(' · '+list);
+    if(filter) text(line,filter,'code');
+  }
+  if(!row.by.length) text(parent,row.missing?'A filter that looks at the whole address. Refresh the page to see which one: Fari Guard doesn’t keep addresses.':
+    row.named?'No filter here matches. Another extension may have blocked it.':row.reason,'small');
+}
+// Fix this site: everything blocked here, the most likely cause first.
+function showRows(data,rows) {
+  const place=$('rows'), busy=!!data.test && !data.test.ended;
+  place.replaceChildren();
+  if(!rows.length) {text(place,'No blocked requests recorded on this page.');return;}
+  // A request that no filter here matches wasn't blocked by Fari Guard, as far
+  // as it can tell, so allowing it here wouldn't help.
+  const ranked=Causes.rank(rows.map(r=>r.named && !r.by.length?{...r,by:[{kind:'other',list:'',filter:''}],none:true}:r),data);
+  if(!ranked[0].likely) text(place,'Nothing here stands out. Pages rarely need what’s below. If this one is broken, try them from the top, or set the profile to Off to see if Fari Guard is the cause.').className='note';
+  for(const [i,{row,likely,why,tried}] of ranked.entries()) {
+    if(i===1 && ranked[0].likely) text(place,'Also blocked','h3');
+    const item=text(place,'','div');item.className=likely?'row likely':'row';
+    const detail=text(item,'','div');
+    if(likely) text(detail,'Most likely cause','em');
+    text(detail,row.host,'b');
+    text(detail,(labels[row.type]||row.type)+' × '+row.count+(tried?' · Tried already':''),'small');
+    causes(detail,row.none?{...row,by:[]}:row);
+    if(why) text(detail,why,'span');
+    if(!row.none) text(detail,Causes.effect(row,site),'small').className='effect';
+    const b=button(item,'Try',()=>change('test',{key:row.key,seconds:Number($('duration').value)}));
+    b.disabled=busy;b.setAttribute('aria-label','Try '+row.host+', '+(labels[row.type]||row.type));
+    if(likely) b.className='primary';
+  }
+  if(rows.some(r=>r.by.some(b=>b.best))) text(place,'The browser doesn’t say which filter blocked a request. Best match is the filter in use that fits it. If several fit, the browser may have used another.').className='hint';
+}
 async function load() {
   const tab=await pageTab();
   if(!web(tab)) throw Error('Fari Guard isn’t available on this page. Open a regular website and try again.');
@@ -153,16 +190,11 @@ async function load() {
       button(t,'Keep on site',()=>change('keep')).disabled=locked;button(t,'Undo',()=>change('undo'));
     }
   }
-  if(!data.rows.length) text($('rows'),'No blocked requests recorded on this page.');
-  const priority=['media','sub_frame','xmlhttprequest','script'];
-  const score=r=>priority.includes(r.type)?priority.indexOf(r.type):9;
-  for(const row of data.rows.sort((a,b)=>score(a)-score(b)||b.count-a.count)) {
-    const item=text($('rows'),'','div');item.className='row';
-    const detail=text(item,'','div');text(detail,row.host,'b');
-    text(detail,(labels[row.type]||row.type)+' × '+row.count+' · '+row.reason,'small');
-    const b=button(item,'Try',()=>change('test',{key:row.key,seconds:Number($('duration').value)}));
-    b.disabled=!!data.test && !data.test.ended;
-  }
+  // Finding the filters takes a moment, so the rest of the popup doesn't wait.
+  if(data.rows.some(r=>!r.named)) {
+    text($('rows'),'Looking up what blocked each one…').className='hint';
+    send('explain').then(r=>showRows(data,r.rows),()=>showRows(data,data.rows));
+  } else showRows(data,data.rows);
   if(data.rules.length || data.inherited?.length) text($('saved'),'Saved exceptions','h3');
   for(const k of data.rules) {
     const item=text($('saved'),'','div');item.className='row';

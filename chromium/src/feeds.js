@@ -91,6 +91,14 @@ const Feeds=(()=>{
   const known=(saved,name)=>Object.hasOwn(catalog,name) || linked(saved,name);
   const active=saved=>[...Object.keys(catalog),...Object.keys(saved.links||{}).filter(n=>linked(saved,n))]
     .filter(name=>current(saved,name));
+  // How Fix this site names a list, and what kind of list it is: the person's
+  // own filters, one added by link, one that removes parts of pages (cookie
+  // notices, social buttons, annoyances), one against trackers, or one
+  // against ads.
+  const groups={ads:'ads',privacy:'privacy',cookies:'annoyance',social:'annoyance',annoyances:'annoyance',regions:'ads'};
+  const described=new Map([['Personal',{label:'My filters',kind:'mine'}],['Georgian',{label:'Georgian filters',kind:'ads'}],
+    ...Object.entries(catalog).map(([name,{label,group}])=>[name,{label,kind:groups[group]}])]);
+  const about=(saved,name)=>described.get(name)||{label:saved.links?.[name]?.title||'A list added by link',kind:'linked'};
   // List links may redirect only once Chrome upgrades Fari Guard's own requests
   // to HTTPS, so no step of a redirect can go out in the clear.
   let redirects=false;
@@ -354,7 +362,7 @@ const Feeds=(()=>{
     const updated=fresh.filter(n=>!weak.includes(n));
     return {index,next,errors,updated};
   }
-  return {build,restore,facts,checkPersonal,report,edit,refresh,readBase,install,active,readMalware,downloadMalware,upgrade,
+  return {build,restore,facts,about,checkPersonal,report,edit,refresh,readBase,install,active,readMalware,downloadMalware,upgrade,
     sources,current,useCompiler,followRedirects,readLink,linkAddress,bundled:Object.freeze({...bundled}),MAX_LINKS};
 })();
 if(typeof module!=='undefined') module.exports=Feeds;
