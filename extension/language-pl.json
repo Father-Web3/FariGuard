@@ -410,5 +410,13 @@
   "{list}: {added} added, {removed} removed": "{list}: dodane {added}, usunięte {removed}",
   "Not taken from the file: {names}": "Pominięte z pliku: {names}",
   "The files of Fari Guard were replaced, but the browser still runs part of the old version. Restart Fari Guard to finish. This page will close.": "Pliki Fari Guard zostały zastąpione, ale przeglądarka nadal uruchamia część starej wersji. Uruchom Fari Guard ponownie, aby dokończyć. Ta strona zostanie zamknięta.",
-  "Restart Fari Guard": "Uruchom Fari Guard ponownie"
+  "Restart Fari Guard": "Uruchom Fari Guard ponownie",
+  "{n} hidden items": {
+    "one": "{n} ukryty element",
+    "few": "{n} ukryte elementy",
+    "many": "{n} ukrytych elementów",
+    "other": "{n} ukrytego elementu"
+  },
+  "Show again": "Pokaż ponownie",
+  "The item is back. Reload the page to see it.": "Element wrócił. Odśwież stronę, aby go zobaczyć."
 }

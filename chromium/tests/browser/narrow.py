@@ -37,7 +37,7 @@ def judge(width, page, cut):
     check(not cut, f'{page} at {width} px: nothing is cut off in any language' + ''.join(f'\n     {code}: {"; ".join(what)}' for code, what in cut.items()))
 
 
-storage = {'config': {'autoDefault': True, 'auto': False, 'hidden': {'news.test': ['#a']}, 'sites': {'news.test': {'mode': 'strict', 'rules': {'cdn.taboola.com|script': 'allow'}}}}}
+storage = {'config': {'autoDefault': True, 'auto': False, 'hidden': {'news.test': ['#a', 'body > ' + ' > '.join(f'article:nth-of-type({n})' for n in range(1, 13))]}, 'sites': {'news.test': {'mode': 'strict', 'rules': {'cdn.taboola.com|script': 'allow'}}}}}
 pages = {'news.test/': '<title>News</title><script src="https://cdn.taboola.com/a.js"></script><script src="https://ads.doubleclick.net/b.js"></script>', 'fari-guard-check.adjarabet.top/': 'x'}
 
 with Chrome(pages, storage=storage) as chrome:

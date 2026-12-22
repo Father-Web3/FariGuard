@@ -410,5 +410,13 @@
   "{list}: {added} added, {removed} removed": "{list}: добавится {added}, удалится {removed}",
   "Not taken from the file: {names}": "Не берётся из файла: {names}",
   "The files of Fari Guard were replaced, but the browser still runs part of the old version. Restart Fari Guard to finish. This page will close.": "Файлы Fari Guard заменены, но браузер всё ещё выполняет часть старой версии. Перезапустите Fari Guard, чтобы завершить обновление. Эта страница закроется.",
-  "Restart Fari Guard": "Перезапустить Fari Guard"
+  "Restart Fari Guard": "Перезапустить Fari Guard",
+  "{n} hidden items": {
+    "one": "{n} скрытый элемент",
+    "few": "{n} скрытых элемента",
+    "many": "{n} скрытых элементов",
+    "other": "{n} скрытых элементов"
+  },
+  "Show again": "Показать снова",
+  "The item is back. Reload the page to see it.": "Элемент возвращён. Обновите страницу, чтобы увидеть его."
 }

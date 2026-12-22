@@ -116,7 +116,7 @@ async function run(action,extras={}) {
   if(key) waiting[key]--;
   apply(r,action);
   if(action==='update' && r.unchanged) note(Lang.join(t('Domain list checked.'),t('The malware list wasn’t updated: {why}.',{why:Lang.why(r.unchanged)})));
-  else if(action!=='info') note(t({update:'Domain list checked.',rollback:'Built-in domain list restored.',forget:'Site reset.',flag:'Saved.'}[action]||'Settings saved.'));
+  else if(action!=='info') note(t({update:'Domain list checked.',rollback:'Built-in domain list restored.',forget:'Site reset.',show:'The item is back. Reload the page to see it.',flag:'Saved.'}[action]||'Settings saved.'));
 }
 // Another Settings tab, or the toolbar button, changed something: show it.
 async function follow(changed) {
@@ -129,6 +129,24 @@ async function follow(changed) {
 }
 browser.runtime.onMessage.addListener(m=>{if(['config','filters'].includes(m?.changed)) follow(m.changed);});
 const profiles={balanced:'Balanced profile',streaming:'Streaming profile',strict:'Strict profile',maximum:'Maximum profile',custom:'Custom profile',off:'Protection off'};
+// The items hidden by hand on a site, the newest first. They are drawn when
+// someone opens them.
+const unfolded=new Set();
+const readable=selector=>selector.replace(/^body > /,'').replace(/:nth-of-type\((\d+)\)/g,' $1').replaceAll(' > ',' › ');
+function hiddenItems(site,list,parent) {
+  const box=el('details','',parent);
+  el('summary',Lang.count(list.length,'{n} hidden item','{n} hidden items'),box);
+  const draw=()=>{for(const selector of [...list].reverse()) {
+    const line=el('div','',box);el('code',readable(selector),line).title=selector;
+    el('button',t('Show again'),line).onclick=()=>run('show',{site,selector});
+  }};
+  if(box.open=unfolded.has(site)) draw();
+  box.ontoggle=()=>{
+    if(box.open===unfolded.has(site)) return;
+    if(box.open) {unfolded.add(site);draw();}
+    else {unfolded.delete(site);box.replaceChildren(box.firstChild);}
+  };
+}
 function sites(config) {
   $('sites').replaceChildren();
   const names=[...new Set([...Object.keys(config.sites),...Object.keys(config.hidden)])].sort();
@@ -140,6 +158,7 @@ function sites(config) {
     const mode=family?config.families[name].mode:config.sites[name]?.mode;
     el('small',t(profiles[mode]||mode||'Hidden elements and exceptions'),label);
     el('button',t('Reset'),row).onclick=()=>{if(confirm(t('Reset settings for {site}?',{site:name}))) run('forget',{site:name,family});};
+    if(!family && config.hidden[name]?.length) hiddenItems(name,config.hidden[name],row);
   }
 }
 // Each switch saves only itself, and only once Settings has loaded.

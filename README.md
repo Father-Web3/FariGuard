@@ -74,7 +74,7 @@ Chrome and Edge don't tell an extension which filter blocked a request. There, F
 
 ### Hide something by hand
 
-Click **Hide an element**, then click the thing you want gone. Press Escape to cancel. **Undo hide** brings back the last thing you hid on that site.
+Click **Hide an element**, then click the thing you want gone. Press Escape to cancel. **Undo hide** brings back the last thing you hid on that site. To bring back an older one, open **Settings → Saved sites**, open the site's hidden items and click **Show again**.
 
 ### Turn on more filter lists
 

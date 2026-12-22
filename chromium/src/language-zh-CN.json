@@ -390,5 +390,8 @@
   "{list}: {added} added, {removed} removed": "{list}：添加 {added} 个，移除 {removed} 个",
   "Not taken from the file: {names}": "未从文件中采用：{names}",
   "The files of Fari Guard were replaced, but the browser still runs part of the old version. Restart Fari Guard to finish. This page will close.": "Fari Guard 的文件已被替换，但浏览器仍在运行旧版本的一部分。请重新启动 Fari Guard 以完成更新。此页面将关闭。",
-  "Restart Fari Guard": "重新启动 Fari Guard"
+  "Restart Fari Guard": "重新启动 Fari Guard",
+  "{n} hidden items": "{n} 个隐藏的元素",
+  "Show again": "重新显示",
+  "The item is back. Reload the page to see it.": "元素已恢复。重新加载页面即可看到。"
 }

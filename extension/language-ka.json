@@ -390,5 +390,8 @@
   "{list}: {added} added, {removed} removed": "{list}: დაემატება {added}, წაიშლება {removed}",
   "Not taken from the file: {names}": "ფაილიდან არ აიღება: {names}",
   "The files of Fari Guard were replaced, but the browser still runs part of the old version. Restart Fari Guard to finish. This page will close.": "Fari Guard-ის ფაილები შეიცვალა, მაგრამ ბრაუზერში ნაწილობრივ ისევ ძველი ვერსია მუშაობს. დასასრულებლად გადატვირთეთ Fari Guard. ეს გვერდი დაიხურება.",
-  "Restart Fari Guard": "Fari Guard-ის გადატვირთვა"
+  "Restart Fari Guard": "Fari Guard-ის გადატვირთვა",
+  "{n} hidden items": "{n} დამალული ელემენტი",
+  "Show again": "ისევ ჩვენება",
+  "The item is back. Reload the page to see it.": "ელემენტი დაბრუნდა. მის სანახავად გვერდი თავიდან ჩატვირთეთ."
 }

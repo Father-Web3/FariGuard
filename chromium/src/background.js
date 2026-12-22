@@ -1385,6 +1385,12 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
         setDomains(next,domains(m.block),domains(m.allow));
         await save(next);return info();
       }
+      // One hidden item comes back, whatever else changed since the page loaded.
+      if(m.action==='show') {
+        const left=(next.hidden[m.site]||[]).filter(s=>s!==m.selector);
+        if(left.length) next.hidden[m.site]=left; else delete next.hidden[m.site];
+        await save(next);return info();
+      }
       if(m.action==='forget') {
         if(m.family) delete next.families[m.site];
         else {delete next.sites[m.site];delete next.hidden[m.site];}

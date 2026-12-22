@@ -186,6 +186,12 @@ input[type=checkbox].switch:disabled{opacity:.5;cursor:default}
 .two textarea{margin-top:6px}
 #sites .row{padding:11px 18px;font-size:13px}
 #sites .row:first-child{border-top:0}
+#sites .row{align-items:flex-start;flex-wrap:wrap}
+#sites .row > div{flex:1;min-width:0}
+#sites details{flex:1 0 100%}
+#sites summary{cursor:pointer;font-size:12px;color:var(--muted)}
+#sites details div{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 0}
+#sites code{min-width:0}
 #sites:empty::before,#sites .none{display:block;padding:16px 18px;color:var(--muted)}
 .banner{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:0 0 20px;padding:12px 16px;border-radius:12px;border:1px solid var(--amber);background:color-mix(in srgb,var(--amber) 12%,var(--surface))}
 .banner .said{flex:1 1 300px;min-width:0;font-size:13px}.banner ul{margin:8px 0 0;padding-left:18px;overflow-wrap:anywhere}.banner .first{color:var(--red);font-weight:650}.banner .actions{margin:0}
