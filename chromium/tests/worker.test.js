@@ -54,8 +54,8 @@ function profile() {
         isRegexSupported:async()=>({isSupported:true})},
       alarms:{clear:async()=>{},create:name=>{p.alarms.push(name);},onAlarm:event('alarm')},
       action:{setBadgeText:async()=>{},setBadgeBackgroundColor:async()=>{}},
-      webRequest:{onErrorOccurred:event('error'),onBeforeRedirect:event('redirect')},
-      webNavigation:{onCommitted:event('commit'),onCreatedNavigationTarget:event('new'),onBeforeNavigate:event('before')},
+      webRequest:{onErrorOccurred:event('error'),onBeforeRedirect:event('redirect'),onBeforeRequest:event('request')},
+      webNavigation:{onCommitted:event('commit'),onCreatedNavigationTarget:event('new')},
       tabs:{onCreated:event('created'),onRemoved:event('closed'),get:async id=>({id,active:true,url:p.url}),remove:async id=>{p.removed.push(id);}},
       scripting:{insertCSS:async()=>{}}
     };
@@ -417,26 +417,31 @@ test('once the browser stopped the worker, only filters for a whole host are sti
 });
 
 // The order of events in Chrome 145, 159 and 161 for window.open('about:blank')
-// with an address set later: the new tab, a navigation to about:blank, then
-// the one to the address.
+// with an address set later: the new tab, a commit of about:blank, then the
+// request, which names the page that made it, and its commit. by: 'page', the
+// 'person' in the address bar, or 'worker' for a site whose own service worker
+// answers, where Chrome reports no request.
 const popups=async()=>{
   const p=profile(), w=p.start();
   const start=()=>w.listeners.commit({tabId:1,frameId:0,url:'https://news.test/',documentId:'news'});
   await w.send('info');start();await w.settled();
-  const go=async(url,worker=w)=>{
-    p.url=url==='about:blank'?undefined:url;
-    worker.listeners.before({tabId:9,frameId:0,url});worker.listeners.commit({tabId:9,frameId:0,url,documentId:url});await worker.settled();
+  const go=async(url,worker=w,by='page')=>{
+    const tab={tabId:9,frameId:0,url};
+    p.url=/^http/.test(url)?url:undefined;
+    if(p.url && by!=='worker') worker.listeners.request({...tab,type:'main_frame',...(by==='page'?{initiator:'https://news.test'}:{})});
+    await worker.settled();
+    worker.listeners.commit({...tab,documentId:url,transitionType:'link',transitionQualifiers:by==='person'?['from_address_bar']:[]});await worker.settled();
   };
-  const open=async(url='about:blank')=>{w.listeners.new({tabId:9,sourceTabId:1,url});await w.settled();await go('about:blank');};
+  const open=async(url='about:blank')=>{w.listeners.new({tabId:9,sourceTabId:1,url});await w.settled();await go(url||'about:blank');};
   return {p,w,go,open};
 };
 test('a pop-up that opens blank and then goes to an ad site closes',async()=>{
-  for(const first of ['about:blank','']) {
+  for(const first of ['about:blank','','about:blank#x','about:blank?x']) for(const by of ['page','worker']) {
     const {p,w,go,open}=await popups();
     await open(first);
     assert.deepEqual(p.removed,[],'blank so far');
-    await go('https://doubleclick.net/');
-    assert.deepEqual(p.removed,[9]);
+    await go('https://doubleclick.net/',w,by);
+    assert.deepEqual(p.removed,[9],first+' '+by);
     const {popups:count,rows}=await w.read('https://news.test/');
     assert.equal(count,1);assert.deepEqual(rows.map(r=>r.key),['doubleclick.net|popup']);
   }
@@ -448,6 +453,42 @@ test('it closes too when Chrome stopped the worker while it was blank',async()=>
   const next=p.start();
   await go('https://doubleclick.net/',next);
   assert.deepEqual(p.removed,[9]);
+});
+test('a blank pop-up stays when the person goes to an ad site in it',async()=>{
+  const {p,w,go,open}=await popups();
+  await open();await go('https://doubleclick.net/',w,'person');
+  assert.deepEqual(p.removed,[]);
+});
+test('a blank pop-up to a site on the warning list closes, also once Chrome shows the warning page',async()=>{
+  const url='https://malware-site.test/', {p,w,open}=await popups();
+  await open();
+  p.url='chrome-extension://ext/blocked.html#'+url;
+  w.listeners.request({tabId:9,frameId:0,url,type:'main_frame',initiator:'https://news.test'});await w.settled();
+  assert.deepEqual(p.removed,[9]);
+  await open();
+  p.url='chrome-extension://ext/blocked.html#https://other.test/';
+  w.listeners.request({tabId:9,frameId:0,url,type:'main_frame',initiator:'https://news.test'});await w.settled();
+  assert.deepEqual(p.removed,[9],'the warning page of another address');
+});
+test('what is saved about blank pop-ups never comes back once used, closed, too old or damaged',async()=>{
+  const {p,w,go,open}=await popups(), wait=()=>new Promise(done=>setTimeout(done,350));
+  const kept=()=>p.kept.targets.map(([id])=>id);
+  await open();assert.deepEqual(kept(),[9]);
+  await go('https://shop.test/');assert.deepEqual(kept(),[],'used');
+  await wait();assert.deepEqual(kept(),[],'also after the other parts were saved');
+  await go('https://doubleclick.net/',p.start());assert.deepEqual(p.removed,[]);
+  await open();w.listeners.closed(9);await w.settled();assert.deepEqual(kept(),[],'the tab closed');
+  await open();w.listeners.closed(1);await w.settled();assert.deepEqual(kept(),[],'its opener closed');
+  w.listeners.commit({tabId:1,frameId:0,url:'https://news.test/',documentId:'news'});await w.settled();await wait();
+  // Only a complete, fresh record of the same page counts.
+  const good={id:1,docId:'news',until:Date.now()+2000};
+  for(const [targets,closes] of [[[[9,good]],[9]],[[[9,{...good,until:Date.now()-1}]],[]],[[[9,{...good,docId:'other'}]],[]],[[[9,{...good,id:2}]],[]],
+    [[[9,{id:1,docId:'news'}]],[]],[[null,7,[9],[9,null],['9',good]],[]],['x',[]],[{a:1},[]],[null,[]]]) {
+    p.kept.targets=targets;p.removed.length=0;
+    const next=p.start();
+    await go('https://doubleclick.net/',next);
+    assert.deepEqual(p.removed,closes,JSON.stringify(targets));
+  }
 });
 test('a blank pop-up stays when it goes to a normal site, also when that leaves for an ad site later',async()=>{
   const {p,go,open}=await popups();
@@ -493,4 +534,11 @@ test('a packaged list is searched without the $badfilter lines of My filters, a 
   assert.deepEqual(by['bundled-ad.test|image'],[['ads','EasyList','||bundled-ad.test^',true]]);
   assert.deepEqual(by['linked-ad.test|image'],[['linked','Linked','||linked-ad.test^',true]]);
   assert.deepEqual(by['gone.test|image'],[]);
+});
+
+test('the manifest asks for exactly these permissions',()=>{
+  const {permissions,host_permissions,optional_permissions,optional_host_permissions}=JSON.parse(text('manifest.json'));
+  assert.deepEqual(permissions,['declarativeNetRequest','storage','unlimitedStorage','alarms','webNavigation','webRequest','scripting']);
+  assert.deepEqual(host_permissions,['<all_urls>']);
+  assert.deepEqual([optional_permissions,optional_host_permissions],[undefined,undefined]);
 });

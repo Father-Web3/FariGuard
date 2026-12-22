@@ -24,6 +24,8 @@ PAGES = {'news.test/': OPENER, 'off.test/': OPENER, 'popads.net/home': OPENER, '
          # Signing in: a page of the service, then back to the site, which tells its opener and closes itself.
          'accounts.test/authorize': '<!doctype html><script>setTimeout(()=>{location="https://news.test/callback?code=1"},100)</script>',
          'news.test/callback': '<!doctype html><script>opener.postMessage("signed in","*");close()</script>'}
+PAGES['push.test/'] = '<!doctype html><title>Push</title>push'
+PAGES['push.test/worker.js'] = ('text/javascript', "oninstall=()=>skipWaiting();onfetch=e=>e.respondWith(new Response('ad',{headers:{'content-type':'text/html'}}))")
 for host in ('popads.net', 'popcash.net', 'adsterra.com', 'exoclick.com'):
     PAGES[host + '/*'] = '<!doctype html><title>Ad</title>ad'
 
@@ -43,8 +45,11 @@ def form(target):
 GO = 'w.location=AD'
 WRITTEN = "const w=window.open('');w.document.write('<title>Written</title><p>Report</p>');w.document.close()"
 OPENS_BLANK = {
-    'in the same moment': blank(GO, None), 'after 0 ms': blank(GO, 0), 'after 30 ms': blank(GO), 'after 500 ms': blank(GO, 500), 'after 2 seconds': blank(GO, 2000),
+    'in the same moment': blank(GO, None), 'after 0 ms': blank(GO, 0), 'after 30 ms': blank(GO), 'after 500 ms': blank(GO, 500), 'after a second': blank(GO, 1000),
+    'opened with about:blank#x': blank(GO, open="window.open('about:blank#x')"), 'opened with about:blank?x': blank(GO, open="window.open('about:blank?x')"),
+    'opened with a javascript: address': "window.open('javascript:location=\"'+AD+'\"')",
     'opened without an address': blank(GO, open='window.open()'), 'opened with an empty address': blank(GO, open="window.open('')"),
+    'to a site on the warning list': blank("w.location='http://fari-guard-check.adjarabet.top/'"),
     'cut off from its opener': blank('w.opener=null;' + GO), 'with location.replace': blank('w.location.replace(AD)'),
     'opened again by its name': blank("window.open(AD,'one')", open="window.open('about:blank','one')"),
     'a form posts to it': blank(form('two'), open="window.open('about:blank','two')"),
@@ -55,12 +60,16 @@ OPENS_BLANK = {
 }
 STRAIGHT = {
     'window.open': 'window.open(AD)', 'window.open, noopener': "window.open(AD,'_blank','noopener')", 'a window of its own': "window.open(AD,'_blank','width=400,height=300')",
+    'to a site on the warning list': "window.open('http://fari-guard-check.adjarabet.top/')",
     'a link': link('_blank'), 'a link with rel=opener': link('_blank', "a.rel='opener';"), 'a form': form('_blank'),
 }
 SHOP = "'https://shop.test/x'"
 STAYS = {
     'a link to a normal site': link('_blank').replace('AD', SHOP), 'window.open to a normal site': f'window.open({SHOP})',
     'blank, then a normal site': blank(f'w.location={SHOP}'), 'blank, then a normal site after 2 seconds': blank(f'w.location={SHOP}', 2000),
+    'about:blank#x, then a normal site': blank(f'w.location={SHOP}', open="window.open('about:blank#x')"),
+    'about:blank?x, then a normal site': blank(f'w.location={SHOP}', open="window.open('about:blank?x')"),
+    'a javascript: address that goes to a normal site': "window.open('javascript:location=\"https://shop.test/x\"')",
     'blank, and it stays blank': "window.open('about:blank')", 'a blank window the page writes into': WRITTEN,
     'a print window': "const w=window.open('','_blank','width=300,height=300');w.document.write('<title>Receipt</title>12 GEL');w.document.close();w.print=()=>{};w.focus();w.print()",
     'a PDF': "window.open('/file.pdf')", 'blank, then a PDF the page made': blank("fetch('/file.pdf').then(r=>r.blob()).then(b=>{w.location=URL.createObjectURL(b)})"),
@@ -72,9 +81,8 @@ STAYS = {
     'an ad site’s own pop-up': (AD + 'home', 'window.open(AD)'), 'an ad site’s own pop-up that opens blank': (AD + 'home', blank(GO)),
 }
 UNDECIDED = {
-    'blank for 4 seconds, then an ad site': blank(GO, 4000), 'about:blank#x, then an ad site': blank(GO, open="window.open('about:blank#x')"),
+    'blank for 2 seconds, then an ad site': blank(GO, 2000), 'blank for 4 seconds, then an ad site': blank(GO, 4000),
     'a page made from a blob, then an ad site': "window.open(URL.createObjectURL(new Blob(['<script>location=\"'+AD+'\"<\\/script>'],{type:'text/html'})))",
-    'a javascript: address that goes to an ad site': "window.open('javascript:location=\"'+AD+'\"')",
     'another site that redirects to an ad site': "window.open('https://go.test/?'+AD)", 'blank, then another site, then an ad site': "window.open('about:blank').location='https://hop.test/?'+AD",
     'a page of the same site, then an ad site': "window.open('/hop?'+AD)",
 }
@@ -126,7 +134,7 @@ with Chrome(PAGES, storage=SETTINGS) as chrome:
     middle, _, _ = openers.click('', act=lambda page: page.click('#plain', button='middle'))
     blanks, straight, stays, undecided = (openers.run(cases) for cases in (OPENS_BLANK, STRAIGHT, STAYS, UNDECIDED))
     # The worker stops while the pop-up is still blank.
-    asleep, _, _ = openers.click(blank(GO, 1500))
+    asleep, _, _ = openers.click(blank(GO, 1000))
     chrome.until(lambda: openers.new(asleep)[0])
     time.sleep(.5)  # Chrome stops a worker after 30 quiet seconds, so what it saves within 300 ms is there
     chrome.sleep_worker()
@@ -152,7 +160,7 @@ with Chrome(PAGES, storage=SETTINGS) as chrome:
         check(openers.new(id) == [1, 1], f'stays open: {label}')
     loaded = {address: chrome.hits.count(address) for address in (ALLOWED, OFF, EXCEPTION, 'https://shop.test/x')}
     ads = [chrome.hits.count(ad) for label, (_, ad, _) in stays.items() if 'AD' in str(STAYS[label])]
-    check(list(loaded.values()) == [2, 2, 2, 4] and ads == [1] * 4, f'and each of them loaded its page once ({loaded}, {ads})')
+    check(list(loaded.values()) == [2, 2, 2, 7] and ads == [1] * 4, f'and each of them loaded its page once ({loaded}, {ads})')
     check(openers.new(middle) == [1, 1], 'stays open: a middle click on a link to a normal site')
     check(signing.evaluate('window.got') == 'signed in', 'signing in through a window that opens blank works')
     texts = [p.inner_text('body') for p in chrome.context.pages if p.url == 'about:blank']
@@ -162,6 +170,22 @@ with Chrome(PAGES, storage=SETTINGS) as chrome:
         print(f"NOTE {'stays open' if openers.new(id)[1] else 'closes'}, ad site asked {chrome.hits.count(ad)}: {label}", flush=True)
     asked = sum(any(h == ad for h in chrome.hits) for _, ad, _ in straight.values())
     print(f'NOTE the ad site was asked by {asked} of {len(straight)} pop-ups that went straight there', flush=True)
+
+    # The person goes to an ad site in a blank pop-up, as from the address bar.
+    before = set(chrome.context.pages)
+    id, _, opener = openers.click("window.open('about:blank')")
+    pop_up = chrome.until(lambda: set(chrome.context.pages) - before - {opener}).pop()
+    chrome.context.new_cdp_session(pop_up).send('Page.navigate', {'url': AD + 'typed', 'transitionType': 'address_bar'})
+    chrome.until(lambda: AD + 'typed' in chrome.hits)
+    time.sleep(.5)
+    check(openers.new(id) == [1, 1] and pop_up.title() == 'Ad', 'stays open: a blank pop-up in which the person goes to an ad site')
+
+    # A site whose own service worker answers: Chrome reports no request.
+    chrome.tab('https://push.test/').evaluate("async()=>{await navigator.serviceWorker.register('/worker.js');await navigator.serviceWorker.ready}")
+    chrome.send({'action': 'rules', 'custom': '||push.test^$popup'})
+    id, _, _ = openers.click(blank("w.location='https://push.test/ad'"))
+    ended = time.time() + 5
+    check(closed(id) and 'https://push.test/ad' not in chrome.hits, 'a pop-up that opens blank closes: its site answers from a service worker')
 
     # With the switch off, both kinds stay.
     chrome.send({'action': 'flag', 'key': 'popups', 'value': False})

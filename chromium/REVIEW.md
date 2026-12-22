@@ -63,7 +63,7 @@ Priorities in `dnr.js` follow the order of decisions in Firefox's `engine.js`. A
 | Local stand-in scripts | 1001 | redirect: beats a plain block, loses to any `@@` exception |
 | Link cleaning | 100 / 101 | redirect / allow signed links |
 
-The service worker handles what rules can't: element hiding (`scripting.insertCSS`, user origin), closing pop-ups (`webNavigation`), the blocked count and the Fix this site list (`webRequest.onErrorOccurred` with `ERR_BLOCKED_BY_CLIENT`, read only). Per-tab state goes to `storage.session`, so it survives Chrome stopping the worker. On wake the worker reads a prepared index of the element-hiding and `$popup` lines instead of compiling them, because network rules already live in Chrome. See [Speed in 0.4.3](#speed-in-043).
+The service worker handles what rules can't: element hiding (`scripting.insertCSS`, user origin), closing pop-ups (`webNavigation`, and `webRequest.onBeforeRequest` for the first address of one that opened blank, read only), the blocked count and the Fix this site list (`webRequest.onErrorOccurred` with `ERR_BLOCKED_BY_CLIENT`, read only). Per-tab state goes to `storage.session`, so it survives Chrome stopping the worker. On wake the worker reads a prepared index of the element-hiding and `$popup` lines instead of compiling them, because network rules already live in Chrome. See [Speed in 0.4.3](#speed-in-043).
 
 ## Where to look hardest
 
