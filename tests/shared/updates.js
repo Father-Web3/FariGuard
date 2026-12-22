@@ -72,11 +72,11 @@ module.exports=(test,start)=>{
   });
 
   test('Update: the next right copy follows one with a date far ahead',async t=>{
-    const g=await ready();
-    g.publish(LATER,'ahead');
-    for(const kind of all) await g.update(kind);
-    g.publish(g.now(),'right');
     await each(t,all,async kind=>{
+      const g=await ready();
+      g.publish(LATER,'ahead',[kind]);await g.update(kind);
+      assert.equal(g.copy(kind),'ahead','set up');
+      g.publish(g.now(),'right',[kind]);
       const {error}=await g.update(kind);
       assert.equal(error,undefined);assert.equal(g.copy(kind),'right');
     });
@@ -87,6 +87,13 @@ module.exports=(test,start)=>{
     const g=await start({now,files:packaged(now-DAY),db:{list:bad('HaGeZi Light'),malware:bad('the malware list'),
       filters:{custom:'',off:{},links:{},lists:Object.fromEntries(named.map(k=>[lists[k].name,bad(k)])),dates:Object.fromEntries(named.map(k=>[lists[k].name,now-4*DAY]))}}});
     await each(t,builtIn,kind=>assert.equal(inUse(g,kind),'packaged'));
+  });
+
+  test('daily check: the next right copy follows a built-in one with a date far ahead',async t=>{
+    const now=Date.now(), g=await start({now,files:packaged(LATER,'ahead')});
+    for(const k of builtIn) g.serve[lists[k].url]=lists[k].text(now,hostOf(k,'right'));
+    await g.pass(2*DAY);
+    await each(t,builtIn,kind=>assert.equal(inUse(g,kind),'right'));
   });
 
   test('daily check: a normal copy follows a much longer one, within three days',async t=>{
@@ -118,6 +125,12 @@ module.exports=(test,start)=>{
   });
 
   // ---------- What must stay as it is ----------
+  test('a new version of Fari Guard: its built-in copy follows a longer one from before',async()=>{
+    const now=Date.now(), kinds=builtIn.filter(k=>lists[k].name), g=await start({now,files:packaged(now-DAY),db:{filters:{custom:'',off:{},links:{},
+      lists:Object.fromEntries(kinds.map(k=>[lists[k].name,lists[k].text(now-4*DAY,hostOf(k,'long'),3000)])),dates:Object.fromEntries(kinds.map(k=>[lists[k].name,now-4*DAY]))}}});
+    for(const kind of kinds) assert.equal(inUse(g,kind),'packaged',kind);
+  });
+
   test('one old or half-empty copy in between changes nothing',async()=>{
     const g=await ready();
     g.publish(g.now()-20*DAY,'old');await g.pass(DAY);
