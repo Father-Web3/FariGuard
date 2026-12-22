@@ -1,7 +1,10 @@
 """When something a person asked for fails, they are told: choosing a language,
 hiding an item on a page and checking for updates."""
+import re
+
 from kit import EXT, Chrome, check, finish
 
+PICK = re.compile('Click to hide|დააწკაპუნეთ')
 DEEP = '<div>' * 45 + '<p id="1deep">Deep inside</p>' + '</div>' * 45
 PAGE = f'<!doctype html><title>News</title><style>body{{min-height:600px}}</style><h1>News</h1><p class="ad">Offer</p>{DEEP}'
 
@@ -52,13 +55,13 @@ with Chrome(pages, change=lambda name, text: FAIL + text if name == 'background.
         popup.click('#pick')
         page.bring_to_front()
         texts = "()=>[...document.querySelectorAll('*:not([data-page])')].map(e=>e.textContent).join(' ').trim()"
-        assert chrome.until(lambda: 'Click to hide' in page.evaluate(texts)), 'the hide tool did not start'
+        assert chrome.until(lambda: PICK.search(page.evaluate(texts))), 'the hide tool did not start'
         if element:
             page.click(element)
         else:
             size = page.viewport_size
             page.mouse.click(size['width'] - 30, size['height'] - 10)
-        said = lambda: (text := page.evaluate(texts)) and 'Click to hide' not in text and text
+        said = lambda: (text := page.evaluate(texts)) and not PICK.search(text) and text
         for _ in range(20):
             if said():
                 break
@@ -77,6 +80,15 @@ with Chrome(pages, change=lambda name, text: FAIL + text if name == 'background.
     said, hidden = hide('news', '.ad')
     chrome.worker('full=false')
     check(not hidden and said, f'the page says so when the hidden item can’t be saved (says: “{said}”)')
+    # In the language in use, with the browser's own words last.
+    chrome.ask("await chrome.storage.local.set({language:'ka'});localStorage.setItem('language','ka')")
+    said, hidden = hide('many', '.ad')
+    check('დამალულია უკვე 100 ელემენტი' in said, f'in Georgian too (says: “{said}”)')
+    chrome.worker('full=true')
+    said, hidden = hide('news', '.ad')
+    chrome.worker('full=false')
+    check(re.search('ბრაუზერმა ეს ვერ შეინახა: (?:An unexpected|IO) error', said), f'and with the browser’s own words after ours (says: “{said}”)')
+    chrome.ask("await chrome.storage.local.set({language:'en'});localStorage.setItem('language','en')")
     said, hidden = hide('news', '.ad')
     check(len(hidden) == 1, f'and an ordinary item is still hidden ({hidden})')
 finish()

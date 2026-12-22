@@ -1,11 +1,13 @@
 """When something a person asked for fails, they are told: choosing a language,
 hiding an item on a page and checking for updates."""
 import json
+import re
 
 from selenium.webdriver import ActionChains
 
 from kit import ROOT, Fox, check, finish
 
+PICK = re.compile('Click to hide|დააწკაპუნეთ')
 DEEP = '<div>' * 45 + '<p id="1deep">Deep inside</p>' + '</div>' * 45
 PAGE = f'<!doctype html><title>News</title><style>body{{min-height:600px}}</style><h1>News</h1><p class="ad">Offer</p>{DEEP}'
 
@@ -58,7 +60,7 @@ with Fox(pages, change=lambda name, text: FAIL + text if name == 'background.js'
                 fox.page(popup, "document.getElementById('pick').click();return 1", timeout=1)
             except (TimeoutError, RuntimeError):
                 pass
-            return fox.until(lambda: 'Click to hide' in fox.driver.execute_script(texts), 1)
+            return fox.until(lambda: PICK.search(fox.driver.execute_script(texts)), 1)
         assert fox.until(started, 15), f'the hide tool did not start on {fox.driver.current_url}, asked by {popup} of {fox.known}'
         if element:
             fox.driver.find_element('css selector', element).click()
@@ -67,7 +69,7 @@ with Fox(pages, change=lambda name, text: FAIL + text if name == 'background.js'
             size = fox.driver.execute_script('return [innerWidth,innerHeight]')
             ActionChains(fox.driver).move_by_offset(size[0] - 30, size[1] - 10).click().perform()
             ActionChains(fox.driver).move_by_offset(30 - size[0], 10 - size[1]).perform()
-        said = lambda: (text := fox.driver.execute_script(texts)) and 'Click to hide' not in text and text
+        said = lambda: (text := fox.driver.execute_script(texts)) and not PICK.search(text) and text
         said = fox.until(said, 2) or ''
         return said, fox.background("return (await browser.storage.local.get('config')).config.hidden[%s+'.test']||[]" % json.dumps(site))
 
@@ -81,6 +83,15 @@ with Fox(pages, change=lambda name, text: FAIL + text if name == 'background.js'
     said, hidden = hide('news', '.ad')
     fox.background('full=false')
     check(not hidden and said, f'the page says so when the hidden item can’t be saved (says: “{said}”)')
+    # In the language in use, with the browser's own words last.
+    fox.background("await browser.storage.local.set({language:'ka'});localStorage.setItem('language','ka')")
+    said, hidden = hide('many', '.ad')
+    check('დამალულია უკვე 100 ელემენტი' in said, f'in Georgian too (says: “{said}”)')
+    fox.background('full=true')
+    said, hidden = hide('news', '.ad')
+    fox.background('full=false')
+    check(re.search('ბრაუზერმა ეს ვერ შეინახა: (?:An unexpected|IO) error', said), f'and with the browser’s own words after ours (says: “{said}”)')
+    fox.background("await browser.storage.local.set({language:'en'});localStorage.setItem('language','en')")
     said, hidden = hide('news', '.ad')
     check(len(hidden) == 1, f'and an ordinary item is still hidden ({hidden})')
 finish()
