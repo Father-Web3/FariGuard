@@ -1,12 +1,17 @@
 """An unpacked copy whose files are replaced by a newer version while Chrome is closed.
 
-Chrome keeps the worker's scripts from the last time it was loaded or reloaded.
-After the next start the worker has to run the new files, like the pages and
-the packaged rules do."""
+Chrome keeps the worker's scripts from the last time the copy was loaded or
+reloaded, while its pages and packaged rules come from the new files. Settings
+says so and restarts Fari Guard when asked. Fari Guard never does so by itself:
+with developer mode off, that can switch the copy off."""
+import faulthandler
 import json
 import tempfile
 
 from kit import EXT, Chrome, Error, check, finish
+
+# Shows where it waits and ends, should the browser ever stop answering.
+faulthandler.dump_traceback_later(150, exit=True)
 
 VERSION, NEWER = json.loads((EXT / 'manifest.json').read_text())['version'], '99.0.0'
 
@@ -70,18 +75,35 @@ def parts(chrome):
             'rules': chrome.ask(f"const out=[];for(const name of ['first','second']) if(await {blocks}) out.push(name);return out.join()")}
 
 
+def notice(chrome, kind=None):
+    """What Settings says in its banner, once it has loaded. kind: another way
+    of being installed than unpacked."""
+    page = chrome.context.new_page()
+    if kind:
+        page.add_init_script(f"chrome.management.getSelf=async()=>({{installType:'{kind}'}})")
+    page.goto(f'chrome-extension://{chrome.id}/settings.html')
+    page.wait_for_function("!document.getElementById('save').disabled", timeout=10000)
+    page.wait_for_timeout(500)
+    return page, page.evaluate("document.getElementById('banner').hidden?'':document.getElementById('bannerText').textContent")
+
+
 with tempfile.TemporaryDirectory() as folder, Chrome(profile=folder, change=release('first', VERSION)) as chrome:
-    # Chrome runs unpacked extensions only in developer mode.
+    # Chrome restarts unpacked extensions only in developer mode.
     page = chrome.context.new_page()
     page.goto('chrome://extensions/')
     page.evaluate('new Promise(done=>chrome.developerPrivate.updateProfileConfiguration({inDeveloperMode:true},done))')
+    page.close()
     chrome.send({'action': 'rules', 'custom': '||mine.test^'})
-    check(parts(chrome) == {'worker': 'first', 'its scripts': 'first', 'version': VERSION, 'pages': 'first', 'rules': 'first'}, f'the first release runs ({parts(chrome)})')
+    now = parts(chrome)
+    check(now == {'worker': 'first', 'its scripts': 'first', 'version': VERSION, 'pages': 'first', 'rules': 'first'}, f'the first release runs ({now})')
 
     chrome.ask("await chrome.storage.local.remove('log')")
     chrome.stop()
     log = start(chrome)
     check(log.count('first starts') == 1, f'a restart with the same files starts the worker once ({log})')
+    page, said = notice(chrome)
+    check(said == '', f'and Settings has nothing to say ({said!r})')
+    page.close()
 
     chrome.ask("await chrome.storage.local.remove('log')")
     chrome.stop()
@@ -90,15 +112,29 @@ with tempfile.TemporaryDirectory() as folder, Chrome(profile=folder, change=rele
     log = start(chrome)
     now = parts(chrome)
     check(now['version'] == NEWER and now['pages'] == 'second' and now['rules'] == 'second', f'after the files are replaced, the pages and packaged rules are the new ones ({now})')
-    check(now['worker'] == 'second' and now['its scripts'] == 'second', f'and so is the worker ({now}, {log})')
+    check('second starts' not in log, f'nothing restarts by itself ({log})')
+    page, said = notice(chrome, 'normal')
+    check(said == '', f'a copy from a store never says so ({said!r})')
+    page.close()
+    page, said = notice(chrome)
+    check('files of Fari Guard were replaced' in said, f'Settings says that the browser still runs the old version ({said!r})')
+    if said:
+        other = chrome.context.new_page()
+        page.click('#bannerActions button')
+        other.wait_for_timeout(1500)
+    log = settle(chrome)
+    now = parts(chrome)
+    check(now['worker'] == 'second' and now['its scripts'] == 'second', f'its button starts the new worker ({now}, {log})')
     saved = chrome.ask("return (await chrome.storage.local.get('wake')).wake.saved.custom")
     check(saved == '||mine.test^', f'My filters are kept ({saved})')
+    page, said = notice(chrome)
+    check(said == '', f'and the notice is gone ({said!r})')
+    page.close()
 
     chrome.ask("await chrome.storage.local.remove('log')")
     chrome.stop()
     log = start(chrome)
     now = parts(chrome)
-    check(now['worker'] == 'second', f'the next start runs the new worker ({now["worker"]})')
-    check(len(log) <= 2, f'and starts it once ({log})')
+    check(now['worker'] == 'second' and len(log) <= 2, f'the next start runs the new worker, once ({now["worker"]}, {log})')
 
 finish()

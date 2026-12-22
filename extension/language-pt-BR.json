@@ -379,5 +379,7 @@
 "The browser can’t allow this service on its own": "O navegador não consegue permitir só este serviço",
 "Fari Guard doesn’t warn about this site": "O Fari Guard não avisa sobre este site",
 "A filter list": "Uma lista de filtros",
-"Filter list, or another extension": "Lista de filtros ou outra extensão"
+"Filter list, or another extension": "Lista de filtros ou outra extensão",
+"The files of Fari Guard were replaced, but the browser still runs part of the old version. Restart Fari Guard to finish. This page will close.": "Os arquivos do Fari Guard foram substituídos, mas o navegador ainda executa parte da versão antiga. Reinicie o Fari Guard para concluir. Esta página será fechada.",
+"Restart Fari Guard": "Reiniciar o Fari Guard"
 }

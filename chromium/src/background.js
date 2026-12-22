@@ -152,7 +152,10 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   }
   // The record a waking worker starts from. Written together with whatever it
   // describes, in one storage call, so the two can't disagree.
-  const WAKE=1, VERSION=api.runtime.getManifest?.().version||'';
+  // CODE is this file's own version, the same as in manifest.json. When the files
+  // of an unpacked copy are replaced while the browser is closed, it goes on
+  // running the scripts it has, and the manifest already names the new version.
+  const CODE='0.6.0', WAKE=1, VERSION=CODE+'/'+(api.runtime.getManifest?.().version||'');
   // The fingerprint of the My filters text inside the saved filters. When
   // downloaded lists are saved there too, a change to My filters goes only
   // into the record, instead of writing megabytes of lists again. The
@@ -1228,7 +1231,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     if(config.auto) await refreshLists(true,names).then(r=>failed.push(...r.failed),e=>console.warn('Lists unchanged',e.message));
     await plan(failed,retry);
   }));
-  const info=()=>({version:pack.version || 'Unavailable',count:pack.count || 0,config,platform:'chromium',
+  const info=()=>({version:pack.version || 'Unavailable',count:pack.count || 0,config,platform:'chromium',code:CODE,
     malware:{count:danger.count || 0,updated:danger.updated,source:danger.source},scams:facts.scams,rules:dnrInfo,recovery:unreadable});
   async function report() {
     await counts().catch(()=>{});
@@ -1299,9 +1302,15 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     }
     if(internal && ['rules','fetchList','drop','enable','addLink','removeLink'].includes(m.action)) return changeLists(m);
     if(internal && m.action==='refreshLists') return refreshLists();
-    const next=['styles','info','read','explain','update','rollback'].includes(m.action)?null:normalize(structuredClone(config));
+    const next=['styles','info','read','explain','update','rollback','idle'].includes(m.action)?null:normalize(structuredClone(config));
     if(internal) {
       if(m.action==='info') return info();
+      // Settings wants to restart Fari Guard: not in the middle of a change.
+      if(m.action==='idle') {
+        for(let i=0;i<100 && (busy || writing || updating);i++) await new Promise(done=>setTimeout(done,100));
+        if(busy || writing || updating) throw Error('Another filter update is running');
+        return {ok:true};
+      }
       if(m.action==='update' || m.action==='rollback') return update(m.action==='rollback');
       if(m.action==='flag') {
         if(!flagKeys.includes(m.key) || typeof m.value!=='boolean') throw Error('Unknown setting');
@@ -1409,7 +1418,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   let queue=Promise.resolve();
   api.runtime.onMessage.addListener((m,sender)=>{
     const run=()=>handle(m,sender).catch(e=>({error:e.message}));
-    if(['read','explain','styles','info','update','rollback','filters','fetchList','drop','enable','rules','refreshLists','pass','addLink','removeLink'].includes(m?.action)) return run();
+    if(['read','explain','styles','info','idle','update','rollback','filters','fetchList','drop','enable','rules','refreshLists','pass','addLink','removeLink'].includes(m?.action)) return run();
     queue=queue.then(run,run);return queue;
   });
   api.runtime.onInstalled.addListener(()=>whenReady(()=>changing(()=>sync()).catch(e=>console.error('Rules not updated',e))));

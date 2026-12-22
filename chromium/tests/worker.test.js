@@ -452,3 +452,16 @@ test('a packaged list is searched without the $badfilter lines of My filters, a 
   assert.deepEqual(by['linked-ad.test|image'],[['linked','Linked','||linked-ad.test^',true]]);
   assert.deepEqual(by['gone.test|image'],[]);
 });
+
+test('the worker names its own version, the one in the manifest, and no other one uses its record',async()=>{
+  const {version}=JSON.parse(text('manifest.json'));
+  const p=profile();p.version=version;
+  let w=p.start();
+  assert.equal((await w.send('info')).code,version);assert.deepEqual(await w.send('idle'),{ok:true});
+  await w.settled();await new Promise(done=>setTimeout(done,50));
+  // Scripts from before that saved the record under the new manifest.
+  p.db.filters={lists:{},custom:'',dates:{},off:{},links:{}};
+  p.db.wake={...p.db.wake,version,saved:{...p.db.wake.saved,custom:'||mine.test^'}};delete p.db.wake.filed;
+  p.quit();w=p.start();await w.send('info');
+  assert.equal((await w.send('filters')).custom,'');
+});
