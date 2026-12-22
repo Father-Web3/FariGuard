@@ -13,16 +13,18 @@ const values=text=>[...text.matchAll(/\{\w+\}/g)].map(m=>m[0]).sort();
 const forms=entry=>typeof entry==='string'?[entry]:Object.values(entry);
 
 // lang.js in a page: a document without text, and the files of one build.
-function page({saved,hint,dir='extension',broken}={}) {
-  const later=[], fetched=[], store={...(saved?{language:saved}:{})}, local=new Map(hint?[['language',hint]]:[]);
+function page({saved,hint,offer,dir='extension',broken}={}) {
+  const scripts=[];
+  const later=[], fetched=[], store={...(saved?{language:saved}:{}),...(offer?{offer}:{})}, local=new Map(hint?[['language',hint]]:[]);
   const root={style:{},lang:'en'};
   const context=vm.createContext({console,Intl,setTimeout:fn=>later.push(fn),location:{reload:()=>later.push('reload')},NodeFilter:{SHOW_TEXT:4},BroadcastChannel:class {postMessage() {}},...(broken?{console:{warn() {}}}:{}),
     localStorage:{getItem:k=>local.get(k)??null,setItem:(k,v)=>local.set(k,v)},
-    document:{documentElement:root,createTreeWalker:()=>({nextNode:()=>false}),querySelectorAll:()=>[]},
+    document:{documentElement:root,createTreeWalker:()=>({nextNode:()=>false}),querySelectorAll:()=>[],getElementById:()=>null,createElement:tag=>({tag}),
+      body:{matches:()=>true,append:e=>scripts.push(e.src)}},
     fetch:async name=>{fetched.push(name);if(broken) throw Error('unreadable');return {json:async()=>JSON.parse(fs.readFileSync(dir+'/'+name,'utf8'))};},
     browser:{storage:{local:{get:async()=>store,set:async v=>{Object.assign(store,v);}}}}});
   vm.runInContext(fs.readFileSync(dir+'/lang.js','utf8')+';globalThis.Lang=Lang;',context);
-  return {Lang:context.Lang,fetched,store,local,root,later};
+  return {Lang:context.Lang,fetched,store,local,root,later,scripts};
 }
 
 test('every language translates every text, with the same values in it',()=>{
@@ -124,4 +126,17 @@ test('a language that is gone, or can’t be read, leaves English',async()=>{
   const {Lang,root}=page({saved:'ka',hint:'ka',broken:true});
   await Lang.ready;
   assert.equal(Lang.code,'en');assert.equal(Lang.t('Remove'),'Remove');assert.equal(root.style.visibility,'','the page still shows');
+});
+
+test('only a new install where nobody chose a language is asked for one, until there is an answer',async()=>{
+  const asked=async options=>{const p=page(options);await p.Lang.ready;await new Promise(done=>setTimeout(done,2));return p;};
+  for(const options of [{},{saved:'de',offer:true},{saved:'en',offer:true},{hint:'en',offer:true},{offer:'yes'}]) assert.deepEqual((await asked(options)).scripts,[],JSON.stringify(options));
+  const p=await asked({offer:true});
+  assert.deepEqual(p.scripts,['welcome.js']);assert.equal(p.Lang.code,'en','nothing switches by itself');
+  assert.equal(p.local.get('language'),undefined,'the next page asks again');
+  await p.Lang.use('en');
+  assert.equal(p.store.language,'en');assert.equal(p.local.get('language'),'en');
+  // No language to offer: the question is settled.
+  const q=await asked({offer:true});
+  q.Lang.decide();assert.equal(q.local.get('language'),'en');assert.equal(q.store.language,undefined);
 });

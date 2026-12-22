@@ -409,5 +409,6 @@
   "Use the newer copy again ({date})": "ისევ უფრო ახალი ასლის გამოყენება ({date})",
   "The other copy is in use now.": "ახლა მეორე ასლი გამოიყენება.",
   "The publisher still has the copy you went back from": "სიის ავტორთან ჯერ ისევ ის ასლია, რომელზეც უარი თქვით",
-  "There is no earlier copy of this list": "ამ სიის წინა ასლი არ არის"
+  "There is no earlier copy of this list": "ამ სიის წინა ასლი არ არის",
+  "Show Fari Guard in this language?": "გსურთ Fari Guard ქართულად?"
 }

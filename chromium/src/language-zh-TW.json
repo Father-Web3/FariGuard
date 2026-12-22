@@ -409,5 +409,6 @@
   "Use the newer copy again ({date})": "重新使用較新的副本（{date}）",
   "The other copy is in use now.": "現在使用的是另一個副本。",
   "The publisher still has the copy you went back from": "發布者提供的仍是你已放棄的副本",
-  "There is no earlier copy of this list": "此清單沒有更早的副本"
+  "There is no earlier copy of this list": "此清單沒有更早的副本",
+  "Show Fari Guard in this language?": "用繁體中文顯示 Fari Guard？"
 }

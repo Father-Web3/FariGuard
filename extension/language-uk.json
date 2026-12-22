@@ -434,5 +434,6 @@
   "Use the newer copy again ({date})": "Знову використовувати новішу копію ({date})",
   "The other copy is in use now.": "Тепер використовується інша копія.",
   "The publisher still has the copy you went back from": "У видавця досі та копія, від якої ви відмовилися",
-  "There is no earlier copy of this list": "Попередньої копії цього списку немає"
+  "There is no earlier copy of this list": "Попередньої копії цього списку немає",
+  "Show Fari Guard in this language?": "Показувати Fari Guard українською?"
 }

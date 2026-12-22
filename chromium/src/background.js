@@ -425,9 +425,10 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   // Puts stored settings and lists to use, at startup and again when storage
   // that failed can be read after all. null means they couldn't be read: the
   // built-in lists and defaults then run in memory only.
-  let recalled=false;
+  let recalled=false, untouched;
   async function applyStored(local) {
     unreadable=!local;
+    untouched??=!!local && !Object.keys(local).length;
     recalled=!!local && await recall(local);
     let all=null;
     if(local && !recalled) {
@@ -1563,7 +1564,11 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     if(['read','explain','styles','info','idle','update','rollback','filters','import','goBack','fetchList','drop','enable','rules','refreshLists','pass','addLink','removeLink'].includes(m?.action)) return run();
     return inTurn(run);
   });
-  api.runtime.onInstalled.addListener(()=>whenReady(()=>changing(()=>sync()).catch(e=>console.error('Rules not updated',e))));
+  api.runtime.onInstalled.addListener(({reason}={})=>whenReady(()=>{
+    // Only a new install is asked for its language (lang.js).
+    if(reason==='install' && untouched) db.set({offer:true}).catch(()=>{});
+    return changing(()=>sync()).catch(e=>console.error('Rules not updated',e));
+  }));
   // Wake with the browser, so the warning rule gets this session's address
   // before the first pages load. Startup itself runs the sync.
   api.runtime.onStartup.addListener(()=>{});

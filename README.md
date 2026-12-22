@@ -98,7 +98,7 @@ If an update of a list breaks something, click **Go back to the last copy** unde
 
 ### Change the language
 
-Fari Guard starts in English. Open **Settings** and pick a language from the menu under the sections, or at the top on a phone. The popup, Settings and the warning page change at once. Something reads wrong? [Tell us on GitHub](https://github.com/Father-Web3/FariGuard/issues) or [fix it](CONTRIBUTING.md#translations).
+Fari Guard starts in English. On a new install it asks once whether to use your browser's language, if it has it. To change it later, open **Settings** and pick a language from the menu under the sections, or at the top on a phone. The popup, Settings and the warning page change at once. Something reads wrong? [Tell us on GitHub](https://github.com/Father-Web3/FariGuard/issues) or [fix it](CONTRIBUTING.md#translations).
 
 ## Updates and privacy
 

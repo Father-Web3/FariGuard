@@ -353,9 +353,10 @@
     if(typeof text!=='string') throw Error('There is no earlier copy of this list');
     return {...entry,text};
   }
-  let recalled=false;
+  let recalled=false, untouched;
   async function applyStored(local) {
     unreadable=!local;
+    untouched??=!!local && !Object.keys(local).length;
     local ||= {};
     recalled=recall(local.prepared);
     if(!recalled) {
@@ -407,7 +408,9 @@
   }
   // After any install or update the saved texts decide again. Another version
   // may have changed them without knowing about the prepared lists.
-  api.runtime.onInstalled?.addListener(()=>ready.then(async()=>{
+  api.runtime.onInstalled?.addListener(({reason}={})=>ready.then(async()=>{
+    // Only a new install is asked for its language (lang.js).
+    if(reason==='install' && untouched) await db.set({offer:true});
     if(!recalled || writing) return;
     writing=true;
     try {

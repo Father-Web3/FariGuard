@@ -434,5 +434,6 @@
   "Use the newer copy again ({date})": "Użyj znów nowszej kopii ({date})",
   "The other copy is in use now.": "Teraz używana jest druga kopia.",
   "The publisher still has the copy you went back from": "Wydawca nadal ma kopię, z której zrezygnowano",
-  "There is no earlier copy of this list": "Nie ma wcześniejszej kopii tej listy"
+  "There is no earlier copy of this list": "Nie ma wcześniejszej kopii tej listy",
+  "Show Fari Guard in this language?": "Pokazywać Fari Guard po polsku?"
 }

@@ -409,5 +409,6 @@
   "Use the newer copy again ({date})": "Yine yeni kopyayı kullan ({date})",
   "The other copy is in use now.": "Artık diğer kopya kullanılıyor.",
   "The publisher still has the copy you went back from": "Yayıncıda hâlâ vazgeçtiğiniz kopya var",
-  "There is no earlier copy of this list": "Bu listenin önceki kopyası yok"
+  "There is no earlier copy of this list": "Bu listenin önceki kopyası yok",
+  "Show Fari Guard in this language?": "Fari Guard Türkçe gösterilsin mi?"
 }
