@@ -6,7 +6,7 @@
 
 Fari (ფარი) means shield in Georgian. Fari Guard blocks ads, trackers and pop-ups in Firefox, Chrome and Edge. In Firefox it filters with its own engine, written from scratch. In Chrome and Edge it turns the same filter lists and settings into the browser's own blocking rules. Everything happens on your computer. There's no account, no analytics and no ads.
 
-<p align="center"><img src="brand/popup-protection-0.6.0.png" width="320" alt="The Fari Guard popup on a news site: 24 requests blocked, and a button for each site profile"> &nbsp; <img src="brand/popup-most-likely-cause-0.6.0.png" width="320" alt="Fix this site, with the most likely cause first, the filter that blocked it and what allowing it lets through"></p>
+<p align="center"><img src="brand/popup-protection-0.6.1.png" width="320" alt="The Fari Guard popup on a news site: 24 requests blocked, and a button for each site profile"> &nbsp; <img src="brand/popup-most-likely-cause-0.6.1.png" width="320" alt="Fix this site, with the most likely cause first, the filter that blocked it and what allowing it lets through"></p>
 
 ## What it does
 
@@ -78,7 +78,7 @@ Click **Hide an element**, then click the thing you want gone. Press Escape to c
 
 ### Turn on more filter lists
 
-<p align="center"><img src="brand/settings-filter-lists-0.6.0.png" width="720" alt="Settings, Filter lists: groups for ads, privacy and cookie notices, each list with an on/off switch"></p>
+<p align="center"><img src="brand/settings-filter-lists-0.6.1.png" width="720" alt="Settings, Filter lists: groups for ads, privacy and cookie notices, each list with an on/off switch"></p>
 
 Open **Settings → Filter lists**. Lists are grouped into ads, privacy, cookie notices, social widgets, annoyances, and regions and languages. Search finds one by name. Each list downloads from its publisher when you switch it on, and shows how many of its rules Fari Guard uses.
 
