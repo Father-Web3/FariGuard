@@ -41,6 +41,12 @@ test('every language translates every text, with the same values in it',()=>{
   }
 });
 
+test('the review of a settings file names request types as the popup does',()=>{
+  const table=(file,name)=>vm.runInNewContext('({'+new RegExp('const '+name+'=\\{([^}]*)\\}').exec(fs.readFileSync(file,'utf8'))[1].replace('...types,','')+'})');
+  const named={...table('extension/restore.js','typeNames')};
+  for(const dir of builds) for(const [type,name] of [...Object.entries(table(dir+'/popup.js','types')),...Object.entries(table(dir+'/popup.js','labels'))]) assert.equal(named[type],name,dir+': '+type);
+});
+
 test('French keeps its punctuation marks with the word before them',()=>{
   // An ordinary space would let a line break put the mark on a line of its own.
   // In !#if and the like, the ! belongs to a filter.
