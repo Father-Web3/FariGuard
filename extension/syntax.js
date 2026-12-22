@@ -213,6 +213,8 @@ const FilterSyntax = (() => {
     const label=key.slice(0,-2);
     return host.slice(label.lastIndexOf('.')+1);
   }
-  return {branches,condition,pattern,installSuffixes,entity,registrable,get ready(){return !!suffixRules;}};
+  // Whether a name is itself a public suffix, such as com or co.uk.
+  const known=host=>!!suffixRules?.has(host);
+  return {branches,condition,pattern,installSuffixes,entity,registrable,known,get ready(){return !!suffixRules;}};
 })();
 if (typeof module!=='undefined') module.exports=FilterSyntax;

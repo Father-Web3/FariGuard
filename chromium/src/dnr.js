@@ -265,8 +265,9 @@ const Dnr=(()=>{
   // Rules made from settings: profiles, Off, saved exceptions, Block and
   // allow, external fonts, link cleaning and the malware warning page.
   // topDomains scopes a rule to the site in the address bar, as on Firefox.
-  // scams: the scam sites named by Fari List, treated the same.
-  function settings(config,{warningUrl,malware=[],scams=[]}={}) {
+  // scams: the scam sites named by Fari List. Their files are blocked by its
+  // ||host^ filters. visits: hosts that My filters opens all the same.
+  function settings(config,{warningUrl,malware=[],scams=[],visits=[]}={}) {
     const rules=[];
     const scope=(names,exclude=[])=>{
       const out={};
@@ -320,10 +321,10 @@ const Dnr=(()=>{
     if(block.length) rules.push({priority:P.block,action:{type:'block'},condition:{requestDomains:block}});
     // The malware warning page replaces a visit. The address rides in the
     // fragment and blocked.js only ever writes it as text.
-    if(config.malware && scams.length) rules.push(domainRule(scams,P.malware));
     if(config.malware && warningUrl && malware.length) {
       rules.push({priority:P.malware,action:{type:'redirect',redirect:{regexSubstitution:warningUrl+'#\\0'}},
-        condition:{regexFilter:'^https?://.+$',requestDomains:[...malware,...scams.filter(h=>!malware.includes(h))].sort(),resourceTypes:['main_frame']}});
+        condition:{regexFilter:'^https?://.+$',requestDomains:[...malware,...scams.filter(h=>!malware.includes(h))].sort(),resourceTypes:['main_frame'],
+          ...(visits.length?{excludedRequestDomains:[...visits].sort()}:{})}});
     }
     // Link cleaning. Each profile that cleans, and the global switch, gets a
     // rule that leaves out the names below it that don't clean. A name below
