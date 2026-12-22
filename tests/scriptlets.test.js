@@ -24,6 +24,7 @@ for(const folder of folders) {
       ['set-cookie, cookie_consent, rejected',['cookie','cookie_consent','rejected',{}]],
       ['set-cookie.js, a, 1, , reload, 1',['cookie','a','1',{reload:true}]],
       ['set-cookie, a, 1, /, .news.test',['cookie','a','1',{domain:'news.test'}]],
+      ['set-cookie, page_language, 1',['cookie','page_language','1',{}]],['set-cookie, cookie_terms_accepted, 1',['cookie','cookie_terms_accepted','1',{}]],
       ['set-cookie-reload, a, true, none',['cookie','a','true',{here:true,reload:true}]],
       ['set-local-storage-item, a:b, emptyObj',['note','local','a:b','{}']],
       ['set-local-storage-item, a,',['note','local','a','']],
@@ -50,7 +51,7 @@ for(const folder of folders) {
   test(folder+': everything else is refused',()=>{
     for(const text of ['','eval, alert(1)','trusted-set-cookie, a, b','constructor, a','noeval','href-sanitizer, a, ?url','set-attr, a, href, x',
       'set-cookie','set-cookie, a','set-cookie, a, hello','set-cookie, a, 12345','set-cookie, a, x; domain=b','set-cookie, a b, 1','set-cookie, a=b, 1','set-cookie, a;b, 1',
-      'set-cookie, session_id, 1','set-cookie, XSRF-TOKEN, 1','set-cookie, __Host-a, 1','set-cookie, sid, 1','set-cookie, a, 1, /own','set-cookie, a, 1, , domain, b/c','set-cookie, a, 1, , reload','set-cookie, a, 1, , other, 1',
+      'set-cookie, session_id, 1','set-cookie, XSRF-TOKEN, 1','set-cookie, __Host-a, 1','set-cookie, sid, 1','set-cookie, over18, 1','set-cookie, ageVerified, true','set-cookie, age_gate, 1','set-cookie, _ageVerified, 1','set-local-storage-item, isAnAdult, true','set-cookie, terms-accepted, 1','set-local-storage-item, c_tos, 1','set-cookie, a, 1, /own','set-cookie, a, 1, , domain, b/c','set-cookie, a, 1, , reload','set-cookie, a, 1, , other, 1',
       'set-local-storage-item, a, $remove$','set-local-storage-item, authToken, true','set-local-storage-item, /a/, true','set-local-storage-item, a, <b>','set-local-storage-item, a, 1, x',
       'set, a, hello','set, a','set, a.__proto__.b, true','set, a.constructor, true','set, Object.prototype.a, true','set, navigator.webdriver, false','set, document.cookie, true','set, document.domain, 1','set, location, 1',
       'set, crypto.subtle, undefined','set, fetch, noopFunc','set, DOMPurify.isSupported, false','set, app.csrfToken, 1','set, a[0], 1','set, a(), 1','set, a, 1, 2','set, trustedTypes, undefined',
