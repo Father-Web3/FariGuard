@@ -399,6 +399,6 @@ const Dnr=(()=>{
   const unsafe=rules=>rules.filter(r=>!['block','allow','allowAllRequests'].includes(r.action.type)).length;
 
   return {P,SLOT,ALL,fromFilter,group,compileLists,resourceFiles,domainRule,adPaths,standIn,settings,trial,pass,number,unsafe,
-    cleanRule,signedRules,trackingParams,isDomain,isHost,isSite,names,governing,slimLine,slimList,trustedDomains,badfilters,ids,hashText,describe,indexKey,slimSources};
+    isHost,isSite,names,governing,slimLine,slimList,trustedDomains,badfilters,ids,hashText,describe,indexKey,slimSources};
 })();
 if(typeof module!=='undefined') module.exports=Dnr;

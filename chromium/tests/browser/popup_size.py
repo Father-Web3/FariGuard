@@ -1,5 +1,6 @@
 """The toolbar popup on a computer: three columns of profiles, no name cut off
-in any language, and no scrolling in English."""
+in any language, and no scrolling in English. The state beside the site's name is
+never cut off either, also where the profile comes from the site above."""
 from kit import Chrome, check, finish
 
 CODES = ['en', 'de', 'es', 'fr', 'ka', 'pl', 'pt-BR', 'ru', 'tr', 'uk', 'zh-CN', 'zh-TW']
@@ -26,7 +27,11 @@ def judge(sizes):
     check(not cut, f'no profile is cut off, also beside a scroll bar ({cut or "none"})')
 
 
-with Chrome({'news.test/': '<title>News</title>'}) as chrome:
+STATE = '''const e=view.document.getElementById('state');return {cut:e.scrollWidth-e.clientWidth,text:e.textContent,said:e.getAttribute('aria-label'),title:e.title};'''
+storage = {'config': {'autoDefault': True, 'auto': False, 'sites': {'example.org': {'mode': 'off', 'types': [], 'clean': False}}}}
+
+
+with Chrome({'news.test/': '<title>News</title>', 'long-name.example.org/': '<title>Off</title>', 'example.org/': '<title>Off</title>'}, storage=storage) as chrome:
     page = chrome.tab('http://news.test/')
     sizes = {}
     find = "const view=chrome.extension.getViews({type:'popup'})[0];"
@@ -40,4 +45,19 @@ with Chrome({'news.test/': '<title>News</title>'}) as chrome:
         chrome.ask(find + 'view.close()')
         chrome.until(lambda: chrome.ask(find + 'return !view'))
     judge(sizes)
+    for name, whole in (('example.org', False), ('long-name.example.org', True)):
+        page.goto(f'http://{name}/')
+        states = {}
+        for code in CODES:
+            chrome.ask(f"await chrome.storage.local.set({{language:'{code}'}});localStorage.setItem('language','{code}')")
+            page.bring_to_front()
+            chrome.ask('await chrome.action.openPopup()')
+            assert chrome.until(lambda: chrome.ask(ready)), 'the popup did not open'
+            states[code] = chrome.ask(find + STATE)
+            chrome.ask(find + 'view.close()')
+            chrome.until(lambda: chrome.ask(find + 'return !view'))
+        cut = {code: s['text'] for code, s in states.items() if s['cut'] > 0}
+        check(not cut, f'the state of {name} is not cut off in any language ({cut or states["en"]["text"]})')
+        if whole:
+            check(all('example.org' in s['title'] and s['said'] == s['title'] for s in states.values()), f'and says where Off was set, to a pointer and a screen reader ({states["en"]["title"]})')
 finish()
