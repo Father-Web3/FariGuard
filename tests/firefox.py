@@ -27,10 +27,13 @@ class Fixture(BaseHTTPRequestHandler):
             mime = 'text/html'
             data = b'''<!doctype html><main id="feed"></main><script>
             const feed=document.getElementById('feed');
-            const add=(from,count)=>{const all=document.createDocumentFragment();for(let i=from;i<from+count;i++) {
+            window.add=(from,count)=>{const all=document.createDocumentFragment();for(let i=from;i<from+count;i++) {
               const card=document.createElement('div');card.className='feed-card';card.id='c'+i;
               card.innerHTML='<b>Story '+i+'</b><span>'+(i%10===3?'Sponsored':'New')+'</span>';all.append(card);}feed.append(all);};
-            const hidden=()=>[...document.querySelectorAll('.feed-card')].filter(c=>!c.offsetHeight).map(c=>+c.id.slice(1)).join();
+            window.hidden=()=>[...document.querySelectorAll('.feed-card')].filter(c=>!c.offsetHeight).map(c=>+c.id.slice(1)).join();
+            const card=n=>document.getElementById('c'+n), say=(c,text)=>{c.lastChild.textContent=text;}, away=[];
+            window.shuffle=()=>{say(card(3),'New');say(card(5),'Sponsored');away.push(card(13));card(13).remove();card(23).remove();};
+            window.back=()=>{say(away[0],'New');feed.append(away[0]);};
             add(0,30);</script>'''
         elif self.path == '/':
             mime = 'text/html'
@@ -269,11 +272,9 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, ThreadingHTTPServ
         shows(3, 13, 23)
         driver.execute_script('add(30,60)')
         shows(3, 13, 23, 33, 43, 53, 63, 73, 83)
-        driver.execute_script('''c3.lastChild.textContent='New';c5.lastChild.textContent='Sponsored';
-          window.away=c13;away.remove();c23.remove()''')
+        driver.execute_script('shuffle()')
         shows(5, 33, 43, 53, 63, 73, 83)
-        driver.execute_script('''away.lastChild.textContent='New';feed.append(away)''')
-        driver.execute_script('add(90,30)')
+        driver.execute_script('back();add(90,30)')
         shows(5, 33, 43, 53, 63, 73, 83, 93, 103, 113)
         print('Firefox passed text filters on a page that keeps loading')
         driver.get(url+'navigation-allowed')
