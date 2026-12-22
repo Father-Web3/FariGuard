@@ -1,0 +1,55 @@
+'use strict';
+// .github/publish-release.sh, with a stand-in for gh that keeps the tags and
+// releases in a file. Publishing can't be tried on GitHub without a release.
+const test=require('node:test'), assert=require('node:assert/strict'), fs=require('node:fs'), os=require('node:os'), path=require('node:path');
+const {spawnSync}=require('node:child_process');
+const script=path.join(__dirname,'..','.github','publish-release.sh');
+const fake=`#!/usr/bin/env node
+const fs=require('fs'), file=process.env.FAKE, s=JSON.parse(fs.readFileSync(file,'utf8')), [what,verb,...rest]=process.argv.slice(2);
+const save=()=>fs.writeFileSync(file,JSON.stringify(s)), fail=text=>{console.error('gh: '+text);process.exit(1);};
+if(s.down) fail('Bad gateway (HTTP 502)');
+if(what==='api') {
+  const [,kind,name]=/(releases\\/tags|git\\/ref\\/tags|commits\\/tags)\\/(.+)$/.exec(verb);
+  if(kind==='releases/tags' ? s.releases[name]&&!s.releases[name].draft : s.tags[name]) console.log(s.tags[name]||'found'); else fail('Not Found (HTTP 404)');
+} else {
+  const name=rest[0], has=flag=>rest.includes(flag), value=flag=>rest[rest.indexOf(flag)+1];
+  s.calls.push([verb,...rest]);
+  if(verb==='create') {
+    if(!has('--draft')) throw Error('a release must start as a draft');
+    s.releases[name]={draft:true,target:value('--target'),files:rest.slice(1,rest.indexOf('--draft'))};
+    if(s.race) s.tags[name]=s.race;
+  } else {
+    const release=s.releases[name];
+    if(!release || !has('--draft=false')) throw Error('a public release may be locked');
+    release.draft=false;s.tags[name]??=release.target;
+  }
+  save();
+}`;
+function publish(state) {
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'release-')), file=path.join(dir,'state.json');
+  fs.writeFileSync(path.join(dir,'gh'),fake,{mode:0o755});
+  fs.writeFileSync(file,JSON.stringify({tags:{},releases:{},calls:[],...state}));
+  const run=spawnSync('bash',[script,'v1.2.3','Fari Guard 1.2.3','notes.md','true','a.zip','b.zip','SHA256SUMS'],{encoding:'utf8',
+    env:{...process.env,PATH:dir+path.delimiter+process.env.PATH,FAKE:file,GITHUB_REPOSITORY:'a/b',GITHUB_SHA:'good',GITHUB_STEP_SUMMARY:path.join(dir,'summary')}});
+  const after=JSON.parse(fs.readFileSync(file,'utf8'));
+  fs.rmSync(dir,{recursive:true});
+  return {code:run.status,text:run.stderr,release:after.releases['v1.2.3'],tag:after.tags['v1.2.3'],calls:after.calls.map(c=>c[0]).join()};
+}
+test('a release gets all its files as a draft and is public afterwards',()=>{
+  const r=publish({});
+  assert.equal(r.code,0,r.text);
+  assert.deepEqual([r.calls,r.tag,r.release.draft,r.release.files],['create,edit','good',false,['a.zip','b.zip','SHA256SUMS']]);
+  assert.equal(publish({tags:{'v1.2.3':'good'}}).code,0,'the tag may be there already, at this commit');
+});
+test('nothing is published over a release or a tag, or when GitHub gives no answer',()=>{
+  for(const [state,text] of [[{releases:{'v1.2.3':{draft:false}},tags:{'v1.2.3':'good'}},/already released/],
+    [{tags:{'v1.2.3':'other'}},/already points at other/],[{down:true},/Nothing was published/]]) {
+    const r=publish(state);
+    assert.equal(r.code,1);assert.match(r.text,text);assert.equal(r.calls,'');
+  }
+});
+test('a tag that somebody makes in the meantime leaves the release a draft',()=>{
+  const r=publish({race:'other'});
+  assert.equal(r.code,1);assert.match(r.text,/left as a draft/);
+  assert.deepEqual([r.calls,r.release.draft],['create',true]);
+});

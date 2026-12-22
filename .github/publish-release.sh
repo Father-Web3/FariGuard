@@ -4,8 +4,9 @@
 #   publish-release.sh TAG TITLE NOTES LATEST FILE...
 #
 # LATEST is true or false. Needs GH_TOKEN, GITHUB_REPOSITORY and GITHUB_SHA.
-# Used by release.yml. It never replaces a release or moves a tag. "Not there" means GitHub answered 404; any other failure stops
-# the release instead of counting as absent.
+# Used by release.yml. It never replaces a release or moves a tag. "Not there"
+# means GitHub answered 404; any other failure stops the release instead of
+# counting as absent.
 set -euo pipefail
 tag=$1 title=$2 notes=$3 latest=$4
 shift 4
@@ -42,15 +43,23 @@ case $state in
   *) echo "GitHub didn't say whether the tag $tag exists. Nothing was published." >&2; exit 1 ;;
 esac
 
-gh release create "$tag" "$@" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest="$latest" \
+# A draft first. GitHub can lock a release once it is public, and then no file
+# can be added and nothing can be taken back.
+gh release create "$tag" "$@" --draft --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
   --title "$title" --notes-file "$notes"
 
 # --target only counts when the tag is new. If someone made the tag in the
-# meantime, take the release back out of sight.
+# meantime, the release stays a draft that only maintainers see.
+state=0; commit=$(tagged_commit) || state=$?
+if [ "$state" -gt 1 ] || { [ "$state" -eq 0 ] && [ "$commit" != "$GITHUB_SHA" ]; }; then
+  echo "$tag points at ${commit:-an unknown commit}, not $GITHUB_SHA. The release was left as a draft." >&2
+  exit 1
+fi
+gh release edit "$tag" --draft=false --latest="$latest" --repo "$GITHUB_REPOSITORY"
+
 commit=$(tagged_commit) || commit=unknown
 if [ "$commit" != "$GITHUB_SHA" ]; then
-  gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft
-  echo "$tag points at $commit, not $GITHUB_SHA. The release is a draft again." >&2
+  echo "$tag points at $commit, not $GITHUB_SHA. Take the release down by hand." >&2
   exit 1
 fi
 echo "Published $tag: https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag" >> "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
