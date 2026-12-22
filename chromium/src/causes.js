@@ -4,6 +4,10 @@
  * blocked it. Nothing is looked up, sent or saved. */
 'use strict';
 const Causes=(()=>{
+  // The pages load lang.js first. Alone, as in the tests, this is English.
+  const say=(text,values={})=>typeof Lang==='undefined'?text.replace(/\{(\w+)\}/g,(_,name)=>values[name]):Lang.t(text,values);
+  const called=label=>typeof Lang==='undefined'?label:Lang.name(label);
+  const join=(a,b)=>typeof Lang==='undefined'?a+' '+b:Lang.join(a,b);
   // How much a page usually misses a request of this type.
   const types={main_frame:120,media:50,redirect:50,sub_frame:45,script:42,xmlhttprequest:40,websocket:40,stylesheet:38,
     popup:30,object:20,font:12,image:12,other:5};
@@ -12,7 +16,7 @@ const Causes=(()=>{
   // Lists of ad and tracker servers rarely do. other: nothing of Fari Guard's
   // seems to block it, so allowing it here wouldn't help.
   const kinds={profile:35,font:35,site:30,mine:30,annoyance:20,linked:20,alias:10,address:10,ads:0,privacy:-10,
-    standin:-15,server:-20,tracker:-20,substitute:-20,other:-100,malware:-500};
+    standin:-15,server:-20,tracker:-20,substitute:-20,other:-100,malware:-500,scam:-500};
   const publicLists=['ads','privacy','linked'];
   // Words in a host name, as in cdn.example.com or player-api.example.com.
   const words=list=>new RegExp('(?:^|[.-])(?:'+list+')\\d*(?=[.-]|$)');
@@ -48,19 +52,22 @@ const Causes=(()=>{
   function why(row,{family=''}={}) {
     const by=row.by||[], has=kind=>by.find(b=>b.kind===kind);
     const profile=has('profile')||has('font');
-    if(row.type==='main_frame') return 'You tried to open this address and it was stopped.';
-    if(has('site')) return 'You chose to block this on this site.';
-    if(has('mine')) return 'It’s blocked by a rule of your own.';
-    if(profile) return (profile.kind==='font'?'The '+profile.list+' setting':'Your '+profile.list)+
-      (by.length>1?' blocks part of it.':' blocks it. No filter list does.');
-    if(has('annoyance')) return has('annoyance').list+' removes extras that some pages can’t do without.';
-    if(own(row.host,family)) return 'It belongs to this site.';
-    if(by.some(b=>reach(b.filter)==='pattern')) return 'Its filter matches any address with that text, so it can catch more than ads.';
-    if(useful.test(row.host)) return 'Its name suggests something the page uses.';
-    return {media:'A player has nothing to play without it.',sub_frame:'Players, sign-in and payments often run in frames.',
+    if(row.type==='main_frame') return say('You tried to open this address and it was stopped.');
+    if(has('site')) return say('You chose to block this on this site.');
+    if(has('mine')) return say('It’s blocked by a rule of your own.');
+    if(profile) {
+      const name=called(profile.list);
+      if(profile.kind==='font') return by.length>1?say('The {name} setting blocks part of it.',{name}):say('The {name} setting blocks it. No filter list does.',{name});
+      return by.length>1?say('Your {name} blocks part of it.',{name}):say('Your {name} blocks it. No filter list does.',{name});
+    }
+    if(has('annoyance')) return say('{list} removes extras that some pages can’t do without.',{list:called(has('annoyance').list)});
+    if(own(row.host,family)) return say('It belongs to this site.');
+    if(by.some(b=>reach(b.filter)==='pattern')) return say('Its filter matches any address with that text, so it can catch more than ads.');
+    if(useful.test(row.host)) return say('Its name suggests something the page uses.');
+    return say({media:'A player has nothing to play without it.',sub_frame:'Players, sign-in and payments often run in frames.',
       xmlhttprequest:'Pages load their content this way.',websocket:'Pages keep live content up to date this way.',
       stylesheet:'A page can lose its layout without it.',script:'Pages often stop working when a script is missing.'}[row.type]||
-      'Pages often need requests like this one.';
+      'Pages often need requests like this one.');
   }
   // The rows, most likely cause first. likely marks the first one when it
   // stands out. Rows that are equal keep the order they came in.
@@ -71,18 +78,19 @@ const Causes=(()=>{
     return out;
   }
   // What Try and Keep on site let through: one type, one exact host, this site.
-  const things={script:'scripts',image:'images',media:'audio and video',font:'fonts',stylesheet:'stylesheets',object:'plug-ins'};
+  const things={script:'Allowing it lets {site} load all scripts from {host}.',image:'Allowing it lets {site} load all images from {host}.',
+    media:'Allowing it lets {site} load all audio and video from {host}.',font:'Allowing it lets {site} load all fonts from {host}.',
+    stylesheet:'Allowing it lets {site} load all stylesheets from {host}.',object:'Allowing it lets {site} load all plug-ins from {host}.',
+    main_frame:'Allowing it lets you open {host} from {site}.',popup:'Allowing it lets {site} open pop-ups to {host}.',
+    redirect:'Allowing it lets {site} send you on to {host}.',
+    sub_frame:'Allowing it lets {host} show frames on {site}. Requests inside them are still filtered.',
+    xmlhttprequest:'Allowing it lets {site} exchange data with {host}.',ping:'Allowing it lets {site} send reports to {host}.'};
+  Object.assign(things,{websocket:things.xmlhttprequest,beacon:things.ping,csp_report:things.ping});
   function effect({type,host,by=[]},site) {
-    const text='Allowing it lets '+(type==='main_frame'?'you open '+host+' from '+site:
-      type==='popup'?site+' open pop-ups to '+host:
-      type==='redirect'?site+' send you on to '+host:
-      type==='sub_frame'?host+' show frames on '+site:
-      ['xmlhttprequest','websocket'].includes(type)?site+' exchange data with '+host:
-      ['ping','beacon','csp_report'].includes(type)?site+' send reports to '+host:
-      site+' load all '+(things[type]||'other requests')+' from '+host)+'.'+
-      (type==='sub_frame'?' Requests inside them are still filtered.':'');
-    if(by.some(b=>b.kind==='malware')) return text+' This is a known malware site. Leave it blocked.';
-    return by.some(b=>['server','tracker','privacy','alias'].includes(b.kind))?text+' It may track you.':text;
+    const text=say(things[type]||'Allowing it lets {site} load all other requests from {host}.',{site,host});
+    if(by.some(b=>b.kind==='malware')) return join(text,say('This is a known malware site. Leave it blocked.'));
+    if(by.some(b=>b.kind==='scam')) return join(text,say('This is a known scam site. Leave it blocked.'));
+    return by.some(b=>['server','tracker','privacy','alias'].includes(b.kind))?join(text,say('It may track you.')):text;
   }
   return {rank,effect,reach,LIKELY};
 })();

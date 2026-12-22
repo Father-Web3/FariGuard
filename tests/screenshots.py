@@ -9,6 +9,7 @@ from selenium.webdriver.support.ui import WebDriverWait
 
 MOCK = """
 const browser={
+  storage:{local:{get:async()=>({})}},
   tabs:{query:async()=>[{id:1}]},
   runtime:{sendMessage:async()=>({
     site:'news.example.com',family:'example.com',mode:'balanced',exact:false,
@@ -24,9 +25,10 @@ const browser={
 """
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
-    for name in ['popup.html','style.css','toolbar.svg','causes.js']:
+    for name in ['popup.html','style.css','toolbar.svg','causes.js','popup.js']:
         shutil.copyfile(Path('extension')/name,root/name)
-    (root/'popup.js').write_text(MOCK+Path('extension/popup.js').read_text())
+    # lang.js runs first, so the sample data goes in front of it.
+    (root/'lang.js').write_text(MOCK+Path('extension/lang.js').read_text())
     opts=Options()
     opts.add_argument('-headless')
     opts.set_preference('layout.css.devPixelsPerPx','2.0')

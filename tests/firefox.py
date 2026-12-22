@@ -104,7 +104,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, ThreadingHTTPServ
         assert '/pagead/fixture.js' in hits and '/normal.js' in hits, hits
         assert driver.find_element('css selector','.ad-banner').is_displayed()
         hits.clear()
-        xpi = shutil.copyfile('dist/FariGuard.zip', Path(td)/'test.xpi')
+        xpi = shutil.copyfile('dist/FariGuard-firefox.zip', Path(td)/'test.xpi')
         addon = driver.install_addon(str(xpi), temporary=True)
         assert addon == addon_id, addon
         driver.refresh()
@@ -219,6 +219,25 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, ThreadingHTTPServ
   if(added.links.length!==1 || added.stats.Link1.network!==1 || added.stats.Link1.cosmetic!==1) throw Error('The linked list was not used');
   const hop=await browser.runtime.sendMessage({action:'addLink',url:listURL+'hop.txt'});
   if(!hop.error) throw Error('A list was taken over plain http');
+  // Every language, at once and without a reload. Then English again.
+  for(const code of [...Object.keys(Lang.names).slice(1),'en']) {
+    id('language').value=code;id('language').dispatchEvent(new Event('change'));
+    await until(()=>Lang.code===code && document.documentElement.lang===code);
+    const words=code==='en'?{}:await (await fetch('language-'+code+'.json')).json(), say=text=>words[text]||text;
+    await until(()=>document.querySelector('[data-list=Georgian] .tag')?.textContent===say('Built in'));
+    if(id('t-lists').textContent!==say('Filter lists') || !document.querySelector('[data-list=Turkish] b').textContent.startsWith(say('Turkish')) ||
+      id('save').textContent!==say('Save settings')) throw Error('Not translated to '+code);
+    if(code==='ka' && Lang.date(Date.UTC(2026,11,22,12))!=='22.12.2026') throw Error('Georgian dates look like '+Lang.date(Date.UTC(2026,11,22,12)));
+  }
+  if((await browser.storage.local.get('language')).language!=='en') throw Error('The language was not saved');
+  // A scam site named by Fari List never opens: the warning page does.
+  const scam=await browser.tabs.create({url:'http://fari-guard-check.adjarabet.top/',active:false});
+  let shown='';
+  for(let i=0;i<100 && !shown.includes('blocked.html');i++) {
+    await new Promise(resolve=>setTimeout(resolve,100));shown=(await browser.tabs.get(scam.id)).url;
+  }
+  if(!shown.startsWith(browser.runtime.getURL('blocked.html')+'#')) throw Error('A scam site opened '+shown);
+  await browser.tabs.remove(scam.id);
   // Report cancellation from Firefox itself. Waiting for a blocked page
   // to load can otherwise stall WebDriver until its page-load timeout.
   browser.webRequest.onErrorOccurred.addListener(d=>{
@@ -237,6 +256,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, ThreadingHTTPServ
         assert 'secure:/hop.txt' in hits and '/over-plain-http.txt' not in hits, hits
         print('Firefox passed adding a list by link, and never followed it to plain http')
         print('Firefox passed naming the filter behind each block')
+        print('Firefox passed every language in Settings, and the warning page for a scam site named by Fari List')
         wait.until(lambda _: any(h.startswith('/shared-') for h in hits))
         shared = unquote(next(h for h in hits if h.startswith('/shared-'))[len('/shared-'):])
         assert shared.endswith(' cases'), shared

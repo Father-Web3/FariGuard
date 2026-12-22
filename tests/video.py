@@ -373,7 +373,7 @@ def main():
     with tempfile.TemporaryDirectory() as temp:
         folder = Path(temp)
         xpi = folder/'fari.xpi'
-        shutil.copyfile('dist/FariGuard.zip', xpi)
+        shutil.copyfile('dist/FariGuard-firefox.zip', xpi)
         if args.live:
             lines, usable, review, status = live(xpi, args.headed, args.interactive, args.player, args.reverse)
         else:

@@ -201,16 +201,18 @@
     }
     return path.length ? 'body > '+path.join(' > ') : '';
   }
-  function pick() {
+  // words: these texts in the language chosen in Settings, from the popup.
+  function pick(words={}) {
     if(active) return;
     active=true;
     // A touch screen has no pointer to hover with: the first tap selects,
     // then the bar below asks to hide it, pick the larger box or cancel.
+    const t=text=>words[text]||text;
     const touch=matchMedia('(hover: none)').matches;
     const box=document.createElement('div');
     box.style.cssText='position:fixed;pointer-events:none;z-index:2147483647;border:2px solid #1dd5a2;box-sizing:border-box;background:#00c98a30';
     const hint=document.createElement('div');
-    hint.textContent=touch?'Fari Guard   ·   Tap what you want to hide':'Fari Guard   ·   Click to hide on this site   ·   Esc to cancel';
+    hint.textContent=['Fari Guard',...(touch?[t('Tap what you want to hide')]:[t('Click to hide on this site'),t('Esc to cancel')])].join('   ·   ');
     hint.style.cssText='position:fixed;top:12px;left:50%;transform:translateX(-50%);background:#103e39;color:white;padding:10px 18px;z-index:2147483647;pointer-events:none;border-radius:12px;font:600 14px system-ui;max-width:90vw;text-align:center';
     const bar=document.createElement('div');
     bar.style.cssText='position:fixed;left:12px;right:12px;bottom:16px;display:flex;gap:8px;z-index:2147483647;font:600 15px system-ui';
@@ -220,7 +222,7 @@
         (primary?'background:#14805a;color:white':'background:#103e39;color:white');
       bar.append(b);return b;
     };
-    const hideButton=touch&&button('Hide',true), largerButton=touch&&button('Larger'), cancelButton=touch&&button('Cancel');
+    const hideButton=touch&&button(t('Hide'),true), largerButton=touch&&button(t('Larger')), cancelButton=touch&&button(t('Cancel'));
     document.documentElement.append(box,hint);
     let chosen=null;
     const show=el=>{
@@ -251,7 +253,7 @@
       e.preventDefault();e.stopImmediatePropagation();
       if(!touch) {hide(e.target);return;}
       chosen=e.target;show(chosen);
-      hint.textContent='Fari Guard   ·   Hide this? Tap again to choose another';
+      hint.textContent='Fari Guard   ·   '+t('Hide this? Tap again to choose another');
       if(!bar.isConnected) document.documentElement.append(bar);
     };
     const scroll=()=>{if(chosen) show(chosen);};
@@ -259,5 +261,5 @@
     const handlers=[['mousemove',move],['click',click],['keydown',key],['pagehide',stop],['scroll',scroll]];
     for(const [type,fn] of handlers) window.addEventListener(type,fn,true);
   }
-  browser.runtime.onMessage.addListener(m=>{if(m.action==='pick') {pick();return Promise.resolve(true);}});
+  browser.runtime.onMessage.addListener(m=>{if(m.action==='pick') {pick(m.words);return Promise.resolve(true);}});
 })();

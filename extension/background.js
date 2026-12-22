@@ -81,7 +81,7 @@
     rules.failures=record.failures;facts=record.facts;saved={...record.saved,lists:null};
     return true;
   }
-  const compile=()=>{decide=Engine.compile(config,pack?.set,rules,profile,danger.set);};
+  const compile=()=>{decide=Engine.compile(config,pack?.set,rules,profile,danger.set,facts?.scams);};
   const mode=site=>profile(site)?.mode || config.mode;
   function source(d,p) {
     if(d.type==='main_frame') return Engine.host(d.url);
@@ -136,6 +136,7 @@
       case 'mine': return {kind,list:'Your blocked domains',filter:Engine.suffix(h,new Set(config.block))};
       case 'site': return {kind,list:'Saved for this site',filter:''};
       case 'malware': return {kind,list:'URLhaus malware list',filter:Engine.suffix(h,danger.set)};
+      case 'scam': return {kind,list:'Fari List',filter:'||'+Engine.suffix(h,new Set(facts.scams))+'^$document'};
       case 'address': return {kind,list:'Fari Guard’s ad addresses',filter:''};
       case 'tracker': return {kind,list:'Firefox’s tracker list',filter:''};
       case 'profile': return {kind,list:reason.split(' ')[0]+' profile',filter:''};
@@ -522,7 +523,7 @@
     if(config.auto) await refreshLists(true).catch(e=>console.warn('Lists unchanged',e.message));
   });
   const info=()=>({version:pack?.version || 'Unavailable',count:pack?.set.size || 0,config,
-    malware:{count:danger.set.size,updated:danger.updated,source:danger.source},recovery:unreadable});
+    malware:{count:danger.set.size,updated:danger.updated,source:danger.source},scams:facts?.scams||[],recovery:unreadable});
   async function save(next) {
     writable();
     const previous=config.auto;

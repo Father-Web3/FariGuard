@@ -86,7 +86,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def package(folder, mode, server, *, video_probe=False):
     target = Path(folder) / (mode+'.xpi')
-    with zipfile.ZipFile('dist/FariGuard.zip') as src, zipfile.ZipFile(target, 'w') as out:
+    with zipfile.ZipFile('dist/FariGuard-firefox.zip') as src, zipfile.ZipFile(target, 'w') as out:
         manifest = json.loads(src.read('manifest.json'))
         js = src.read('background.js').decode()
         if mode == 'fixture':

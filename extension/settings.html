@@ -24,6 +24,7 @@
 <a href="#sites" class="h-sites"><span class="tile"><svg><use href="#i-sites"/></svg></span>Saved sites</a>
 <a href="#support" class="h-support"><span class="tile"><svg><use href="#i-support"/></svg></span>Support</a>
 </nav>
+<label class="language" title="Language"><svg><use href="#i-browsing"/></svg><select id="language" aria-label="Language"></select></label>
 <p class="tail">Rules stay in this Firefox profile. <a href="https://github.com/Father-Web3/FariGuard" target="_blank" rel="noreferrer">GitHub</a></p>
 </aside>
 <main class="content">
@@ -59,9 +60,9 @@
 
 <section class="pane" data-pane="malware" aria-labelledby="t-malware" hidden>
 <div class="pane-head big h-malware"><span class="tile"><svg><use href="#i-malware"/></svg></span><h1 id="t-malware">Malware</h1></div>
-<p>A warning page before known malware sites open.</p>
+<p>A warning page before known malware and scam sites open.</p>
 <div class="block">
-<label class="setting"><div><b>Warn before opening known malware sites</b><p>Pages on the list show a warning first, with Go back and Continue anyway. Scripts, frames and downloads from those sites are blocked on every page.</p></div><input class="switch" type="checkbox" id="malware"></label>
+<label class="setting"><div><b>Warn before opening known malware and scam sites</b><p>These sites show a warning first, with Go back and Continue anyway. Scripts, frames and downloads from them are blocked on every page. Scam sites come from Fari List, while that list is on.</p></div><input class="switch" type="checkbox" id="malware"></label>
 <div class="setting"><div><b id="malwareInfo">Malware list</b><p>Malicious URL Blocklist from abuse.ch URLhaus data, CC0 and MIT. The list changes every few hours, and daily checks keep it current. <a href="https://gitlab.com/malware-filter/urlhaus-filter" target="_blank" rel="noreferrer">Source</a></p></div></div>
 </div>
 </section>
@@ -127,4 +128,4 @@
 </main>
 </div>
 <p id="status" role="status" hidden></p>
-<script src="settings.js"></script></body></html>
+<script src="lang.js"></script><script src="settings.js"></script></body></html>

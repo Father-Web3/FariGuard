@@ -140,7 +140,7 @@ def main():
     options.enable_mobile(android_package=PACKAGE)
     with tempfile.TemporaryDirectory() as td:
         xpi = Path(td) / 'android-check.xpi'
-        test_copy(root / 'dist' / 'FariGuard.zip', xpi)
+        test_copy(root / 'dist' / 'FariGuard-firefox.zip', xpi)
         driver, process = start_driver(options)
         try:
             driver.execute('INSTALL_ADDON', {'addon': base64.b64encode(xpi.read_bytes()).decode(), 'temporary': True})

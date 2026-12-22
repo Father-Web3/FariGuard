@@ -129,4 +129,4 @@ jobs:
         run: |
           version=$(cat release/version.txt)
           .github/publish-release.sh "v$version" "Fari Guard $version" release/notes.md true \
-            dist/FariGuard.zip chromium/dist/FariGuard-chromium.zip release/SHA256SUMS
+            dist/FariGuard-firefox.zip chromium/dist/FariGuard-chromium.zip release/SHA256SUMS

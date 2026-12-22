@@ -193,7 +193,7 @@ def run(mode, xpi=None, port=None):
 def main():
     with tempfile.TemporaryDirectory() as directory:
         xpi = Path(directory) / 'default.xpi'
-        shutil.copyfile('dist/FariGuard.zip', xpi)
+        shutil.copyfile('dist/FariGuard-firefox.zip', xpi)
         control = run('control')
         default = run('default', xpi)
         with ThreadingHTTPServer(('127.0.0.1', 0), Result) as server:

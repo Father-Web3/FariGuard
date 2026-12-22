@@ -5,7 +5,7 @@ the first pages. Each package is installed in its own profile and reloaded the
 same number of times; the times come from the background page itself. Give two
 or more packages to compare them:
 
-  python tests/startup.py old/FariGuard.zip dist/FariGuard.zip
+  python tests/startup.py old/FariGuard-firefox.zip dist/FariGuard-firefox.zip
 
 The last package must also start from its prepared lists, and block and hide
 from them.
@@ -87,7 +87,7 @@ def package(source, target, callback):
 
 
 def main():
-    packages = sys.argv[1:] or ['dist/FariGuard.zip']
+    packages = sys.argv[1:] or ['dist/FariGuard-firefox.zip']
     with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, tempfile.TemporaryDirectory() as folder:
         Thread(target=server.serve_forever, daemon=True).start()
         home = f'http://127.0.0.1:{server.server_port}/'

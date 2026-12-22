@@ -166,7 +166,7 @@ def run(args):
         Thread(target=server.serve_forever, daemon=True).start()
         observer = observer_xpi(folder, server)
         fari = Path(folder) / 'fari.xpi'
-        fari.write_bytes(Path('dist/FariGuard.zip').read_bytes())
+        fari.write_bytes(Path('dist/FariGuard-firefox.zip').read_bytes())
         addons = {'control': [observer], 'fari': [observer, fari],
                   'ubo': [observer, args.ubo.resolve(strict=True)]}
         drivers = {}

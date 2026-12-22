@@ -251,7 +251,7 @@ const Feeds=(()=>{
       builtIn[name]={version:String(version(packaged[name])),inUse:!!text && text===packaged[name]};
     }
     const {Personal,...input}=sources(saved);
-    return {enabled:active(saved),builtIn,used:Object.entries(input).map(([name,body])=>
+    return {enabled:active(saved),builtIn,scams:scams(saved),used:Object.entries(input).map(([name,body])=>
       [name,{...describe(body),packaged:body===packaged[name]}])};
   }
   function report(saved,index,{enabled,builtIn}) {
@@ -263,6 +263,10 @@ const Feeds=(()=>{
   function checkPersonal(custom) {
     if(typeof custom!=='string' || custom.length>200000) throw Error('Personal filters exceed 200,000 characters');
   }
+  // Scam sites named by Fari List, as in ||fake-bank.example^$document. They get
+  // the warning page while the list is on. Only this list may name them: other
+  // lists use $document for ordinary ad servers.
+  const scams=saved=>[...new Set([...(current(saved,'Georgian')||'').matchAll(/^\|\|([a-z\d-]+(?:\.[a-z\d-]+)+)\^\$document\s*$/gm)].map(m=>m[1]))].slice(0,5000);
   // The usable rules a download must hold. Fari List is short, and a list added
   // by link may be shorter still.
   const fewest=(saved,name)=>linked(saved,name)?1:name==='Georgian'?20:100;

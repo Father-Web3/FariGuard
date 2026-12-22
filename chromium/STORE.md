@@ -10,7 +10,7 @@ Text and answers to paste when submitting `FariGuard-chromium.zip`. The same ZIP
 
 **Category:** Privacy & Security (Chrome), Productivity (Edge)
 
-**Language:** English
+**Language:** English. The interface also has German, Spanish, French, Georgian, Polish, Portuguese (Brazil), Turkish, Russian, Ukrainian and Chinese (Simplified and Traditional), chosen in Settings.
 
 **Description:**
 
@@ -19,10 +19,11 @@ Text and answers to paste when submitting `FariGuard-chromium.zip`. The same ZIP
 > • Protects from the first page. EasyList, EasyPrivacy, HaGeZi's list of ad and tracker domains and a malware list are built in.
 > • A profile for every site: Balanced, Streaming, Strict, Maximum or Custom, or turn protection off for just that site or a whole domain.
 > • Fix this site. If a video, login or checkout stops working, see what was blocked and let one service through for a few minutes. Keep it only if it helped.
-> • Warns before malware sites, with Go back and Continue anyway.
+> • Warns before malware and scam sites, with Go back and Continue anyway.
 > • Georgian websites, on by default: Fari List blocks ads, video ads, pop-ups and trackers on .ge websites and Georgian movie sites.
 > • 23 more lists one switch away, for cookie notices, social buttons, annoyances and 11 regions, or add any list by its link.
 > • Lists update once a day from their publishers. Turn that off and every list stays at the copy it has, with no one contacted.
+> • In 12 languages: English, German, Spanish, French, Georgian, Polish, Portuguese (Brazil), Turkish, Russian, Ukrainian and Chinese (Simplified and Traditional).
 > • Hide any element by hand, block or allow whole domains, and write your own filters.
 >
 > Free and open source under GPLv3: https://github.com/Father-Web3/FariGuard

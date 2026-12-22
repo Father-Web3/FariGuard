@@ -45,8 +45,8 @@ input[type=checkbox]{accent-color:var(--brand);width:16px;height:16px;margin:0;f
 .panel #status:not([hidden]){margin-bottom:10px;padding:11px 12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);font-size:13px}
 .site{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:13px 14px 12px}
 .domain{display:flex;align-items:center;gap:8px;min-width:0}
-.domain b{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-.state{margin-left:auto;flex:none;font-size:11.5px;font-weight:650;color:var(--green);background:var(--brand-soft);padding:3px 8px 3px 20px;border-radius:999px;position:relative}
+.domain b{flex:1 1 38%;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.state{margin-left:auto;flex:0 1 auto;max-width:62%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;font-weight:650;color:var(--green);background:var(--brand-soft);padding:3px 8px 3px 20px;border-radius:999px;position:relative}
 .state::before{content:"";position:absolute;left:8px;top:50%;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;background:currentColor}
 .state.off{color:var(--red);background:color-mix(in srgb,var(--red) 14%,transparent)}
 .metrics{display:grid;grid-template-columns:repeat(3,1fr);margin-top:11px;padding-top:10px;border-top:1px solid var(--line)}
@@ -109,6 +109,9 @@ input[type=checkbox]{accent-color:var(--brand);width:16px;height:16px;margin:0;f
 .sidebar nav a{display:flex;align-items:center;gap:11px;padding:7px 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:550;font-size:13.5px}
 .sidebar nav a:hover{background:var(--surface)}
 .sidebar nav a[aria-current=page]{background:var(--surface);box-shadow:inset 3px 0 0 var(--hue)}
+.sidebar .language{display:flex;align-items:center;gap:11px;margin:12px 0 0;padding:10px 10px 0;border-top:1px solid var(--line)}
+.sidebar .language svg{width:17px;height:17px;margin:0 5px;flex:none;color:var(--muted)}
+.sidebar .language select{margin:0;min-width:0;padding:7px 9px}
 .sidebar .tail{margin-top:auto;padding:0 10px;font-size:12px;color:var(--muted)}
 .sidebar .tail a{color:var(--muted)}
 .tile{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;flex:none;color:var(--hue);background:color-mix(in srgb,var(--hue) 15%,transparent)}
@@ -195,6 +198,8 @@ input[type=checkbox].switch:disabled{opacity:.5;cursor:default}
   .sidebar nav a[aria-current=page]{box-shadow:inset 0 0 0 1.5px var(--hue);border-color:var(--hue)}
   .sidebar nav .tile{width:24px;height:24px;border-radius:999px}
   .sidebar .tail{display:none}
+  .sidebar .language{position:absolute;top:8px;right:16px;margin:0;padding:0;border:0;gap:0}
+  .sidebar .language select{max-width:46vw;padding:6px 8px}
   .content{padding:20px 16px 80px}
   .pane-head + p{margin-left:0}
   .big .tile{width:34px;height:34px}
@@ -219,3 +224,5 @@ input[type=checkbox].switch:disabled{opacity:.5;cursor:default}
 .warning .actions{margin:20px 0 14px}
 .warning .actions button{padding:9px 16px;font-size:14px}
 .warning .small{font-size:13px;color:var(--muted);margin:6px 0}
+/* Georgian letters are wide and round. Tight spacing makes them touch. */
+:lang(ka) :is(h1,.brand,.metrics strong){letter-spacing:normal}

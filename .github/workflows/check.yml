@@ -217,7 +217,7 @@ jobs:
           .venv/bin/pip install -q selenium==4.35.0
           .venv/bin/python tests/interaction.py --live --strict
       - name: Report early and settled homepage observations
-        if: always() && !cancelled() && hashFiles('dist/FariGuard.zip') != ''
+        if: always() && !cancelled() && hashFiles('dist/FariGuard-firefox.zip') != ''
         run: .venv/bin/python tests/interaction_followup.py
   verify:
     runs-on: ubuntu-latest
@@ -254,7 +254,7 @@ jobs:
             mkdir -p "$RUNNER_TEMP/main"
             git archive FETCH_HEAD extension build.py package.json | tar -x -C "$RUNNER_TEMP/main"
             python3 "$RUNNER_TEMP/main/build.py"
-            .venv/bin/python tests/startup.py "$RUNNER_TEMP/main/dist/FariGuard.zip" dist/FariGuard.zip
+            .venv/bin/python tests/startup.py "$RUNNER_TEMP"/main/dist/FariGuard*.zip dist/FariGuard-firefox.zip
           else
             .venv/bin/python tests/startup.py
           fi

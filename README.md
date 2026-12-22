@@ -2,7 +2,7 @@
 
 <p align="center"><b>An ad and tracker blocker for Firefox, Chrome and Edge, with a profile for every site and a Fix this site button for pages that break.</b></p>
 
-<p align="center"><a href="https://github.com/Father-Web3/FariGuard/releases/latest/download/FariGuard.zip">Download for Firefox</a> · <a href="#chrome-and-edge">Get it for Chrome and Edge</a> · <a href="#install">How to install</a> · <a href="CHANGELOG.md">What's new</a> · <a href="PRIVACY.md">Privacy</a></p>
+<p align="center"><a href="https://github.com/Father-Web3/FariGuard/releases/latest/download/FariGuard-firefox.zip">Download for Firefox</a> · <a href="#chrome-and-edge">Get it for Chrome and Edge</a> · <a href="#install">How to install</a> · <a href="CHANGELOG.md">What's new</a> · <a href="PRIVACY.md">Privacy</a></p>
 
 Fari (ფარი) means shield in Georgian. Fari Guard blocks ads, trackers and pop-ups in Firefox, Chrome and Edge. In Firefox it filters with its own engine, written from scratch. In Chrome and Edge it turns the same filter lists and settings into the browser's own blocking rules. Everything happens on your computer. There's no account, no analytics and no ads.
 
@@ -13,9 +13,10 @@ Fari (ფარი) means shield in Georgian. Fari Guard blocks ads, trackers an
 - **Protects from the first page.** EasyList, EasyPrivacy, Fari List, HaGeZi's list of ad and tracker domains, and a malware list are built in. Nothing has to download first.
 - **A profile for every site.** Choose how strict to be on each site with one click, from Balanced to Maximum, or turn protection off for just that site.
 - **Fix this site.** If a video, login or checkout stops working, see what was blocked and let one service through for a few minutes. Keep it only if it helped.
-- **Warns before malware sites.** Sites on the abuse.ch URLhaus list show a warning page first, with Go back and Continue anyway.
+- **Warns before malware and scam sites.** Sites on the abuse.ch URLhaus list, and scam sites named by Fari List, show a warning page first, with Go back and Continue anyway.
 - **Georgian websites, on by default.** [Fari List](https://github.com/Father-Web3/fari-list) blocks ads, video ads, pop-ups and trackers on .ge websites and Georgian movie sites, and updates once a day. Films and players keep working.
 - **23 more lists, one switch away.** Cookie notices, social buttons, annoying pop-ups and 11 regional lists are in Settings, ready to turn on.
+- **In 12 languages.** English, German, Spanish, French, Georgian, Polish, Portuguese (Brazil), Turkish, Russian, Ukrainian and Chinese (Simplified and Traditional). Choose one in Settings.
 - **Private windows.** Fari Guard protects them once you allow it, and saves nothing from them.
 - **Firefox for Android too.** The same extension runs on Android phones and tablets, with a phone-sized popup and touch-friendly hiding.
 - **Chrome and Edge too.** A separate build runs in Chrome, Edge, Brave, Opera and Vivaldi, with the same profiles, Fix this site and filter lists.
@@ -28,7 +29,7 @@ Fari Guard is waiting for review on Mozilla Add-ons. Once it's published there, 
 
 **On a computer**
 
-1. Download [FariGuard.zip](https://github.com/Father-Web3/FariGuard/releases/latest/download/FariGuard.zip) and keep it zipped. You can check it against [SHA256SUMS](https://github.com/Father-Web3/FariGuard/releases/latest/download/SHA256SUMS).
+1. Download [FariGuard-firefox.zip](https://github.com/Father-Web3/FariGuard/releases/latest/download/FariGuard-firefox.zip) and keep it zipped. You can check it against [SHA256SUMS](https://github.com/Father-Web3/FariGuard/releases/latest/download/SHA256SUMS).
 2. In Firefox 140 or later, open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…** and choose the ZIP.
 3. Open the extensions menu (the puzzle piece) and pin **Fari Guard**. Click the shield on any site to choose its profile or fix a page.
 
@@ -88,6 +89,10 @@ The cookie lists hide consent banners without answering them, so sites treat you
 ### Block or allow a domain yourself
 
 **Settings → Block and allow** takes one domain per line, and subdomains are included. Allowed domains win over blocked ones. **Settings → My filters** accepts EasyList-style rules. See [filter syntax and examples](FILTERS.md).
+
+### Change the language
+
+Fari Guard starts in English. Open **Settings** and pick a language from the menu under the sections, or at the top on a phone. The popup, Settings and the warning page change at once. Something reads wrong? [Tell us on GitHub](https://github.com/Father-Web3/FariGuard/issues) or [fix it](CONTRIBUTING.md#translations).
 
 ## Updates and privacy
 

@@ -32,10 +32,17 @@ Fork the repository, create a branch, make a focused change and open a pull requ
 - extension/content.js handles page cleanup and element selection.
 - extension/causes.js ranks the rows in Fix this site, the most likely cause first, and says what allowing one lets through.
 - extension/popup.* and settings.* contain the interface.
+- extension/lang.js and language-*.json hold its languages.
+
+### Translations
+
+The pages and scripts hold the English text, and that text is the key to its translation in `extension/language-<code>.json`. To correct one, edit it there and copy the file to `chromium/src/`, where it must be the same. Keep the words in braces, like `{site}`, as they are. A text with a number in it has one entry for each plural form of the language. Names of buttons inside a sentence must match the button.
+
+To add a language, add its file to both builds and its own name to `names` in both copies of `lang.js`. `node tests/texts.js` lists every text, and `node --test tests/lang.test.js` checks that none is missing. New English text needs a translation in every language before the tests pass.
 
 Start with the [Firefox quality report](QUALITY.md). For matching changes, include a reproducer, negative controls and a comparison using identical lists. Review any changed decisions and skipped-rule counts. Keep the live checks separate from offline unit tests.
 
-Run `node --test tests/*.test.js` and `python3 build.py`. For the integration check, install Selenium 4.35.0 in a virtual environment with Firefox and geckodriver available, then run `python tests/firefox.py`. The check compares the same local page with and without the extension in a disposable browser profile. `python tests/startup.py` times how long Firefox waits for the extension at startup; give it an older FariGuard.zip first to compare.
+Run `node --test tests/*.test.js` and `python3 build.py`. For the integration check, install Selenium 4.35.0 in a virtual environment with Firefox and geckodriver available, then run `python tests/firefox.py`. The check compares the same local page with and without the extension in a disposable browser profile. `python tests/startup.py` times how long Firefox waits for the extension at startup; give it an older FariGuard-firefox.zip first to compare.
 
 Manually verify profile changes, exceptions, element hiding and undo, list update failure, and settings import/export. Test legitimate sign-in, payment and video flows using sample sites. Never post tokens, account details or raw browsing logs. Report security issues privately, as described in [SECURITY.md](SECURITY.md).
 
@@ -45,7 +52,7 @@ For a bundled data refresh, use the source linked in extension/NOTICE.md, preser
 
 ## Release and signing
 
-The Firefox and Chromium builds go out in one GitHub release. To publish it, give the version a dated section in CHANGELOG.md and in chromium/CHANGELOG.md, then merge to main with a squash title that starts with `[release]`, or run the [Release](https://github.com/Father-Web3/FariGuard/actions/workflows/release.yml) workflow by hand. It tests both builds, in Firefox, in Chromium and in the oldest supported Chrome, tags the commit `v<version>` and attaches `FariGuard.zip`, `FariGuard-chromium.zip` and one `SHA256SUMS`. The notes come from both changelogs, and what both say word for word is listed once. If one build has no changes, its section says so. It never replaces an existing tag.
+The Firefox and Chromium builds go out in one GitHub release. To publish it, give the version a dated section in CHANGELOG.md and in chromium/CHANGELOG.md, then merge to main with a squash title that starts with `[release]`, or run the [Release](https://github.com/Father-Web3/FariGuard/actions/workflows/release.yml) workflow by hand. It tests both builds, in Firefox, in Chromium and in the oldest supported Chrome, tags the commit `v<version>` and attaches `FariGuard-firefox.zip`, `FariGuard-chromium.zip` and one `SHA256SUMS`. The notes come from both changelogs, and what both say word for word is listed once. If one build has no changes, its section says so. It never replaces an existing tag.
 
 Keep the Gecko ID unchanged. Give `extension/manifest.json`, `package.json` and `chromium/src/manifest.json` the same new version. Run the checks above and build on a clean checkout. From `dist/`, verify `sha256sum -c SHA256SUMS` or `shasum -a 256 -c SHA256SUMS`. Never replace a published archive with a different build.
 

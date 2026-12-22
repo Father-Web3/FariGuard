@@ -1,0 +1,125 @@
+// The languages of the popup, Settings and the warning page. Every text in
+// both builds is translated in every language, with the same values in it and
+// the plural forms the language needs.
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const texts=require('./texts.js')();
+const builds=['extension','chromium/src'];
+const codes=['de','es','fr','ka','pl','pt-BR','ru','tr','uk','zh-CN','zh-TW'];
+const words=(code,dir='extension')=>JSON.parse(fs.readFileSync(dir+'/language-'+code+'.json','utf8'));
+const values=text=>[...text.matchAll(/\{\w+\}/g)].map(m=>m[0]).sort();
+const forms=entry=>typeof entry==='string'?[entry]:Object.values(entry);
+
+// lang.js in a page: a document without text, and the files of one build.
+function page({saved,hint,dir='extension',broken}={}) {
+  const later=[], fetched=[], store={...(saved?{language:saved}:{})}, local=new Map(hint?[['language',hint]]:[]);
+  const root={style:{},lang:'en'};
+  const context=vm.createContext({console,Intl,setTimeout:fn=>later.push(fn),location:{reload:()=>later.push('reload')},NodeFilter:{SHOW_TEXT:4},BroadcastChannel:class {postMessage() {} close() {}},...(broken?{console:{warn() {}}}:{}),
+    localStorage:{getItem:k=>local.get(k)??null,setItem:(k,v)=>local.set(k,v)},
+    document:{documentElement:root,createTreeWalker:()=>({nextNode:()=>false}),querySelectorAll:()=>[]},
+    fetch:async name=>{fetched.push(name);if(broken) throw Error('unreadable');return {json:async()=>JSON.parse(fs.readFileSync(dir+'/'+name,'utf8'))};},
+    browser:{storage:{local:{get:async()=>store,set:async v=>{Object.assign(store,v);}}}}});
+  vm.runInContext(fs.readFileSync(dir+'/lang.js','utf8')+';globalThis.Lang=Lang;',context);
+  return {Lang:context.Lang,fetched,store,local,root,later};
+}
+
+test('every language translates every text, with the same values in it',()=>{
+  assert.ok(texts.length>350);
+  for(const dir of builds) assert.deepEqual(fs.readdirSync(dir).filter(n=>n.startsWith('language-')).sort(),codes.map(c=>'language-'+c+'.json').sort());
+  for(const code of codes) {
+    const all=words(code);
+    assert.deepEqual(Object.keys(all).filter(k=>!texts.includes(k)),[],code+' has texts that are gone');
+    assert.deepEqual(texts.filter(k=>!Object.hasOwn(all,k)),[],code+' misses texts');
+    for(const [text,entry] of Object.entries(all)) for(const form of forms(entry)) {
+      assert.deepEqual(values(form),values(text),code+': '+text);
+      assert.ok(form.trim()===form && form && !/[<>]|\s{2}/.test(form),code+': '+form);
+    }
+  }
+});
+
+test('both builds have the same translations, and the menu lists every language by its own name',()=>{
+  for(const code of codes) assert.ok(fs.readFileSync('extension/language-'+code+'.json').equals(fs.readFileSync('chromium/src/language-'+code+'.json')),code);
+  assert.equal(fs.readFileSync('extension/lang.js','utf8'),fs.readFileSync('chromium/src/lang.js','utf8'));
+  const {names}=page().Lang;
+  assert.equal(Object.keys(names)[0],'en');
+  assert.deepEqual(Object.keys(names).slice(1).sort(),[...codes].sort());
+  assert.match(fs.readFileSync('build.py','utf8'),/language-\*\.json/);
+});
+
+test('texts with a number have the plural forms of the language',()=>{
+  for(const code of codes) {
+    const rules=new Intl.PluralRules(code);
+    for(const [text,entry] of Object.entries(words(code))) if(typeof entry==='object') {
+      assert.ok(entry.other,code+': '+text);
+      for(let n=0;n<=125;n++) assert.ok(entry[rules.select(n)],code+' has no form for '+n+': '+text);
+    }
+  }
+});
+
+test('a text that names a button or section uses its translation',()=>{
+  const mentions={'Go back':['These sites show'],'Continue anyway':['These sites show','Continue anyway applies'],'Block and allow':['Off by default. Can interrupt'],
+    'Apply filters':['Review your text'],Reset:['Sites with their own profile'],Off:['Nothing here stands out'],Balanced:['Balanced plus','Balanced profile'],
+    Streaming:['Streaming profile'],Strict:['Strict profile'],Maximum:['Maximum profile'],Custom:['Custom profile']};
+  for(const code of codes) {
+    const all=words(code);
+    for(const [name,starts] of Object.entries(mentions)) for(const start of starts) {
+      const text=texts.find(t=>t.startsWith(start) && t!==name);
+      assert.ok(all[text].toLowerCase().includes(all[name].toLowerCase()),code+': “'+all[text]+'” should name “'+all[name]+'”');
+    }
+  }
+});
+
+test('English is the default and reads no file',async()=>{
+  const {Lang,fetched,root}=page();
+  await Lang.ready;
+  assert.equal(Lang.code,'en');assert.deepEqual(fetched,[]);assert.ok(!root.style.visibility);
+  assert.equal(Lang.t('Apply to {domain} and subdomains',{domain:'a.test'}),'Apply to a.test and subdomains');
+  assert.equal(Lang.count(1,'{n} rule','{n} rules'),'1 rule');assert.equal(Lang.count(2,'{n} rule','{n} rules'),'2 rules');
+  assert.equal(Lang.said('List download failed'),'List download failed.');
+  assert.equal(Lang.why('The copy in use is newer. Kept it.'),'The copy in use is newer. Kept it');
+  assert.equal(Lang.name('Turkish · AdGuard'),'Turkish · AdGuard');
+});
+
+test('a chosen language is saved, used by the next page and can be changed back',async()=>{
+  const first=page();
+  await first.Lang.ready;await first.Lang.use('ru');
+  assert.equal(first.store.language,'ru');assert.equal(first.root.lang,'ru');assert.equal(first.local.get('language'),'ru');
+  const {Lang,root,fetched}=page({saved:'ru',hint:'ru'});
+  assert.equal(root.style.visibility,'hidden','the page waits for its language');
+  await Lang.ready;
+  assert.equal(root.style.visibility,'');assert.deepEqual(fetched,['language-ru.json']);
+  const plain=text=>text.replace(/\s/g,' ');
+  assert.deepEqual([1,3,5,21,83434].map(n=>plain(Lang.count(n,'{n} rule','{n} rules'))),['1 правило','3 правила','5 правил','21 правило','83 434 правила']);
+  assert.equal(Lang.name('Turkish · AdGuard'),'Турецкий · AdGuard');
+  // Messages from the background script, with a name or a number in them.
+  assert.equal(Lang.said('Unexpected list format for Turkish'),'Неожиданный формат списка: Турецкий.');
+  assert.equal(Lang.said('Up to 10 lists can be added by link. Remove one first'),'По ссылке можно добавить не больше 10 списков. Сначала удалите один.');
+  assert.match(Lang.said('Downloaded lists, My filters and saved sites need 31,000 rules, and the browser has room for 28,500. Turn off a list first.'),/31,000.*28,500/);
+  assert.equal(Lang.said('Something only the browser says'),'Something only the browser says.');
+  await Lang.use('en');
+  assert.equal(Lang.t('Remove'),'Remove');
+});
+
+test('the page’s own note of the language is only a shortcut: the saved choice wins',async()=>{
+  const {Lang,later,local}=page({saved:'de',hint:'ru'});
+  await Lang.ready;assert.equal(Lang.code,'ru');
+  await later[0]();await new Promise(done=>setTimeout(done,5));
+  assert.equal(Lang.code,'de');assert.equal(local.get('language'),'de');assert.equal(later[1],'reload');
+  // The same choice, or a change made in this page meanwhile: nothing to do.
+  const same=page({saved:'de',hint:'de'});
+  await same.Lang.ready;await same.later[0]();assert.equal(same.later.length,1);
+  const changed=page({saved:'ru',hint:'ru'});
+  await changed.Lang.ready;await changed.Lang.use('fr');await changed.later[0]();assert.equal(changed.later.length,1);assert.equal(changed.Lang.code,'fr');
+});
+
+test('a language that is gone, or can’t be read, leaves English',async()=>{
+  for(const saved of ['xx','__proto__']) {
+    const {Lang,root}=page({saved});
+    await Lang.ready;assert.equal(Lang.code,'en');assert.ok(!root.style.visibility);
+  }
+  const {Lang,root}=page({saved:'ka',hint:'ka',broken:true});
+  await Lang.ready;
+  assert.equal(Lang.code,'en');assert.equal(Lang.t('Remove'),'Remove');assert.equal(root.style.visibility,'','the page still shows');
+});

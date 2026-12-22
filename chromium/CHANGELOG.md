@@ -6,6 +6,9 @@ The Firefox changelog is in [CHANGELOG.md](../CHANGELOG.md) at the top of the re
 
 - **Fari List for Georgian websites.** [Fari List](https://github.com/Father-Web3/fari-list) replaces the small Georgian list Fari Guard came with. It is built in, on by default and updates once a day like EasyList. It blocks more ads, video ads, pop-ups and trackers on .ge websites and Georgian movie sites, and it no longer stops the players on films that mykadri, kinolab and others embed. If you had turned the Georgian filters off, they stay off.
 - **Georgian is a list like the others.** In Settings → Filter lists it has its own Update button, version and link.
+- **In 12 languages.** Besides English, Fari Guard now speaks German, Spanish, French, Georgian, Polish, Portuguese (Brazil), Turkish, Russian, Ukrainian and Chinese (Simplified and Traditional). English stays the default. Choose another in Settings, in the menu under the sections: the popup, Settings, the warning page and the tool that hides elements change with it.
+- **Warnings for scam sites.** Fake bank, post, casino and wallet sites named by Fari List now open the warning page first, with Go back and Continue anyway, as known malware sites do. The switch in Settings → Malware covers both.
+- **Clearer file names.** The files in a release are now `FariGuard-firefox.zip` and `FariGuard-chromium.zip`.
 
 ## 0.5.0 · December 22, 2026
 
