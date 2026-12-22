@@ -224,12 +224,15 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, ThreadingHTTPServ
     id('language').value=code;id('language').dispatchEvent(new Event('change'));
     await until(()=>Lang.code===code && document.documentElement.lang===code);
     const words=code==='en'?{}:await (await fetch('language-'+code+'.json')).json(), say=text=>words[text]||text;
-    await until(()=>document.querySelector('[data-list=Georgian] .tag')?.textContent===say('Built in'));
-    if(id('t-lists').textContent!==say('Filter lists') || !document.querySelector('[data-list=Turkish] b').textContent.startsWith(say('Turkish')) ||
-      id('save').textContent!==say('Save settings')) throw Error('Not translated to '+code);
+    // The texts in the page change first, and the rows once the choice is saved.
+    await until(()=>id('t-lists').textContent===say('Filter lists') && id('save').textContent===say('Save settings') &&
+      document.querySelector('[data-list=Georgian] .tag')?.textContent===say('Built in') &&
+      document.querySelector('[data-list=Turkish] b').textContent.startsWith(say('Turkish')))
+      .catch(()=>{throw Error('Not translated to '+code);});
     if(code==='ka' && Lang.date(Date.UTC(2026,11,22,12))!=='22.12.2026') throw Error('Georgian dates look like '+Lang.date(Date.UTC(2026,11,22,12)));
   }
   if((await browser.storage.local.get('language')).language!=='en') throw Error('The language was not saved');
+  await until(()=>id('language').value==='en');
   // A scam site named by Fari List never opens: the warning page does.
   const scam=await browser.tabs.create({url:'http://fari-guard-check.adjarabet.top/',active:false});
   let shown='';
