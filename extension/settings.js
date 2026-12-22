@@ -175,21 +175,24 @@ function el(tag,label,parent) {
 }
 const groups={ads:'Ads',privacy:'Privacy',cookies:'Cookie notices',social:'Social widgets',annoyances:'Annoyances',regions:'Regions and languages'};
 // Groups open by default the first time; after that they stay as left.
-const open=new Set(['ads','privacy']);
+const open=new Set(['ads','privacy','links']);
 let first=true;
 // The last failed update for each list, shown on its row.
 const failed={};
 let last=null,acting=false,shownRules,labels={Personal:'My filters',Georgian:'Georgian filters'};
 // Built-in list versions are YYYYMMDDHHMM in UTC.
 const versionDate=v=>/^\d{12}$/.test(v)?new Date(Date.UTC(+v.slice(0,4),+v.slice(4,6)-1,+v.slice(6,8))).toLocaleDateString(undefined,{timeZone:'UTC'}):'';
-const rules=s=>s?(s.network+s.cosmetic).toLocaleString()+' rules':'';
-function row(parent,{key,label,on,meta,bad,builtIn,home,update,toggle}) {
+const plural=(n,word)=>n.toLocaleString()+' '+word+(n===1?'':'s');
+const rules=s=>s?plural(s.network+s.cosmetic,'rule'):'';
+function row(parent,{key,label,on,meta,bad,builtIn,home,update,toggle,remove}) {
   const line=el('div','',parent);line.className='list';line.dataset.list=key;
   line.dataset.search=(label+' '+key).toLowerCase();
-  const input=document.createElement('input');
-  input.type='checkbox';input.className='switch';input.checked=on;input.setAttribute('aria-label',label);
-  input.onchange=()=>toggle(input.checked);
-  line.append(input);
+  if(toggle) {
+    const input=document.createElement('input');
+    input.type='checkbox';input.className='switch';input.checked=on;input.setAttribute('aria-label',label);
+    input.onchange=()=>toggle(input.checked);
+    line.append(input);
+  }
   const name=el('div','',line);name.className='name';
   const title=el('b',label,name);
   if(builtIn) el('span','Built in',title).className='tag';
@@ -197,6 +200,7 @@ function row(parent,{key,label,on,meta,bad,builtIn,home,update,toggle}) {
   const tools=el('div','',line);tools.className='tools';
   if(home) {const a=el('a','Source',tools);a.href=home;a.target='_blank';a.rel='noreferrer';}
   if(update) el('button','Update',tools).onclick=update;
+  if(remove) el('button','Remove',tools).onclick=remove;
 }
 function render(r) {
   last=r;
@@ -228,6 +232,24 @@ function render(r) {
         toggle:on=>listAction(on?(built?'enable':'fetchList'):'drop',{name:n})});
     }
   }
+  // Lists added by link: no switch, they're removed instead.
+  const added=r.links||[];
+  if(added.length) {
+    const details=el('details','',box);details.className='group';details.dataset.group='links';
+    details.open=true;
+    const summary=el('summary','Added by link',details);
+    el('span',added.length+' of '+(r.maxLinks||10),summary).className='count some';
+    for(const l of added) {
+      const n=l.name, failure=r.failures[n];
+      const meta=failure?'Not in use: '+failure+'.':failed[n]?'Couldn’t update: '+failed[n]+'. Still using the saved copy.':
+        [r.dates[n]?'Updated '+new Date(r.dates[n]).toLocaleDateString():'',rules(r.stats[n])].filter(Boolean).join(', ');
+      labels[n]=l.label;
+      row(details,{key:n,label:l.label,meta,bad:!!failure||!!failed[n],home:l.url,
+        update:()=>listAction('fetchList',{name:n}),
+        remove:()=>{if(confirm('Remove '+l.label+'?')) listAction('removeLink',{name:n});}});
+    }
+  }
+  $('addLink').disabled=added.length>=(r.maxLinks||10);
   first=false;
   search();
   report(r);
@@ -286,6 +308,7 @@ async function listAction(action,extra={}) {
   const name=labels[extra.name]||extra.name;
   try {
     if(action==='fetchList') note('Downloading '+name+'…');
+    if(action==='addLink') note('Downloading the list…');
     if(action==='refreshLists') note('Updating every list that is on…');
     const r=await browser.runtime.sendMessage({action,...extra});
     if(r.error) throw Error(r.error);
@@ -297,6 +320,7 @@ async function listAction(action,extra={}) {
       Object.assign(failed,r.errors||{});
     }
     if(action==='fetchList') delete failed[extra.name];
+    if(action==='addLink') $('linkUrl').value='';
     render(r);
     if(action==='refreshLists') {
       const names=Object.keys(r.errors||{}).map(n=>labels[n]||n), count=r.updated.length;
@@ -304,6 +328,7 @@ async function listAction(action,extra={}) {
       note((count?'Updated '+count+(count===1?' list.':' lists.'):names.length?'No list was updated.':'Every list is up to date.')+
         (names.length?' Couldn’t update '+names.join(', ')+'. Those keep their current copy.':''));
     } else if(action!=='filters') note(({drop:name+' turned off.',enable:name+' turned on.',fetchList:name+' is up to date.',
+      addLink:'List added. Reload open pages to use it.',removeLink:name+' removed.',
       georgian:extra.ge?'Georgian filters turned on.':'Georgian filters turned off.'})[action]||'Filters updated. Reload open pages to refresh hidden elements.');
   } catch(e) {
     note(e.message+' Existing filters are unchanged.');
@@ -313,6 +338,12 @@ async function listAction(action,extra={}) {
   finally {busy(false);acting=false;}
 }
 $('updateAll').onclick=()=>listAction('refreshLists');
+$('addLink').onclick=()=>{
+  const url=$('linkUrl').value.trim();
+  if(!url) return note('Paste the link to a filter list first.');
+  listAction('addLink',{url});
+};
+$('linkUrl').onkeydown=e=>{if(e.key==='Enter') $('addLink').click();};
 $('loadRules').onclick=()=>$('rulesFile').click();
 $('rulesFile').onchange=async()=>{
   const f=$('rulesFile').files[0];

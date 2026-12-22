@@ -1,4 +1,5 @@
-/* Fari Guard • GPL-3.0. Only these fixed sources can supply additional filters. */
+/* Fari Guard • GPL-3.0. Additional filters come only from these fixed sources,
+ * or from a list link the person adds in Settings. */
 'use strict';
 const Feeds=(()=>{
   const source='https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/light-onlydomains.txt';
@@ -78,10 +79,27 @@ const Feeds=(()=>{
     if(stored && pack) return version(pack)>(version(stored) || stamp(saved.dates?.[name])) ? pack : stored;
     return stored || pack;
   }
-  const active=saved=>Object.keys(catalog).filter(name=>current(saved,name));
-  async function readText(url,limit) {
+  // Lists added by link are named Link1, Link2 and so on. Their address and
+  // title live in saved.links, their text in saved.lists like any download.
+  const MAX_LINKS=10;
+  const linked=(saved,name)=>/^Link\d{1,4}$/.test(name) && Object.hasOwn(saved.links||{},name);
+  const known=(saved,name)=>Object.hasOwn(catalog,name) || linked(saved,name);
+  const active=saved=>[...Object.keys(catalog),...Object.keys(saved.links||{}).filter(n=>linked(saved,n))]
+    .filter(name=>current(saved,name));
+  // List links may redirect only once the background script upgrades each step
+  // to HTTPS, so none can go out in the clear. It does so while a list link
+  // is downloading.
+  let redirects=false,following=0;
+  const followRedirects=on=>{redirects=!!on;};
+  async function readText(url,limit,follow=false) {
+    if(follow) following++;
+    try {return await readBody(url,limit,follow);}
+    finally {if(follow) following--;}
+  }
+  async function readBody(url,limit,follow) {
     const r=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',
-      redirect:'error',cache:'no-store',signal:AbortSignal.timeout(30000)});
+      redirect:follow && redirects?'follow':'error',cache:'no-store',signal:AbortSignal.timeout(30000)});
+    if(follow && r.url && !/^https:\/\//i.test(r.url)) throw Error('The link redirected away from HTTPS');
     if(!r.ok || !r.body || Number(r.headers.get('content-length'))>limit) throw Error('List download failed');
     const reader=r.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
     let total=0,body='';
@@ -119,7 +137,53 @@ const Feeds=(()=>{
   async function readBase() {
     return (await readText(source,6000000)).body;
   }
-  async function download(name) {
+  // A link the person adds. HTTPS only, no sign-in details in the address.
+  function linkAddress(text) {
+    let url;
+    try {url=new URL(String(text).trim());} catch {throw Error('Enter the full link, starting with https://');}
+    if(url.protocol!=='https:') throw Error('Only HTTPS links can be added');
+    if(url.username || url.password) throw Error('Remove the user name and password from the link');
+    if(url.href.length>2000) throw Error('The link is too long');
+    url.hash='';
+    return url.href;
+  }
+  // A line that is only a host name, as in hosts files and domain lists,
+  // becomes a ||domain^ rule, whatever comments the list carries. In
+  // Adblock syntax a bare name would match any address that contains it, so
+  // only a list that declares that syntax with an [Adblock…] line keeps such
+  // lines as they are. Anything else must look like an Adblock-style list: a
+  // page of loose words would otherwise turn into rules of its own. A # after
+  // the name starts a comment, but name##selector and its variants are filters
+  // for that site, not a host to block.
+  const hostLine=/^(?:(?:0\.0\.0\.0|127\.0\.0\.1|::1?)\s+)?([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+)\.?(?:\s+#.*|#(?!@?[#$?%^]).*)?$/i;
+  const ignoredHosts=new Set(['localhost','localhost.localdomain','local','broadcasthost','ip6-localhost','ip6-loopback','0.0.0.0']);
+  // The machine's own names at the top of most hosts files.
+  const localLine=/^(?:0\.0\.0\.0|127\.0\.\d+\.\d+|255\.255\.255\.255|::1?|fe80::1%lo0|ff0\d::\d+)\s+(\S+)/i;
+  const local=line=>{const host=localLine.exec(line)?.[1].toLowerCase();return !!host && (ignoredHosts.has(host) || !host.includes('.'));};
+  function readLink(body,url) {
+    const head=body.slice(0,4000);
+    if(/<(?:html|!doctype|head|body)\b/i.test(head)) throw Error('This link opens a web page, not a list. Use the link to the raw text file');
+    const lines=body.split(/\r?\n/);
+    const content=lines.map(l=>l.trim()).filter(l=>l && !/^[!#]/.test(l) && !/^\[adblock/i.test(l) && !local(l));
+    const title=(/^[!#]\s*Title:\s*(.+)$/im.exec(head)?.[1]||'').replace(/[\x00-\x1f]/g,'').trim().slice(0,80) ||
+      (()=>{const u=new URL(url);return (u.hostname+u.pathname).replace(/\/+$/,'').slice(-80);})();
+    if(/^\[adblock/i.test(head.trimStart())) return {title,body};
+    const hosts=content.filter(l=>hostLine.test(l)).length;
+    const plain=content.length>0 && hosts>=content.length*0.9;
+    if(!plain && !/^!\s*(?:Title|Homepage|Expires|Version):/im.test(head))
+      throw Error('This link doesn’t look like a filter list. Fari Guard reads Adblock-style lists, hosts files and domain lists');
+    if(!hosts) return {title,body};
+    const out=/^!\s*Title:/im.test(head)?[]:['! Title: '+title];
+    for(const line of lines) {
+      const s=line.trim(), host=/^[!#]/.test(s)?undefined:hostLine.exec(s)?.[1].toLowerCase();
+      if(host) {if(!ignoredHosts.has(host)) out.push('||'+host+'^');}
+      // In a plain list, other lines count only when they are clearly filters.
+      else if(!local(s) && (!plain || /^(?:!|\|\||@@)|#@?#/.test(s))) out.push(s);
+    }
+    return {title,body:out.join('\n')+'\n'};
+  }
+  async function download(name,saved) {
+    if(saved && linked(saved,name)) return readLink((await readText(saved.links[name].url,8000000,true)).body,saved.links[name].url).body;
     if(!Object.hasOwn(catalog,name)) throw Error('Unknown list');
     const {body,total}=await readText(catalog[name].url,8000000);
     const header=body.slice(0,2000);
@@ -159,26 +223,45 @@ const Feeds=(()=>{
       return index;
     }
   }
-  function report(saved,index) {
+  // Which lists are on, and which built-in copies are in use. Kept with the
+  // prepared lists, so reading a report doesn't need every list's text.
+  function facts(saved) {
     const builtIn={};
     for(const name of Object.keys(bundled)) {
       if(!packaged[name]) continue;
       const text=current(saved,name);
       builtIn[name]={version:String(version(packaged[name])),inUse:!!text && text===packaged[name]};
     }
-    return {custom:saved.custom,ge:saved.ge,enabled:active(saved),builtIn,
+    return {enabled:active(saved),builtIn};
+  }
+  function report(saved,index,{enabled,builtIn}=facts(saved)) {
+    return {custom:saved.custom,ge:saved.ge,enabled,builtIn,canAddLinks:true,maxLinks:MAX_LINKS,
+      links:Object.entries(saved.links||{}).map(([name,l])=>({name,label:l.title,url:l.url})),
       available:Object.keys(catalog),stats:index.stats,dates:saved.dates,failures:index.failures||{},
       catalog:Object.entries(catalog).map(([name,c])=>({name,group:c.group,label:c.label,home:c.home}))};
   }
   async function edit(saved,m,before) {
-    const next={...saved,lists:{...saved.lists},dates:{...saved.dates},off:{...saved.off}};
-    if(m.action==='rules') {
+    const next={...saved,lists:{...saved.lists},dates:{...saved.dates},off:{...saved.off},links:{...saved.links}};
+    if(m.action==='addLink') {
+      const url=linkAddress(m.url), links=Object.values(saved.links||{});
+      if(links.some(l=>l.url===url)) throw Error('That list is already added');
+      if(Object.values(catalog).some(c=>c.url===url)) throw Error('That list is in the catalog. Turn it on there');
+      if(links.length>=MAX_LINKS) throw Error('Up to '+MAX_LINKS+' lists can be added by link. Remove one first');
+      const {title,body}=readLink((await readText(url,8000000,true)).body,url);
+      let n=1;
+      while(Object.hasOwn(next.links,'Link'+n)) n++;
+      m={...m,name:'Link'+n};
+      next.links[m.name]={url,title};next.lists[m.name]=body;next.dates[m.name]=Date.now();
+    } else if(m.action==='removeLink') {
+      if(!linked(saved,m.name)) throw Error('Unknown list');
+      delete next.links[m.name];delete next.lists[m.name];delete next.dates[m.name];
+    } else if(m.action==='rules') {
       if(typeof m.custom!=='string' || m.custom.length>200000) throw Error('Personal filters exceed 200,000 characters');
       next.custom=m.custom;
     } else if(m.action==='georgian') {
       next.ge=m.ge===true;
     } else {
-      if(!Object.hasOwn(catalog,m.name)) throw Error('Unknown list');
+      if(!known(saved,m.name) || (linked(saved,m.name) && m.action!=='fetchList')) throw Error('Unknown list');
       if(m.action==='drop') {
         delete next.lists[m.name];delete next.dates[m.name];
         if(Object.hasOwn(bundled,m.name)) next.off[m.name]=true;
@@ -187,7 +270,7 @@ const Feeds=(()=>{
         if(!Object.hasOwn(bundled,m.name) || !packaged[m.name]) throw Error('No built-in copy of '+m.name);
         delete next.off[m.name];
       } else {
-        const body=await download(m.name), previous=current(saved,m.name);
+        const body=await download(m.name,saved), previous=current(saved,m.name);
         // Identical to the copy in use: nothing to save or rebuild.
         if(body===previous && !before?.failures?.[m.name]) return {index:before,next:saved,unchanged:true};
         if(previous && body.length<previous.length*0.6) throw Error('List shrank unexpectedly. Previous version retained.');
@@ -205,16 +288,17 @@ const Feeds=(()=>{
     for(const name of Object.keys(failures)) delete input[name];
     const index=Filters.compile(input);
     index.failures=failures;
-    if(m.action==='fetchList') {
-      const s=index.stats[m.name];
-      if(!s || s.network+s.cosmetic+s.duplicates<100) throw Error('Too few usable rules');
+    if(m.action==='fetchList' || m.action==='addLink') {
+      // A list added by link may be short, but it must hold usable rules.
+      const s=index.stats[m.name], least=linked(next,m.name)?1:100;
+      if(!s || s.network+s.cosmetic+s.duplicates<least) throw Error(least>1?'Too few usable rules':'Fari Guard found no rules it can use in this list');
     }
-    return {index,next};
+    return m.action==='addLink'?{index,next,name:m.name}:{index,next};
   }
   // Daily checks and Update all: download every list that is on, then
   // compile once. A list that fails keeps its previous text, and one bad
   // list never stops the others from updating.
-  async function refresh(saved,previous,get=download,stop=()=>false) {
+  async function refresh(saved,previous,get=name=>download(name,saved),stop=()=>false) {
     const errors={}, downloads=new Map();
     for(const name of active(saved)) {
       // A scheduled check stops before the next request once daily checks
@@ -255,13 +339,15 @@ const Feeds=(()=>{
       fresh=accepted;index=build();
     }
     // A download that compiles to almost nothing is put back.
-    const weak=fresh.filter(name=>{const s=index.stats[name];return !s || s.network+s.cosmetic+s.duplicates<100;});
+    const least=name=>linked(next,name)?1:100;
+    const weak=fresh.filter(name=>{const s=index.stats[name];return !s || s.network+s.cosmetic+s.duplicates<least(name);});
     for(const name of weak) {errors[name]='Too few usable rules';restoreList(name);}
     if(weak.length) index=build();
     index.failures=failures;
     const updated=fresh.filter(n=>!weak.includes(n));
     return {index,next,errors,updated};
   }
-  return {build,restore,report,edit,refresh,readBase,install,active,readMalware,downloadMalware,upgrade};
+  return {build,restore,facts,report,edit,refresh,readBase,install,active,readMalware,downloadMalware,upgrade,
+    sources,followRedirects,following:()=>following>0,readLink,linkAddress,MAX_LINKS};
 })();
 if(typeof module!=='undefined') module.exports=Feeds;

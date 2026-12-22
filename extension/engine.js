@@ -46,6 +46,19 @@ const Engine = (() => {
     if(requireHeader && set.size!==count) throw Error('Incomplete list');
     return {set,version};
   }
+  // A list that was checked in full before: the packaged copy by the tests,
+  // a download before it was saved. Splitting it is three times faster.
+  function checked(text) {
+    const count=Number(text.match(/^# Number of entries:\s*(\d+)/m)?.[1]);
+    const version=text.match(/^# Version:\s*([\d.]+)/m)?.[1];
+    const set=new Set();
+    for(const line of text.split('\n')) {
+      const h=line.trim();
+      if(h && h[0]!=='#') set.add(h);
+    }
+    if(!version || set.size!==count) throw Error('Incomplete list');
+    return {set,version};
+  }
   function suffix(h,set) {
     if (!set?.size) return '';
     while(h) {
@@ -156,6 +169,6 @@ const Engine = (() => {
     }
     return Object.assign(decide,{alias,permits});
   }
-  return {defaults,modes,host,domain,list,suffix,clean,compile};
+  return {defaults,modes,host,domain,list,checked,suffix,clean,compile};
 })();
 if(typeof module!=='undefined') module.exports=Engine;

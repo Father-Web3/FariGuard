@@ -20,14 +20,111 @@
   }
   // A selector the browser rejects skips only its own rule.
   const all=(selector,root=document)=>{try {return root.querySelectorAll(selector);} catch {return [];}};
+  // What changed in the document between two checks: elements that were added
+  // or got other attributes. Null when there is too much to follow, and the
+  // next check then searches the whole document.
+  function changes() {
+    let parts=null, gone=false, moved=false, altered=false;
+    return {
+      note(records) {
+        for(const r of records) {
+          if(!parts) return;
+          if(r.type==='attributes') {parts.add(r.target);altered=true;}
+          else {
+            for(const node of r.removedNodes) if(node.nodeType===1) gone=moved=true;
+            for(const node of r.addedNodes) if(node.nodeType===1) parts.add(node);
+          }
+          if(parts.size>1000) parts=null;
+        }
+      },
+      take() {
+        // Searching a changed part costs about as much as a hundred elements of
+        // a full search, so a page that is mostly new is searched in full.
+        const all=parts && parts.size*100<=document.getElementsByTagName('*').length?parts:null;
+        const result=all && {gone,holds:null,groups:[]};
+        parts=new Set();
+        if(result) {
+          const groups=new Map();
+          for(const node of all) {
+            const parent=node.parentNode;
+            if(!parent || !node.isConnected) continue;
+            if(groups.has(parent)) groups.get(parent).push(node); else groups.set(parent,[node]);
+          }
+          for(const [parent,nodes] of groups) {
+            // New items at the end of a feed: no older element comes after them.
+            let last=parent.lastElementChild, count=0;
+            while(last && all.has(last)) {count++;last=last.previousElementSibling;}
+            result.groups.push({parent,nodes,tail:count===nodes.length});
+          }
+          // Only an element that was here before can hold earlier matches.
+          if(altered || moved) result.holds=node=>{for(;node;node=node.parentNode) if(all.has(node)) return true;return false;};
+        }
+        gone=altered=false;
+        return result;
+      },
+      forget() {parts=null;}
+    };
+  }
+  // The first elements in the document that match a selector, up to a limit.
+  // Searching a long page again at every change is most of the work, so
+  // update() searches only what changed. The elements are the ones a full
+  // search would give; their order matters only when there are too many, and
+  // then a full search decides.
+  function matcher(selector,limit) {
+    // A change can only make elements inside it match, unless the selector
+    // looks at siblings, contents or state.
+    const local=!/[:~+]/.test(selector);
+    let nodes=[], more=false;
+    function search() {
+      const found=all(selector);
+      nodes=Array.prototype.slice.call(found,0,limit);more=found.length>limit;
+    }
+    return {get nodes() {return nodes;},update(change) {
+      if(!local || !change) return search();
+      const {gone,holds,groups}=change;
+      if(gone || holds) {
+        const kept=nodes.filter(node=>node.isConnected && !holds?.(node));
+        if(more && kept.length<nodes.length) return search();
+        nodes=kept;
+      }
+      const last=nodes[nodes.length-1], found=[];
+      for(const {parent,nodes:parts,tail} of groups) {
+        if(more && (tail && parent.contains(last) || !parent.contains(last) && last.compareDocumentPosition(parent)&4)) continue;
+        for(const part of parts) {
+          if(part.matches(selector)) found.push(part);
+          found.push(...part.querySelectorAll(selector));
+        }
+      }
+      if(!found.length) return;
+      if(more) return search();
+      nodes=[...new Set([...nodes,...found])];
+      if(nodes.length>limit) search();
+    }};
+  }
   function watch(tasks,marker) {
-    const mutations=tasks.filter(t=>t.mutation);
-    const textRules=tasks.filter(t=>t.base);
-    const removals=tasks.filter(t=>t.remove);
-    const removePing=tasks.some(t=>t.removePing);
+    const matching=(list,selector,limit)=>list.map(t=>({...t,matches:matcher(t[selector],limit)}));
+    const mutations=matching(tasks.filter(t=>t.mutation),'selector',200);
+    const textRules=matching(tasks.filter(t=>t.base),'base',200);
+    const removals=matching(tasks.filter(t=>t.remove),'remove',100);
+    const pings=tasks.some(t=>t.removePing)?matcher('a[ping]',500):null;
     let previous=new Set(), timer;
+    const seen=changes();
     function scan() {
       timer=undefined;
+      const change=seen.take();
+      for(const {matches} of textRules) matches.update(change);
+      // The rules below change the page, and each one sees what those before
+      // it did. The next check looks at those changes again.
+      let acted=false;
+      function match(matches) {
+        const own=observer.takeRecords();
+        if(own.length) {
+          acted=true;seen.note(own);
+          if(timer===undefined) timer=setTimeout(scan,250);
+        }
+        matches.update(acted?null:change);
+        return matches.nodes;
+      }
       const next=new Set();
       for(const rule of textRules) {
         const {base,relative}=rule;
@@ -35,9 +132,7 @@
           for(let i=0;i<rule.up && node;i++) node=node.parentElement;
           if(node && node!==document.body && node!==document.documentElement) next.add(node);
         }
-        const matches=all(base);
-        for(let i=0;i<Math.min(matches.length,200);i++) {
-          const node=matches[i];
+        for(const node of rule.matches.nodes) {
           if(node===document.body || node===document.documentElement) continue;
           if(!relative) {
             if(contains(node,rule)) mark(node);
@@ -52,36 +147,27 @@
       for(const node of previous) if(!next.has(node)) node.removeAttribute(marker);
       for(const node of next) if(!previous.has(node)) node.setAttribute(marker,'');
       previous=next;
-      for(const {selector,key,mutation} of mutations) {
-        const nodes=all(selector);
-        for(let i=0;i<Math.min(nodes.length,200);i++) {
-          if(mutation==='attr') nodes[i].removeAttribute(key);
-          else if(nodes[i].classList.contains(key)) nodes[i].classList.remove(key);
-        }
+      for(const {matches,key,mutation} of mutations) for(const node of match(matches)) {
+        if(mutation==='attr') node.removeAttribute(key);
+        else if(node.classList.contains(key)) node.classList.remove(key);
       }
-      for(const {remove} of removals) {
-        const nodes=all(remove);
-        for(let i=0;i<Math.min(nodes.length,100);i++) {
-          const node=nodes[i];
-          if(node!==document.body && node!==document.head && node!==document.documentElement) node.remove();
-        }
-      }
-      if(removePing) {
-        const links=all('a[ping]');
-        for(let i=0;i<Math.min(links.length,500);i++) links[i].removeAttribute('ping');
-      }
+      for(const {matches} of removals) for(const node of match(matches))
+        if(node!==document.body && node!==document.head && node!==document.documentElement) node.remove();
+      for(const link of pings?match(pings):[]) link.removeAttribute('ping');
     }
     const attributes=new Set(['class','id']);
-    if(removePing) attributes.add('ping');
+    if(pings) attributes.add('ping');
     for(const t of mutations) if(t.mutation==='attr') attributes.add(t.key);
     for(const {base,relative='',selector,remove} of tasks) {
       if(!base && !selector && !remove) continue;
       for(const attr of ((base||selector||remove)+' '+relative).matchAll(/\[([\w-]+)/g)) attributes.add(attr[1].toLowerCase());
     }
-    const observer=new MutationObserver(()=>{
+    const observer=new MutationObserver(records=>{
+      seen.note(records);
       if(timer===undefined) timer=setTimeout(scan,250);
     });
     function start() {
+      seen.forget();
       scan();
       observer.observe(document,{childList:true,subtree:true,characterData:!!textRules.length,
         attributes:true,attributeFilter:[...attributes]});

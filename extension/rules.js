@@ -506,7 +506,9 @@ const Filters = (() => {
       if(!partial.size || !rule.sites || rule.selector) return false;
       const removed=partial.get(domainKey(line,rule));
       if(!removed) return false;
+      const all=rule.sites.yes.length;
       rule.sites.yes=rule.sites.yes.filter(site=>!removed.has(site));
+      if(rule.sites.yes.length<all) rule.trimmed=true;
       return rule.sites.yes.length===0;
     }
     return {directives,disabled};
@@ -516,7 +518,8 @@ const Filters = (() => {
   function prefixKey(name,start) {
     return ((name.charCodeAt(start)&127)<<7) | (name.charCodeAt(start+1)&127);
   }
-  function compile(lists,onSkip) {
+  // onKeep receives every rule that is in use, with its line.
+  function build(lists,onSkip,onKeep) {
     let totalLines=0;
     for(const body of Object.values(lists)) {
       if(body) totalLines++;
@@ -571,6 +574,7 @@ const Filters = (() => {
         if(previous) count.conflicts++;
         seen.set(key,previous|bit);
         r.name=name;
+        onKeep?.(r,s);
         if(r.cosmeticException) {
           count.cosmetic++;
           if(r.kind!=='specifichide') genericExceptions.add(r.cosmeticException);
@@ -614,6 +618,10 @@ const Filters = (() => {
       cosmetics.set('',rest);
     }
     Object.freeze(generic);
+    return {hosts,entities,entityPrefixes,tokens,cosmetics,generic,genericExceptions,specificExceptions,stats};
+  }
+  const compile=(lists,onSkip)=>view(build(lists,onSkip));
+  function view({hosts,entities,entityPrefixes,tokens,cosmetics,generic,genericExceptions,specificExceptions,stats}) {
     function match(d,site,host) {
       if(!hosts.size && !tokens.size && !entities.size) return null;
       const url=d.url;
@@ -705,6 +713,102 @@ const Filters = (() => {
     }
     return {match,styles,stats};
   }
-  return {compile,parse};
+  // ---------- Prepared lists ----------
+  // A compiled index as text, made after lists change and read back when
+  // Firefox starts, before the first page can load. It keeps the original filter lines and where each one
+  // is looked up; a line is parsed again the first time something asks for
+  // it. The result is the index a compile gives.
+  const FORMAT=1;
+  // Lookup keys hold no spaces. '' (any site, any address) is written as '*'.
+  const keyText=k=>k===''?'*':typeof k==='number'?String(k):'"'+k;
+  const textKey=(t,numeric)=>t==='*'?'':t[0]==='"'?t.slice(1):numeric?Number(t):t;
+  function prepare(lists) {
+    const lines=[],names=[],trimmed={},numbers=new Map(),kept=new Map();
+    const part=build(lists,undefined,(r,s)=>{kept.set(r,s);});
+    const simple=[],codes=new Map();
+    const code=r=>{
+      if(!r.simple) return numbers.get(r);
+      if(!codes.has(r)) {codes.set(r,-1-simple.length);simple.push([r.name,r.priority,r.party===undefined?null:r.party,[]]);}
+      return codes.get(r);
+    };
+    // Which rules have to be looked up, numbered in list order.
+    const wanted=new Set();
+    for(const map of [part.hosts,part.entities,part.tokens,part.cosmetics])
+      for(const bucket of map.values()) for(const r of Array.isArray(bucket)?bucket:[bucket]) if(!r.simple) wanted.add(r);
+    for(const [r,s] of kept) {
+      if(!wanted.has(r)) continue;
+      if(names.at(-1)?.[0]!==r.name) names.push([r.name,lines.length]);
+      if(r.trimmed) trimmed[lines.length]=r.sites.yes;
+      numbers.set(r,lines.length);lines.push(s);
+    }
+    const table=map=>{
+      const keys=[],values=[];
+      for(const [key,bucket] of map) {
+        const list=Array.isArray(bucket)?bucket:[bucket];
+        if(!list.length) continue;
+        if(list.length===1 && list[0].simple && map===part.hosts) {simple[-1-code(list[0])][3].push(key);continue;}
+        keys.push(keyText(key));values.push(list.map(code).join());
+      }
+      return [keys.join(' '),values.join(' ')];
+    };
+    const data={format:FORMAT,hosts:table(part.hosts),entities:table(part.entities),tokens:table(part.tokens),
+      cosmetics:table(part.cosmetics)};
+    return JSON.stringify({...data,simple:simple.map(([name,priority,party,hosts])=>[name,priority,party,hosts.join(' ')]),
+      names,trimmed,lines:lines.join('\n'),generic:part.generic.join('\n'),
+      genericExceptions:[...part.genericExceptions],specificExceptions:[...part.specificExceptions]});
+  }
+  // stats: the counts from the compile it was made after.
+  function load(text,stats) {
+    const d=typeof text==='string'?JSON.parse(text):text;
+    if(d?.format!==FORMAT) throw Error('Prepared lists in another format');
+    const lines=d.lines?d.lines.split('\n'):[],made=new Array(lines.length);
+    const simple=d.simple.map(([name,priority,party])=>Object.freeze({simple:true,name,priority,
+      party:party===null?undefined:party,allow:priority%2===1}));
+    function rule(n) {
+      if(n<0) return simple[-1-n];
+      if(made[n]===undefined) {
+        const r=parse(lines[n]);
+        if(r) {
+          let i=d.names.length-1;
+          while(d.names[i][1]>n) i--;
+          r.name=d.names[i][0];
+          if(Object.hasOwn(d.trimmed,n)) r.sites.yes=d.trimmed[n];
+        }
+        made[n]=r||null;
+      }
+      return made[n];
+    }
+    // Buckets stay text until something looks them up.
+    function table([keys,values],numeric) {
+      const map=new Map();
+      if(keys) {
+        const v=values.split(' ');
+        keys.split(' ').forEach((k,i)=>{map.set(textKey(k,numeric),v[i]);});
+      }
+      return map;
+    }
+    const lazy=map=>({size:map.size,get(key) {
+      let bucket=map.get(key);
+      if(typeof bucket==='string') {
+        bucket=bucket.split(',').map(n=>rule(Number(n))).filter(Boolean);
+        map.set(key,bucket);
+      }
+      return bucket;
+    },keys:()=>map.keys()});
+    const hosts=table(d.hosts),entities=table(d.entities);
+    d.simple.forEach((s,i)=>{if(s[3]) for(const h of s[3].split(' ')) hosts.set(h,simple[i]);});
+    let entityPrefixes;
+    if(entities.size) {
+      entityPrefixes=new Uint8Array(16384);
+      for(const host of entities.keys()) entityPrefixes[prefixKey(host,host.lastIndexOf('.',host.length-3)+1)]=1;
+    }
+    // Lists are prepared in a worker, which can't ask Firefox about a
+    // selector. Plain ones always work; check the others here.
+    const generic=(d.generic?d.generic.split('\n'):[]).filter(s=>!/[:\\]/.test(s) || validSelector(s));
+    return view({hosts:lazy(hosts),entities:lazy(entities),entityPrefixes,tokens:lazy(table(d.tokens,true)),
+      cosmetics:lazy(table(d.cosmetics)),generic:Object.freeze(generic),genericExceptions:new Set(d.genericExceptions),
+      specificExceptions:new Set(d.specificExceptions),stats});
+  }
+  return {compile,prepare,load,parse};
 })();
 if(typeof module!=='undefined') module.exports=Filters;

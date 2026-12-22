@@ -4,9 +4,10 @@
   const api=browser, db=api.storage.local;
   const pages=new Map(), tests=new Map(), timers=new Map();
   const types=['script','sub_frame','image','media','font','xmlhttprequest','websocket','beacon','ping','object'];
-  let saved={lists:{},custom:'',ge:true,geDefault:true,dates:{},off:{}}, rules=Feeds.build(saved);
+  let saved={lists:{},custom:'',ge:true,geDefault:true,dates:{},off:{},links:{}}, rules=Feeds.build(saved);
   const targets=new Map(),redirects=new Map();
   let writing=false;
+  let builtInList='';
   let config=structuredClone(Engine.defaults), pack, base, decide=Engine.compile(config), loaded=false, updating=false;
   const cleaned=new Map();
   function normalize(c) {
@@ -24,6 +25,62 @@
   // checks are on. Passes from the warning page are per tab, in memory only.
   let danger={set:new Set(),updated:'',source:''}, packagedDanger=danger;
   const passes=new Map();
+  // ---------- Prepared lists ----------
+  // Compiling every list takes most of the time Firefox needs before the first
+  // page can load. So after each change the compiled lists are prepared in a
+  // worker and saved, and the next start reads them back. The record goes
+  // whenever the saved filters change, in the same storage call, and only fits
+  // the version that made it. Without it, startup compiles the lists' text.
+  const PREPARED=1, VERSION=api.runtime.getManifest?.().version||'';
+  const read=path=>fetch(api.runtime.getURL(path)).then(r=>r.text());
+  // One attempt at a time, kept once it works.
+  const once=load=>{let job;return ()=>job??=load().catch(e=>{job=undefined;throw e;});};
+  // Texts load at startup only when they are needed. saved.lists is null while
+  // the downloaded ones are still in storage.
+  const packagedTexts=once(async()=>{
+    const [EasyList,EasyPrivacy,Georgian]=await Promise.all(['easylist.txt','easyprivacy.txt','georgian.txt'].map(f=>read(f).catch(()=>'')));
+    Feeds.install({EasyList,EasyPrivacy,Georgian});
+  });
+  async function whole() {
+    await packagedTexts();
+    if(!saved.lists) {
+      const was=saved, {filters}=await db.get('filters');
+      if(saved===was) saved={...was,lists:filters?.lists||{}};
+    }
+    return saved;
+  }
+  let facts;
+  const report=()=>Feeds.report(saved,rules,facts);
+  function prepareAway(input) {
+    if(typeof Worker==='undefined') return Promise.resolve().then(()=>Filters.prepare(input));
+    return new Promise((done,fail)=>{
+      const worker=new Worker('prepare.js');
+      const end=(settle,value)=>{worker.terminate();settle(value);};
+      worker.onmessage=({data})=>data.error?end(fail,Error(data.error)):end(done,data.text);
+      worker.onerror=e=>end(fail,Error(e.message||'Worker failed'));
+      worker.postMessage(input);
+    });
+  }
+  let preparing=0;
+  async function prepare() {
+    if(unreadable || !FilterSyntax.ready) return;
+    const turn=++preparing, index=rules, {lists,...rest}=await whole();
+    const input=Feeds.sources({lists,...rest}), failures=index.failures||{};
+    for(const name of Object.keys(failures)) delete input[name];
+    const text=await prepareAway(input);
+    // A newer change prepares its own.
+    if(turn!==preparing || index!==rules) return;
+    await db.set({prepared:{format:PREPARED,version:VERSION,saved:rest,facts,failures,stats:index.stats,text}});
+  }
+  const prepareSoon=()=>{prepare().catch(e=>console.warn('Lists not prepared',e.message));};
+  // Uses the prepared lists. False when there are none for this version.
+  function recall(record) {
+    if(record?.format!==PREPARED || record.version!==VERSION) return false;
+    try {rules=Filters.load(record.text,record.stats);}
+    catch(e) {console.warn('Prepared lists unusable',e.message);return false;}
+    rules.failures=record.failures;facts=record.facts;saved={...record.saved,lists:null};
+    return true;
+  }
   const compile=()=>{decide=Engine.compile(config,pack?.set,rules,profile,danger.set);};
   const mode=site=>profile(site)?.mode || config.mode;
   function source(d,p) {
@@ -160,28 +217,23 @@
   let unreadable=true;
   const UNREADABLE='Fari Guard can’t read its saved settings right now, so nothing was changed. Protection stays on.';
   const writable=()=>{if(unreadable) throw Error(UNREADABLE);};
-  async function readStored(waits) {
+  async function readStored(waits,keys=['config','list','malware','prepared']) {
     for(const wait of waits) {
       if(wait) await new Promise(done=>setTimeout(done,wait));
-      try {return await db.get(['config','list','filters','malware']);}
+      try {return await db.get(keys);}
       catch(e) {console.error('Settings unreadable',e);}
     }
     return null;
   }
   const ready=(async()=>{
-    const read=path=>fetch(api.runtime.getURL(path)).then(r=>r.text());
-    const stored=readStored([0,150,600]);
-    const [local,raw,suffixes,easyList,easyPrivacy,malware,georgian]=await Promise.all([stored,
-      read('light.txt'),read('public_suffix_list.dat').catch(()=>''),
-      read('easylist.txt').catch(()=>''),read('easyprivacy.txt').catch(()=>''),read('malware.txt').catch(()=>''),
-      read('georgian.txt').catch(()=>'')]);
+    const [local,raw,suffixes,malware]=await Promise.all([readStored([0,150,600]),
+      read('light.txt'),read('public_suffix_list.dat').catch(()=>''),read('malware.txt').catch(()=>'')]);
     try {danger=packagedDanger={...Feeds.readMalware(malware),source:'built in'};}
     catch(e) {console.warn('Malware list unusable',e.message);}
-    Feeds.install({EasyList:easyList,EasyPrivacy:easyPrivacy,Georgian:georgian});
     // Base protection must still start if the optional suffix index is damaged.
     try {FilterSyntax.installSuffixes(suffixes);}
     catch {console.warn('Entity filters disabled. Missing public suffix data.');}
-    base=pack=Engine.list(raw);
+    builtInList=raw;
     api.browserAction.setBadgeBackgroundColor({color:'#12634f'}).catch(()=>{});
     await applyStored(local);
   })().catch(e=>{
@@ -192,17 +244,27 @@
   // Puts stored settings and lists to use, at startup and again when storage
   // that failed can be read after all. null means they couldn't be read: the
   // built-in lists and defaults then run in memory only.
+  const builtIn=()=>base??=Engine.checked(builtInList);
+  let recalled=false;
   async function applyStored(local) {
     unreadable=!local;
     local ||= {};
-    pack=base;danger=packagedDanger;
+    recalled=recall(local.prepared);
+    if(!recalled) {
+      const [stored]=await Promise.all([unreadable?null:readStored([0,150,600],['filters']),packagedTexts()]);
+      unreadable=!stored;
+      local.filters=stored?.filters;
+    }
+    danger=packagedDanger;
     if(local.malware) try {
       const list=Feeds.readMalware(local.malware);
       if(list.updated>danger.updated) danger={...list,source:'downloaded'};
     } catch(e) {console.warn('Malware list unusable',e.message);}
-    if(local.list) {
-      try { const newer=Engine.list(local.list); if(newer.version>=base.version) pack=newer; } catch {}
-    }
+    // Only the newer of the two domain lists is read in full.
+    const issued=text=>/^# Version:\s*([\d.]+)/m.exec(text)?.[1]||'';
+    pack=undefined;
+    if(local.list && issued(local.list)>=issued(builtInList)) try {pack=Engine.checked(local.list);} catch {}
+    pack??=builtIn();
     config=normalize({...config,...local.config});
     // 0.3.8 turns daily list updates on by default. Settings saved by an
     // earlier version get them on once; after that the person's choice stays.
@@ -212,18 +274,39 @@
       if(local.config) db.set({config}).catch(e=>console.warn('Could not save settings',e.message));
     }
     // Built-in lists apply on a fresh install too, before anything is saved.
-    try {
-      if(local.filters) {
-        const upgraded=Feeds.upgrade(local.filters);
-        rules=Feeds.restore(upgraded);saved=upgraded;
-        if(upgraded!==local.filters) db.set({filters:upgraded}).catch(e=>console.warn('Could not save filters',e.message));
-      }
-      else rules=Feeds.restore(saved);
-    } catch(e) {console.error('Could not restore extra lists',e.message);}
+    if(!recalled) restore(local.filters);
     compile();
     if(unreadable) {api.alarms.create('recover',{delayInMinutes:1});return;}
     await schedule().catch(e=>console.warn('Daily check not scheduled',e.message));
   }
+  // Compiles the saved texts, when there are no prepared lists to start from.
+  function restore(filters) {
+    try {
+      if(filters) {
+        const upgraded=Feeds.upgrade(filters);
+        rules=Feeds.restore(upgraded);saved=upgraded;
+        if(upgraded!==filters) db.set({filters:upgraded}).catch(e=>console.warn('Could not save filters',e.message));
+      }
+      else rules=Feeds.restore(saved);
+      facts=Feeds.facts(saved);
+      // Not while the first pages are loading.
+      setTimeout(prepareSoon,1000);
+    } catch(e) {console.error('Could not restore extra lists',e.message);}
+  }
+  // After any install or update the saved texts decide again. Another version
+  // may have changed them without knowing about the prepared lists.
+  api.runtime.onInstalled?.addListener(()=>ready.then(async()=>{
+    if(!recalled || writing) return;
+    writing=true;
+    try {
+      const {filters}=await db.get('filters');
+      await packagedTexts();
+      saved={lists:{},custom:'',ge:true,geDefault:true,dates:{},off:{},links:{}};
+      restore(filters);compile();
+      for(const page of pages.values()) delete page.injection;
+      announce('filters');
+    } finally {writing=false;}
+  }).catch(e=>console.warn('Saved lists not checked',e.message)));
   let recovering;
   function recover() {
     if(!unreadable) return Promise.resolve();
@@ -238,6 +321,12 @@
   }
   // Tells open Settings pages to read again after something changed.
   const announce=changed=>{try {api.runtime.sendMessage?.({changed})?.catch?.(()=>{});} catch {}};
+  // A list link may redirect. Each step goes out over HTTPS or not at all.
+  // Only Fari Guard's own requests are touched, and only during such a download.
+  const ownPages=api.runtime.getURL('');
+  api.webRequest.onBeforeRequest.addListener(d=>Feeds.following() && d.tabId<0 && (d.originUrl||d.documentUrl||'').startsWith(ownPages)?{upgradeToSecure:true}:{},
+    {urls:['http://*/*'],types:['xmlhttprequest']},['blocking']);
+  Feeds.followRedirects(true);
   api.webRequest.onBeforeRequest.addListener(d=>loaded?filter(d):ready.then(()=>filter(d)),
     {urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},['blocking']);
   api.webRequest.onBeforeRedirect.addListener(d=>{
@@ -334,7 +423,7 @@
     try {
       // Use built-in list restores the domain list only. The malware list
       // keeps its newer download.
-      if(reset) {await db.remove(['list']);pack=base;}
+      if(reset) {await db.remove(['list']);pack=builtIn();}
       else {
         // The domain list and the malware list update independently, so one
         // failing never holds back the other. Each is downloaded once.
@@ -362,13 +451,13 @@
       return {conflict:true,custom:saved.custom};
     writing=true;
     try {
-      const {index,next,unchanged}=await Feeds.edit(saved,m,rules);
-      if(unchanged) return Feeds.report(saved,rules);
-      await db.set({filters:next});
-      saved=next;rules=index;compile();
+      const {index,next,unchanged}=await Feeds.edit(await whole(),m,rules);
+      if(unchanged) return report();
+      await db.set({filters:next,prepared:null});
+      saved=next;rules=index;facts=Feeds.facts(next);compile();prepareSoon();
       for(const page of pages.values()) delete page.injection;
       announce('filters');
-      return Feeds.report(saved,rules);
+      return report();
     } finally {writing=false;}
   }
   // Downloads every list that is on and compiles once at the end.
@@ -377,14 +466,14 @@
     if(writing) throw Error('Another filter update is running');
     writing=true;
     try {
-      const {index,next,errors,updated}=await Feeds.refresh(saved,rules,undefined,scheduled?()=>!config.auto:undefined);
+      const {index,next,errors,updated}=await Feeds.refresh(await whole(),rules,undefined,scheduled?()=>!config.auto:undefined);
       if(updated.length) {
-        await db.set({filters:next});
-        saved=next;rules=index;compile();
+        await db.set({filters:next,prepared:null});
+        saved=next;rules=index;facts=Feeds.facts(next);compile();prepareSoon();
         for(const page of pages.values()) delete page.injection;
         announce('filters');
       }
-      return {...Feeds.report(saved,rules),errors,updated};
+      return {...report(),errors,updated};
     } finally {writing=false;}
   }
   api.alarms.onAlarm.addListener(async a=>{
@@ -427,7 +516,7 @@
     await ready;
     const internal=sender.url?.startsWith(api.runtime.getURL(''));
     if(internal && unreadable) await recover();
-    if(internal && m.action==='filters') return Feeds.report(saved,rules);
+    if(internal && m.action==='filters') return report();
     // The warning page's Continue anyway: this host, this tab, until it closes.
     // Only the warning page itself may ask, as the page in a tab.
     if(internal && m.action==='pass') {
@@ -437,7 +526,7 @@
       if(!passes.has(tabId)) passes.set(tabId,new Set());
       passes.get(tabId).add(h);return {ok:true};
     }
-    if(internal && ['rules','georgian','fetchList','drop','enable'].includes(m.action)) return changeLists(m);
+    if(internal && ['rules','georgian','fetchList','drop','enable','addLink','removeLink'].includes(m.action)) return changeLists(m);
     if(internal && m.action==='refreshLists') return refreshLists();
     const next=['styles','info','read','update','rollback'].includes(m.action)?null:normalize(structuredClone(config));
     if(internal) {
@@ -533,7 +622,7 @@
   let queue=Promise.resolve();
   api.runtime.onMessage.addListener((m,sender)=>{
     const run=()=>handle(m,sender).catch(e=>({error:e.message}));
-    if(['read','styles','info','update','rollback','filters','fetchList','drop','enable','rules','georgian','refreshLists','pass'].includes(m.action)) return run();
+    if(['read','styles','info','update','rollback','filters','fetchList','drop','enable','rules','georgian','refreshLists','pass','addLink','removeLink'].includes(m.action)) return run();
     queue=queue.then(run,run);return queue;
   });
 })();
