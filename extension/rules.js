@@ -397,6 +397,19 @@ const Filters = (() => {
     }
     return false;
   }
+  // What follows the host name, as it was asked for: a port, the path, and a
+  // lone ? or # that URL would drop. Browsers give addresses in standard form.
+  function afterHost(url) {
+    let at=url.indexOf('//')+2, end=at;
+    for(;end<url.length;end++) {
+      const c=url.charCodeAt(end);
+      if(c===47 || c===63 || c===35) break;
+      if(c===64) at=end+1;
+    }
+    const port=url.indexOf(':',at);
+    const path=url[end]==='/'?url.slice(end):'/'+url.slice(end);
+    return port<0 || port>=end?path:url.slice(port,end)+path;
+  }
   function matches(rule,ctx) {
     if(ctx.type==='main_frame' && !rule.all && (rule.simple || !rule.yes.includes('main_frame'))) return false;
     if(rule.simple) return ctx.type!=='popup' && (rule.party===undefined || rule.party===ctx.third);
@@ -419,8 +432,7 @@ const Filters = (() => {
     // Canonical HTTP and WS URLs always have a separator after the hostname.
     if(rule.host && !rule.end && rule.parts.length===1 && rule.parts[0]==='^') return true;
     if(rule.host && ctx.tail===undefined) {
-      const u=new URL(ctx.url);
-      ctx.tail=(u.port?':'+u.port:'')+u.pathname+u.search;
+      ctx.tail=afterHost(ctx.url);
       ctx.tailLower=ctx.tail.toLowerCase();
     }
     const url=rule.host?(rule.matchCase?ctx.tail:ctx.tailLower):(rule.matchCase?ctx.url:ctx.lower);
