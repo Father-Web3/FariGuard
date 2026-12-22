@@ -15,13 +15,18 @@ const packaged={'light.txt':'# Title: HaGeZi\'s Multi LIGHT\n# Version: 2026.121
   'malware.txt':'# Title: Online Malicious Domains Blocklist\n# Updated: 2026-12-20T00:00:00Z\n# Source: https://urlhaus.abuse.ch/api/\n'+
     ['malware-site.test',...Array.from({length:120},(_,i)=>'m'+i+'.test')].join('\n')+'\n'};
 
+// Chrome's storage returns the keys of every object in alphabetical order.
+const stored=v=>Array.isArray(v)?v.map(stored):v && typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,stored(v[k])])):v;
+
 // One browser profile. start() runs a worker on it; starting again is what
-// happens after Chrome stops an idle worker.
+// happens after Chrome stops an idle worker. quit() closes the browser, which
+// clears storage.session and the session rules.
 function profile() {
-  const p={db:{},dynamic:new Map(),session:new Map(),rulesets:new Set(['core','easylist','easyprivacy','georgian','hagezi','malware']),
+  const p={db:{},kept:{},files:[],reads:[],calls:[],dynamic:new Map(),session:new Map(),rulesets:new Set(['core','easylist','easyprivacy','georgian','hagezi','malware']),
     url:'https://news.test/',alarms:[],downloads:[],failRead:()=>false,failWrite:()=>false,writes:[]};
+  p.quit=()=>{p.kept={};p.session.clear();};
   p.start=()=>{
-    const listeners={};
+    const listeners={};p.files=[];p.reads=[];p.calls=[];
     const event=name=>({addListener:fn=>{listeners[name]=fn;}});
     const update=map=>async({removeRuleIds=[],addRules=[]})=>{
       const next=new Map(map);
@@ -30,15 +35,21 @@ function profile() {
       map.clear();for(const [k,v] of next) map.set(k,v);
     };
     const chrome={
-      runtime:{id:'ext',dynamicId:'dyn',getURL:f=>'chrome-extension://ext/'+f,onMessage:event('message'),onInstalled:event('installed'),
+      runtime:{id:'ext',dynamicId:'dyn',getManifest:()=>({version:p.version||'1.0'}),getURL:f=>'chrome-extension://ext/'+f,onMessage:event('message'),onInstalled:event('installed'),
         onStartup:event('startup'),sendMessage:async()=>{}},
       storage:{local:{
-        get:async()=>{if(p.failRead()) throw Error('storage broken');return structuredClone(p.db);},
-        set:async o=>{const keys=Object.keys(o).join();p.writes.push(keys);if(p.failWrite(keys,p.writes.length)) throw Error('disk full');Object.assign(p.db,structuredClone(o));},
-        remove:async()=>{}},
-        session:{get:async()=>({}),set:async()=>{}}},
-      declarativeNetRequest:{updateDynamicRules:update(p.dynamic),updateSessionRules:update(p.session),
-        getDynamicRules:async()=>[...p.dynamic.values()],getEnabledRulesets:async()=>[...p.rulesets],
+        get:async keys=>{
+          if(p.failRead(keys)) throw Error('storage broken');
+          p.reads.push(...[].concat(keys));
+          return structuredClone(Object.fromEntries(Object.entries(p.db).filter(([k])=>[].concat(keys).includes(k))));
+        },
+        set:async o=>{const keys=Object.keys(o).join();p.writes.push(keys);if(p.hold?.(keys)) return new Promise(()=>{});if(p.failWrite(keys,p.writes.length)) throw Error('disk full');Object.assign(p.db,stored(structuredClone(o)));},
+        remove:async keys=>{for(const k of [].concat(keys)) delete p.db[k];}},
+        session:{get:async()=>structuredClone(p.kept),set:async o=>{Object.assign(p.kept,stored(structuredClone(o)));},
+          remove:async k=>{delete p.kept[k];}}},
+      declarativeNetRequest:{updateDynamicRules:async change=>{p.calls.push('dynamic');await p.slow?.();if(p.refuse?.()) throw Error('refused');return update(p.dynamic)(change);},
+        updateSessionRules:update(p.session),
+        getDynamicRules:async()=>{p.calls.push('read');return [...p.dynamic.values()];},getEnabledRulesets:async()=>[...p.rulesets],
         updateEnabledRulesets:async({enableRulesetIds,disableRulesetIds})=>{for(const x of enableRulesetIds) p.rulesets.add(x);for(const x of disableRulesetIds) p.rulesets.delete(x);},
         isRegexSupported:async()=>({isSupported:true})},
       alarms:{clear:async()=>{},create:name=>{p.alarms.push(name);},onAlarm:event('alarm')},
@@ -54,6 +65,7 @@ function profile() {
         const u=new URL(url);
         if(u.protocol!=='chrome-extension:') {p.downloads.push(url);throw Error('offline');}
         const name=u.pathname.slice(1);
+        p.files.push(name);
         if(!(name in packaged) && !fs.existsSync(path.join(src,name))) throw Error('missing');
         return {text:async()=>packaged[name]??text(name)};
       }});
@@ -170,6 +182,7 @@ test('rules missing from Chrome are put back even when the record says they are 
   const p=profile(), w=p.start();
   await w.send('rules',{custom:'||old-block.test^'});
   for(const id of [...p.dynamic.keys()]) if(id>=100000) p.dynamic.delete(id);
+  p.quit();
   const again=p.start();
   await again.send('info');await again.settled();
   assert.ok(blocksPersonal(p,'old-block.test'));
@@ -225,4 +238,115 @@ test('list counts go away with their list, and the rule budget follows settings'
   r=await w.send('rules',{custom:''});
   assert.equal(r.stats.Personal,undefined);
   assert.equal(p.db.listStats.Personal,undefined);
+});
+
+// A downloaded EasyList, newer than the packaged one, that runs as dynamic rules.
+const download=(n,extra='')=>'[Adblock Plus 2.0]\n! Version: 2026122'+n+'0700\n! Title: EasyList\n||bundled-ad.test^\n||newer'+n+'.test^\n##.newer-'+n+'\n'+extra+
+  Array.from({length:110},(_,i)=>'||pad'+i+'.test^').join('\n')+'\n! '+'pad '.repeat(4000)+'\n';
+const downloaded=(custom='')=>({lists:{EasyList:download(1)},custom,ge:true,geDefault:true,dates:{EasyList:Date.now()},off:{},links:{}});
+const early=p=>[...p.session.values()].filter(r=>r.id>1900000000 && r.id<1900001000);
+
+test('a waking worker reads no list text and asks Chrome for nothing',async()=>{
+  const p=profile();p.db.filters=downloaded('||mine.test^');p.db['listStats']={};
+  let w=p.start();
+  await w.send('info');await w.settled();
+  assert.ok(p.files.includes('easylist.txt') && p.calls.includes('read'),'the first worker of a session checks everything');
+  assert.ok(blocksPersonal(p,'mine.test'));
+  w=p.start();
+  const r=await w.send('info');await w.settled();
+  assert.equal(r.count,1);assert.equal(r.malware.count,121);assert.ok(r.rules.used>2);
+  assert.deepEqual(p.calls,[]);
+  assert.ok(!p.reads.includes('filters'));
+  assert.deepEqual(p.files.filter(f=>/^(easy|light|malware|public)/.test(f) && f!=='public_suffix_list.dat'),[]);
+  // Settings still knows every list.
+  const f=await w.send('filters');
+  assert.deepEqual(f.enabled,['EasyList','EasyPrivacy']);assert.equal(f.builtIn.EasyList.inUse,false);assert.equal(f.custom,'||mine.test^');
+});
+
+test('a new filter works at once beside a downloaded list, then moves to the lasting rules',async()=>{
+  const p=profile();p.db.filters=downloaded('||old.test^');
+  const w=p.start();await w.send('info');await w.settled();
+  let release;p.slow=()=>new Promise(done=>{release=done;});
+  p.files=[];p.calls=[];
+  assert.ok(!(await w.send('rules',{custom:'||old.test^\n||new.test^\nnews.test##.x'})).error);
+  assert.ok(early(p).some(r=>r.condition.requestDomains?.includes('new.test')),'answered before Chrome rewrote its rules');
+  assert.ok(!blocksPersonal(p,'new.test') && blocksPersonal(p,'old.test'));
+  assert.ok(!p.files.includes('easylist.txt'),'no other list was read');
+  await w.settled();p.slow=undefined;release();await w.settled();
+  assert.ok(blocksPersonal(p,'new.test') && blocksPersonal(p,'old.test'));assert.equal(early(p).length,0);
+  assert.ok(!p.calls.includes('read'),'Chrome’s rules were not read back');
+  // Taking one out waits for Chrome, so the answer is never early.
+  await w.send('rules',{custom:'||new.test^'});
+  assert.ok(!blocksPersonal(p,'old.test') && blocksPersonal(p,'new.test'));assert.equal(early(p).length,0);
+});
+
+test('a worker stopped before the move leaves it to the next one',async()=>{
+  const p=profile();p.db.filters=downloaded();
+  const w=p.start();await w.send('info');await w.settled();
+  p.slow=()=>new Promise(()=>{});
+  await w.send('rules',{custom:'||new.test^'});
+  assert.ok(early(p).length);assert.equal(p.kept.settled,undefined);
+  p.slow=undefined;
+  const again=p.start();await again.send('info');await again.settled();
+  assert.ok(blocksPersonal(p,'new.test'));assert.equal(early(p).length,0);
+  assert.equal((await again.send('filters')).custom,'||new.test^');
+  // The browser closing in between is the same.
+  p.slow=()=>new Promise(()=>{});
+  await again.send('rules',{custom:'||new.test^\n||newer.test^'});
+  p.slow=undefined;p.quit();
+  const next=p.start();await next.send('info');await next.settled();
+  assert.ok(blocksPersonal(p,'newer.test'));
+});
+
+test('My filters beside downloaded lists survive an update and a refused save',async()=>{
+  const p=profile();p.db.filters=downloaded();
+  let w=p.start();await w.send('info');await w.settled();
+  p.failWrite=keys=>keys.includes('wake');
+  assert.match((await w.send('rules',{custom:'||lost.test^'})).error,/disk full/);await w.settled();
+  assert.equal(early(p).length,0);assert.ok(!blocksPersonal(p,'lost.test'));
+  p.failWrite=()=>false;
+  await w.send('rules',{custom:'||kept.test^'});await w.settled();
+  // Only the small record was written, not the lists.
+  assert.equal(p.db.filters.custom,'');assert.equal(p.db.wake.saved.custom,'||kept.test^');
+  p.version='2.0';p.quit();
+  w=p.start();
+  assert.equal((await w.send('filters')).custom,'||kept.test^');await w.settled();
+  assert.ok(blocksPersonal(p,'kept.test'));
+  // An older version saved its own filters since: those count.
+  p.quit();p.db.filters={...p.db.filters,custom:'||older-version.test^'};
+  w=p.start();await w.send('info');await w.settled();await w.settled();
+  assert.equal((await w.send('filters')).custom,'||older-version.test^');assert.ok(blocksPersonal(p,'older-version.test') && !blocksPersonal(p,'kept.test'));
+});
+
+test('a change cut short in Chrome or in storage is checked by the next worker',async()=>{
+  // Chrome took the rules, and the worker stopped before the setting was saved.
+  const p=profile();p.db.filters=downloaded();
+  const w=p.start();await w.send('info');await w.settled();
+  const before=snapshot(p);
+  p.hold=keys=>keys==='config';
+  w.send('flag',{key:'fonts',value:true});await w.settled();
+  assert.notEqual(snapshot(p),before);assert.equal(p.kept.settled,undefined);
+  p.hold=undefined;
+  const again=p.start();await again.send('info');await again.settled();
+  assert.equal(snapshot(p),before,'rules follow the saved settings again');
+  assert.ok(p.kept.settled);
+});
+
+test('the check at each browser start finds nothing to repair, and never refuses a change',async()=>{
+  const p=profile();p.db.filters=downloaded('||mine.test^');
+  let w=p.start();await w.send('info');await w.settled();
+  await w.send('rules',{custom:'||mine.test^\n||two.test^'});await w.settled();
+  p.quit();p.writes.length=0;
+  w=p.start();await w.send('info');await w.settled();await w.settled();
+  assert.ok(p.files.includes('easylist.txt'),'the saved lists were checked');
+  assert.deepEqual(p.writes.filter(k=>/wake|prepared|filters/.test(k)),[],'and not made again');
+  // When there is something to repair, a change made meanwhile waits.
+  p.quit();p.db.filters={...p.db.filters,custom:'||older-version.test^'};
+  w=p.start();await w.send('info');
+  for(let i=0;i<12;i++) {
+    const r=await w.send('rules',{custom:'||after-'+i+'.test^'});
+    assert.equal(r.error,undefined);assert.equal(r.custom,'||after-'+i+'.test^');
+  }
+  await w.settled();
+  assert.ok(blocksPersonal(p,'after-11.test') && !blocksPersonal(p,'after-10.test'));
 });

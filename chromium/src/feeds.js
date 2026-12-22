@@ -151,8 +151,10 @@ const Feeds=(()=>{
   // Adblock syntax a bare name would match any address that contains it, so
   // only a list that declares that syntax with an [Adblock…] line keeps such
   // lines as they are. Anything else must look like an Adblock-style list: a
-  // page of loose words would otherwise turn into rules of its own.
-  const hostLine=/^(?:(?:0\.0\.0\.0|127\.0\.0\.1|::1?)\s+)?([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+)\.?(?:\s*#.*)?$/i;
+  // page of loose words would otherwise turn into rules of its own. A # after
+  // the name starts a comment, but name##selector and its variants are filters
+  // for that site, not a host to block.
+  const hostLine=/^(?:(?:0\.0\.0\.0|127\.0\.0\.1|::1?)\s+)?([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+)\.?(?:\s+#.*|#(?!@?[#$?%^]).*)?$/i;
   const ignoredHosts=new Set(['localhost','localhost.localdomain','local','broadcasthost','ip6-localhost','ip6-loopback','0.0.0.0']);
   // The machine's own names at the top of most hosts files.
   const localLine=/^(?:0\.0\.0\.0|127\.0\.\d+\.\d+|255\.255\.255\.255|::1?|fe80::1%lo0|ff0\d::\d+)\s+(\S+)/i;
@@ -220,17 +222,30 @@ const Feeds=(()=>{
       return index;
     }
   }
-  function report(saved,index) {
+  // What the worker needs to know about the lists in use, so that waking up
+  // doesn't mean reading their text: which are on, a fingerprint of each,
+  // whether it is the packaged copy, and its $badfilter lines. My filters is
+  // left out, because its text is always at hand. describe(body) returns the
+  // fingerprint and the $badfilter lines.
+  function facts(saved,describe) {
     const builtIn={};
     for(const name of Object.keys(bundled)) {
       if(!packaged[name]) continue;
       const text=current(saved,name);
       builtIn[name]={version:String(version(packaged[name])),inUse:!!text && text===packaged[name]};
     }
-    return {custom:saved.custom,ge:saved.ge,enabled:active(saved),builtIn,
+    const {Personal,...input}=sources(saved);
+    return {enabled:active(saved),builtIn,used:Object.entries(input).map(([name,body])=>
+      [name,{...describe(body),packaged:body===(name==='Georgian'?georgian:packaged[name])}])};
+  }
+  function report(saved,index,{enabled,builtIn}) {
+    return {custom:saved.custom,ge:saved.ge,enabled,builtIn,
       available:Object.keys(catalog),stats:index.stats,dates:saved.dates,failures:index.failures||{},
       links:Object.entries(saved.links||{}).map(([name,l])=>({name,label:l.title,url:l.url})),
       catalog:Object.entries(catalog).map(([name,c])=>({name,group:c.group,label:c.label,home:c.home}))};
+  }
+  function checkPersonal(custom) {
+    if(typeof custom!=='string' || custom.length>200000) throw Error('Personal filters exceed 200,000 characters');
   }
   async function edit(saved,m,before) {
     const next={...saved,lists:{...saved.lists},dates:{...saved.dates},off:{...saved.off},links:{...saved.links}};
@@ -248,7 +263,7 @@ const Feeds=(()=>{
       if(!linked(saved,m.name)) throw Error('Unknown list');
       delete next.links[m.name];delete next.lists[m.name];delete next.dates[m.name];
     } else if(m.action==='rules') {
-      if(typeof m.custom!=='string' || m.custom.length>200000) throw Error('Personal filters exceed 200,000 characters');
+      checkPersonal(m.custom);
       next.custom=m.custom;
     } else if(m.action==='georgian') {
       next.ge=m.ge===true;
@@ -339,7 +354,7 @@ const Feeds=(()=>{
     const updated=fresh.filter(n=>!weak.includes(n));
     return {index,next,errors,updated};
   }
-  return {build,restore,report,edit,refresh,readBase,install,active,readMalware,downloadMalware,upgrade,
+  return {build,restore,facts,checkPersonal,report,edit,refresh,readBase,install,active,readMalware,downloadMalware,upgrade,
     sources,current,useCompiler,followRedirects,readLink,linkAddress,bundled:Object.freeze({...bundled}),MAX_LINKS};
 })();
 if(typeof module!=='undefined') module.exports=Feeds;

@@ -2,6 +2,15 @@
 
 The Firefox changelog is in [CHANGELOG.md](../CHANGELOG.md) at the top of the repository. The two builds are released separately.
 
+## 0.4.3 · Unreleased
+
+- **Wakes up faster.** The browser stops Fari Guard after half a minute without work and starts it again when needed. Waking took about a quarter of a second, and longer once lists had been updated. It now takes about 40 ms, so ad spaces are hidden sooner on the first page after a pause.
+- **My filters save at once.** Adding a filter compiled every list again: about 0.4 seconds, or 0.8 with updated lists. Now only your own filters are compiled, and a new one works in about 20 ms.
+- **Long pages.** On sites where filters look at text, such as cards marked Sponsored, each check now searches only the parts of the page that were added or changed.
+- **Lists by link: hiding rules no longer block the site.** In a list without an `[Adblock …]` first line, a rule such as `example.com##.ad` was read as the host `example.com` with a comment, so everything from that site was blocked. Lists you already added are corrected at their next update.
+
+Apart from that, what gets blocked and hidden doesn't change.
+
 ## 0.4.2 · December 22, 2026
 
 Corrections from an outside review of 0.4.1. Fari Guard now needs Chrome, Edge or another Chromium browser of version 130 or later.

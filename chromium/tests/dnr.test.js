@@ -179,7 +179,7 @@ test('adding, refreshing and removing a list by link',async t=>{
   const removed=await Feeds.edit(refreshed.next,{action:'removeLink',name:'Link1'});
   assert.deepEqual(removed.next.links,{});
   assert.equal(removed.next.lists.Link1,undefined);
-  assert.equal(Feeds.report(removed.next,removed.index).links.length,0);
+  assert.equal(Feeds.report(removed.next,removed.index,Feeds.facts(removed.next,()=>({}))).links.length,0);
 });
 
 test('cleaning follows the most specific profile',()=>{
@@ -389,4 +389,39 @@ test('the Georgian list never hides age, consent, security or payment notices',(
   const hiding=fs.readFileSync(path.join(src,'georgian.txt'),'utf8').split('\n').filter(l=>!l.startsWith('!') && /#@?[$?%]?\??#/.test(l));
   assert.ok(hiding.length>10);
   for(const line of hiding) assert.doesNotMatch(line.slice(line.indexOf('#')),notice,line);
+});
+
+test('the prepared index acts like a compile, alone and behind My filters',()=>{
+  const read=name=>fs.readFileSync(path.join(src,name),'utf8');
+  const mine='||mine.test^\n##.adsbygoogle\n#@#.ad-banner\nnews.test##.promo\n||doubleclick.net^\n@@||adnxs.com^$popup\n||all.test^$all\nnews.test##.foo:has-text(Ad)';
+  const lists={Georgian:read('georgian.txt'),EasyList:Dnr.slimList(read('easylist.txt')),EasyPrivacy:Dnr.slimList(read('easyprivacy.txt'))};
+  const joint=Filters.compile({Personal:mine,...lists}), alone=Filters.compile(lists), back=Filters.load(Filters.prepare(lists));
+  const joined=Filters.join(Filters.compile({Personal:mine}),back);
+  const show=r=>r&&[r.name,r.priority,r.allow,!!r.all,...(r.yes||[])];
+  const hosts=['mine.test','all.test','adnxs.com','doubleclick.net',...[...lists.EasyList.matchAll(/^\|\|([a-z0-9.-]+)\^\$(?:popup|all)/gm)].filter((_,i)=>i%9===0).map(m=>m[1])];
+  assert.ok(hosts.length>100);
+  for(const host of hosts) for(const type of ['popup','script','main_frame']) {
+    const d={url:'https://'+host+'/x',type,thirdParty:true};
+    assert.deepEqual(show(joined.match(d,'news.test',host)),show(joint.match(d,'news.test',host)),host);
+    assert.deepEqual(show(back.match(d,'news.test',host)),show(alone.match(d,'news.test',host)),host);
+  }
+  const sites=['news.test','unknown.test','www.google.de',...[...lists.EasyList.matchAll(/^([a-z0-9-]+\.[a-z]+)##/gm)].filter((_,i)=>i%25===0).map(m=>m[1])];
+  for(const site of sites) {assert.deepEqual(joined.styles(site),joint.styles(site),site);assert.deepEqual(back.styles(site),alone.styles(site),site);}
+  assert.throws(()=>Filters.load('{"format":0}'),/another format/);
+});
+
+test('a list’s description finds what the worker needs without its text',()=>{
+  const d=Dnr.describe('! x\n/ads/banner\n/re[0-9]x\\.js$/$script\n@@/ok[0-9]+\\.gif/\n||a.test^$badfilter\n!#if env_firefox\n||b.test^$badfilter\n!#endif\n',FilterSyntax,Filters);
+  assert.equal(d.bad,'||a.test^$badfilter');assert.equal(d.regexes,2);assert.equal(d.lines,8);
+  assert.notEqual(Dnr.hashText('a'),Dnr.hashText('b'));
+  assert.notEqual(Dnr.indexKey([['EasyList',d]],''),Dnr.indexKey([['EasyList',d]],'||c.test^$badfilter'));
+});
+
+test('a filter for one site in a linked list never blocks the site',()=>{
+  const read=body=>Feeds.readLink(body,'https://lists.test/l.txt').body;
+  const lines=['news.test##.ad','news.test#@#.promo','news.test#?#.x:has-text(Ad)','news.test#$#.y { height: 0 !important; }','news.test,shop.test##.z','||ads.test^'];
+  assert.equal(read('! Title: My list\n'+lines.join('\n')),'! Title: My list\n'+lines.join('\n'));
+  const out=read('ads.test # comment\ntrack.test#comment\n0.0.0.0 more.test # x\nplain.test\nnews.test##.ad\n'+Array.from({length:9},(_,i)=>'h'+i+'.test').join('\n'));
+  for(const h of ['ads.test','track.test','more.test','plain.test']) assert.ok(out.includes('||'+h+'^\n'),h);
+  assert.ok(out.includes('\nnews.test##.ad\n') && !out.includes('||news.test^'));
 });

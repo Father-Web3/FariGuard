@@ -80,6 +80,14 @@ def site(tmp):
     (www / 'service.html').write_text('''<!doctype html><title>Service</title>
 <script src="https://svc-fix.test/svc.js"></script><script src="https://sub.svc-fix.test/subsvc.js"></script>
 <script src="https://cdn.legit-site.test/ok.js"></script>''')
+    # A long page that keeps loading.
+    (www / 'feed.html').write_text('''<!doctype html><title>Feed</title><main id="feed"></main><script>
+const feed=document.getElementById('feed');
+const add=(from,count)=>{const all=document.createDocumentFragment();for(let i=from;i<from+count;i++) {
+  const card=document.createElement('div');card.className='feed-card';card.id='c'+i;
+  card.innerHTML='<b>Story '+i+'</b><span>'+(i%10===3?'Sponsored':'New')+'</span>';all.append(card);}feed.append(all);};
+const hidden=()=>[...document.querySelectorAll('.feed-card')].filter(c=>!c.offsetHeight).map(c=>+c.id.slice(1)).join();
+add(0,30);</script>''')
     (www / 'svc.js').write_text('window.svcLoaded=1;')
     (www / 'subsvc.js').write_text('window.subsvcLoaded=1;')
     (www / 'movie.html').write_text('''<!doctype html><title>Movie</title><p id="text">Story</p>
@@ -213,7 +221,7 @@ def settings_and_scope(ctx, settings, page, send, ext_id):
     if worker:
         try:
             worker.evaluate('''()=>{const set=chrome.storage.local.set.bind(chrome.storage.local);
-              chrome.storage.local.set=o=>{if('filters' in o) {chrome.storage.local.set=set;return Promise.reject(Error('disk full'));} return set(o);};}''')
+              chrome.storage.local.set=o=>{if('wake' in o) {chrome.storage.local.set=set;return Promise.reject(Error('disk full'));} return set(o);};}''')
             broke = True
         except Exception as e:
             print('  skipped the failed-save check, the worker was replaced:', str(e).splitlines()[0])
@@ -222,14 +230,31 @@ def settings_and_scope(ctx, settings, page, send, ext_id):
         load('https://page.test/service.html')
         check('disk full' in str(r.get('error')) and loaded('svcLoaded'), 'a filter that couldn’t be saved doesn’t block')
 
-    # One service, by its exact host.
+    # One service, by its exact host. What the browser reports, in case a row is missing.
+    ask('''()=>{window.events=[];const short=d=>[d.url.slice(0,48),d.documentId?.slice(0,6),d.frameId,d.parentFrameId,d.documentLifecycle,Math.round(d.timeStamp)%100000];
+      chrome.webRequest.onErrorOccurred.addListener(d=>window.events.push(['blocked',...short(d)]),{urls:['https://*.svc-fix.test/*']});
+      chrome.webNavigation.onCommitted.addListener(d=>window.events.push(['commit',...short(d)]));}''')
     r = send({'action': 'rules', 'custom': '||svc-fix.test^'})
     check('error' not in r, 'the same filter saves afterwards')
     load('https://page.test/service.html')
     check(not loaded('svcLoaded') and not loaded('subsvcLoaded'), 'the filter blocks the service and its subdomain')
-    r = act('test', 'https://page.test/service.html', key='svc-fix.test|script', seconds=300)
+    # Chrome 130 can report the first blocked request just before the new page
+    # commits, as one of the page before it. Its row is then missing, and the
+    # popup says to refresh. Do that, as a person would.
+    for _ in range(4):
+        r = act('test', 'https://page.test/service.html', key='svc-fix.test|script', seconds=300)
+        if 'Refresh' not in str(r.get('error')):
+            break
+        print('  the row was missing, refreshing')
+        load('https://page.test/service.html')
     load('https://page.test/service.html')
-    check(r.get('ok') is True and loaded('svcLoaded') and not loaded('subsvcLoaded'), 'a trial lets only that exact host through')
+    ok = r.get('ok') is True and loaded('svcLoaded') and not loaded('subsvcLoaded')
+    check(ok, 'a trial lets only that exact host through')
+    if not ok:
+        print('  test reply:', r, 'svc', loaded('svcLoaded'), 'subsvc', loaded('subsvcLoaded'),
+              '\n  rows:', act('read', 'https://page.test/service.html').get('rows'),
+              '\n  session rules:', ask('()=>chrome.declarativeNetRequest.getSessionRules()'),
+              '\n  events:', ask('()=>window.events'))
     act('keep', 'https://page.test/service.html')
     load('https://page.test/service.html')
     check(loaded('svcLoaded') and not loaded('subsvcLoaded'), 'a kept exception lets only that exact host through')
@@ -507,6 +532,29 @@ def main():
         check(not loaded('mineLoaded'), 'My filters block')
         check(not loaded('starEntityLoaded'), 'a ||name.*/path* filter preserves wildcards')
 
+        # Text filters on a growing page: new, changed and returning items.
+        send({'action': 'rules', 'custom': 'feed.test##.feed-card:has-text(Sponsored)'})
+
+        def shows(expected, label):
+            seen = ''
+            for _ in range(40):
+                seen = page.evaluate('hidden()')
+                if seen == ','.join(map(str, expected)):
+                    break
+                page.wait_for_timeout(100)
+            check(seen == ','.join(map(str, expected)), label)
+
+        page.goto('https://feed.test/feed.html')
+        shows([3, 13, 23], 'a text filter hides the matching items')
+        page.evaluate('add(30,60)')
+        shows([3, 13, 23, 33, 43, 53, 63, 73, 83], 'and those that load later')
+        page.evaluate('''()=>{c3.lastChild.textContent='New';c5.lastChild.textContent='Sponsored';
+          window.away=c13;away.remove();c23.remove();}''')
+        page.wait_for_timeout(600)
+        page.evaluate('''()=>{away.lastChild.textContent='New';feed.append(away);add(90,30);}''')
+        shows([5, 33, 43, 53, 63, 73, 83, 93, 103, 113], 'and follows items that change, leave and come back')
+        send({'action': 'rules', 'custom': '||mine-filter.test^\n||star-entity.*/custompath/*.js', 'ge': True})
+
         # Link cleaning, then any other setting still saves.
         r = send({'action': 'flag', 'key': 'clean', 'value': True})
         check('error' not in r, 'link cleaning turns on ' + str(r.get('error', '')))
@@ -548,15 +596,48 @@ def main():
         load('https://news.test/')
         check(loaded('freshLoaded'), '$badfilter in My filters cancels a rule in a downloaded list')
 
-        # The worker stops after idling. Rules, counts and element hiding survive.
         cdp = ctx.new_cdp_session(settings)
         cdp.send('ServiceWorker.enable')
+
+        # With a downloaded list among Chrome's dynamic rules, a filter works
+        # as a session rule first. Stop the worker before it has moved.
+        def rule_ids(kind):
+            return settings.evaluate(f'chrome.declarativeNetRequest.get{kind}Rules()'
+                                     '.then(l=>l.filter(r=>(r.condition.requestDomains||[]).includes("mine-filter.test")).map(r=>r.id))')
+
+        send({'action': 'rules', 'custom': '||allpopup.test^$all'})
+        load('https://news.test/')
+        check(loaded('mineLoaded'), 'the service loads before it has a filter')
+        r = settings.evaluate('''async m=>{const r=await browser.runtime.sendMessage(m);
+          return {error:r.error,session:(await chrome.declarativeNetRequest.getSessionRules()).filter(x=>x.id>1900000000 && x.id<1900001000).length};}''',
+                              {'action': 'rules', 'custom': '||allpopup.test^$all\n||mine-filter.test^'})
+        cdp.send('ServiceWorker.stopAllWorkers')
+        check(not r.get('error') and r['session'] > 0, 'a filter added beside a downloaded list works at once as a session rule')
+        load('https://news.test/')
+        check(not loaded('mineLoaded') and loaded('okLoaded'), 'it blocks although the worker stopped right after saving it')
+        send({'action': 'info'})
+        for _ in range(50):
+            if rule_ids('Dynamic') and not rule_ids('Session'):
+                break
+            time.sleep(0.2)
+        check(rule_ids('Dynamic') and not rule_ids('Session'), 'the next worker moves it to the lasting rules')
+        r = send({'action': 'rules', 'custom': '||allpopup.test^$all'})
+        load('https://news.test/')
+        check('error' not in r and loaded('mineLoaded') and not loaded('freshLoaded'), 'removing it lets the service load, and the downloaded list still blocks')
+
+        # The worker stops after idling. Rules, counts and element hiding survive.
         cdp.send('ServiceWorker.stopAllWorkers')
         time.sleep(1)
         load('https://news.test/')
         check(not loaded('adLoaded') and loaded('okLoaded'), 'blocking works after the worker stopped')
         check(page.evaluate('getComputedStyle(document.getElementById("banner")).display') == 'none', 'element hiding works after the worker woke')
-        read = send({'action': 'read', 'id': tid, 'site': 'news.test'})
+        for _ in range(4):
+            read = send({'action': 'read', 'id': tid, 'site': 'news.test'})
+            if read.get('blocked', 0) >= 2:
+                break
+            # See the note on Chrome 130 in settings_and_scope.
+            print('  counted', read.get('blocked'), 'refreshing')
+            load('https://news.test/')
         check(read.get('blocked', 0) >= 2, 'blocked count kept across a worker restart')
         cdp.send('ServiceWorker.stopAllWorkers')
         time.sleep(1)
