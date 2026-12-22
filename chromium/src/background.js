@@ -31,6 +31,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       return u.protocol==='chrome-extension:' && ownIds.has(u.host);
     } catch {return false;}
   };
+  const copies=new Set(Filters.substitutes.values());
   const ownPage=(url,name)=>local(url) && new URL(url).pathname==='/'+name;
   // Where the malware rule sends a visit. The per-session ID changes when the
   // browser restarts; the worker rewrites the rule when it starts, and a rule
@@ -38,7 +39,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   const warningUrl='chrome-extension://'+(chrome.runtime.dynamicId||api.runtime.id)+'/blocked.html';
   // Increase when dnr.js changes how rules are made: every dynamic slot is
   // then rebuilt once.
-  const COMPILER=2;
+  const COMPILER=3;
   // Chrome allows 30,000 dynamic rules, 5,000 of them redirects. A margin
   // stays free for settings and saved sites.
   const LIMIT=30000, MARGIN=1500, UNSAFE=5000, REGEX=1000;
@@ -852,7 +853,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     whenReady(()=>{
       const h=Engine.host(d.url);
       if(!h) return;
-      if(local(d.redirectUrl)) {
+      if(local(d.redirectUrl) || copies.has(d.redirectUrl)) {
         if(d.type==='main_frame' || (d.documentLifecycle && !['active','prerender'].includes(d.documentLifecycle))) return;
         const p=pageForRequest(d);
         if(!p || mode(p.site)==='off') return;
@@ -876,7 +877,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     });
   });
   const markersFor=id=>{
-    if(!markers.has(id)) {markers.set(id,'data-fari-'+crypto.getRandomValues(new Uint32Array(2)).join('-'));persist();}
+    if(!markers.has(id)) {markers.set(id,'data-'+crypto.getRandomValues(new Uint32Array(2)).join('-'));persist();}
     return markers.get(id);
   };
   async function insert(id,code) {

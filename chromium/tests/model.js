@@ -45,7 +45,7 @@ function outcome(rule,url) {
   const {type,redirect}=rule?.action||{type:'allow'};
   if(type==='block') return 'block';
   if(type!=='redirect') return 'allow';
-  if(redirect.extensionPath) return 'replace';
+  if(redirect.extensionPath || redirect.url) return 'replace';
   if(redirect.regexSubstitution) return 'warn';
   // Chrome leaves an address alone when it has none of the parameters.
   const removed=redirect.transform.queryTransform.removeParams;

@@ -237,9 +237,11 @@ def languages(ctx, page, settings, ext_id, send):
     popup.wait_for_timeout(500)
     check(popup.inner_text('#protect') == words['Protection'] and popup.inner_text('#state') == words['Protected'] and
           popup.inner_text('#description').startswith(words['Block known ads, trackers and selected ad placements.']), 'the popup is in Georgian')
+    # The tool keeps its words in a closed part of the page, so read what it is sent.
+    popup.evaluate("(()=>{const send=chrome.tabs.sendMessage;chrome.tabs.sendMessage=(id,m)=>{window.sent=m;return send.call(chrome.tabs,id,m);};window.close=()=>{};})()")
     popup.click('#pick')
     tab.wait_for_timeout(300)
-    hint = tab.evaluate('document.documentElement.lastElementChild.textContent')
+    hint = ' '.join((popup.evaluate('window.sent?.words') or {}).values())
     check(words['Click to hide on this site'] in hint or words['Tap what you want to hide'] in hint, f'so is the tool that hides elements ({hint})')
     popup.close()
     tab.close()
@@ -745,7 +747,7 @@ def main():
         # Stand-in for a blocked tag script, with its custom data layer name.
         load('https://shop.test/tag.html')
         check(not page.evaluate('window.realTagManager===1'), 'real Tag Manager script blocked')
-        check(page.evaluate('Array.isArray(window.myLayer) && !!window.myLayer[Symbol.for("fari.tagLayer")]'), 'local stand-in runs with the page data layer name')
+        check(page.evaluate('Array.isArray(window.myLayer) && Object.hasOwn(window.myLayer,"push")'), 'local stand-in runs with the page data layer name')
         stand_in = next(p.name for p in (EXT / 'stand-ins').iterdir())
         reachable = page.evaluate('u=>fetch(u).then(()=>true,()=>false)', f'chrome-extension://{ext_id}/stand-ins/{stand_in}')
         check(not reachable, 'pages can’t probe for the stand-in files')

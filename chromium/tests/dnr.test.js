@@ -42,7 +42,7 @@ test('priorities follow the Firefox engine: allow beats block, important beats a
   const p=type=>out.filter(r=>r.action.type===type).map(r=>r.priority);
   assert.ok(Math.min(...p('allow'))>Math.max(...p('redirect')));
   assert.ok(p('redirect')[0]>Dnr.P.list);
-  assert.equal(out.find(r=>r.action.type==='redirect').action.redirect.extensionPath,'/resources/noopjs.js');
+  assert.equal(out.find(r=>r.action.redirect?.extensionPath).action.redirect.extensionPath,'/resources/noopjs.js');
   assert.ok(Math.max(...p('block'))>Math.min(...p('allow')));
 });
 
@@ -425,4 +425,14 @@ test('a filter for one site in a linked list never blocks the site',()=>{
   const out=read('ads.test # comment\ntrack.test#comment\n0.0.0.0 more.test # x\nplain.test\nnews.test##.ad\n'+Array.from({length:9},(_,i)=>'h'+i+'.test').join('\n'));
   for(const h of ['ads.test','track.test','more.test','plain.test']) assert.ok(out.includes('||'+h+'^\n'),h);
   assert.ok(out.includes('\nnews.test##.ad\n') && !out.includes('||news.test^'));
+});
+
+test('a request for data gets an empty copy itself, everything else gets the file',()=>{
+  const rules=text=>Dnr.compileLists(Filters,{A:text},resources).lists.A.rules.filter(r=>r.action.type==='redirect')
+    .map(({action:{redirect:{url,extensionPath}},condition:{resourceTypes,excludedResourceTypes}})=>[url||extensionPath,resourceTypes,excludedResourceTypes]);
+  assert.deepEqual(rules('||a.test/x$xhr,redirect=noopjson'),[['data:application/json,%7B%7D',['xmlhttprequest'],undefined]]);
+  assert.deepEqual(rules('||a.test/x$script,redirect=noopjs'),[['/resources/noopjs.js',['script'],undefined]]);
+  assert.deepEqual(rules('||a.test/x$script,xhr,redirect=noopjs'),[['data:application/javascript,%2F%2A%20%2A%2F',['xmlhttprequest'],undefined],['/resources/noopjs.js',['script'],undefined]]);
+  assert.deepEqual(rules('||a.test/x$~image,redirect=nooptext'),[['data:text/plain,',['xmlhttprequest'],undefined],['/resources/nooptext.txt',undefined,['main_frame','image','xmlhttprequest']]]);
+  assert.deepEqual(rules('||a.test/x$~xhr,redirect=nooptext'),[['/resources/nooptext.txt',undefined,['main_frame','xmlhttprequest']]]);
 });

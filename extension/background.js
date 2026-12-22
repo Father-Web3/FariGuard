@@ -405,7 +405,7 @@
   // window and a normal one can't be linked through it.
   const markers=new Map();
   function textMarker(id) {
-    if(!markers.has(id)) markers.set(id,'data-fari-'+crypto.getRandomValues(new Uint32Array(2)).join('-'));
+    if(!markers.has(id)) markers.set(id,'data-'+crypto.getRandomValues(new Uint32Array(2)).join('-'));
     return markers.get(id);
   }
   async function insert(id,code) {

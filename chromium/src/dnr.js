@@ -126,10 +126,15 @@ const Dnr=(()=>{
       if(pattern && pattern!=='*') cond.urlFilter=pattern;
       if(r.matchCase) cond.isUrlFilterCaseSensitive=true;
     }
-    let action={type:r.allow?'allow':'block'}, priority=P.list+2*r.priority;
+    let action={type:r.allow?'allow':'block'}, priority=P.list+2*r.priority, inline;
     if(r.substitute) {
       const file=resources.get(r.substitute);
       if(!file) return no('unknown substitute');
+      // A script that asks for data can read the address of the answer, so it
+      // gets the copy itself. Other requests get the file, which also works on
+      // a site whose own policy allows no data: addresses.
+      const answer=yes.length?yes.includes('xmlhttprequest'):!r.no.includes('xmlhttprequest');
+      if(answer) inline={type:'redirect',redirect:{url:r.substitute}};
       action={type:'redirect',redirect:{extensionPath:file.path}};
       priority+=1;
     }
@@ -140,7 +145,13 @@ const Dnr=(()=>{
       const list=types(yes.filter(t=>t!=='main_frame'));
       if(list.length) sub.resourceTypes=list;
       if(!r.all && yes.length && !list.length) return no('popup only');
-      out.push({priority,action,condition:sub});
+      if(inline) {
+        const {excludedResourceTypes,...rest}=sub;
+        out.push({priority,action:inline,condition:{...rest,resourceTypes:['xmlhttprequest']}});
+        if(list.length) sub.resourceTypes=list.filter(t=>t!=='xmlhttprequest');
+        else sub.excludedResourceTypes=[...new Set(['main_frame',...sub.excludedResourceTypes||[],'xmlhttprequest'])];
+      }
+      if(sub.resourceTypes?.length!==0) out.push({priority,action,condition:sub});
     }
     if(r.all || yes.includes('main_frame')) {
       const page={...cond,resourceTypes:['main_frame'],requestMethods:['get']};
