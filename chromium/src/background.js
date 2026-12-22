@@ -65,7 +65,10 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   // Here they name the reason for a block, find pop-ups to close and make new
   // rules, so set stays empty until one of those needs it.
   let pack={version:'',count:0,source:'built in'}, danger={updated:'',count:0,source:'built in'};
-  const compile=()=>{decide=Engine.compile(config,pack.set,rules,profile,danger.set,facts?.scams);};
+  let mine, mineOf;
+  // What My filters lets through although a scam or malware list names it.
+  const exceptions=(custom=saved.custom)=>mineOf===custom?mine:mine=Engine.exceptions(mineOf=custom);
+  const compile=()=>{decide=Engine.compile(config,pack.set,rules,profile,danger.set,facts?.scams,exceptions());};
   const mode=site=>profile(site)?.mode || config.mode;
 
   // ---------- Lists in use ----------
@@ -329,7 +332,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     const requests=rows.flatMap(row=>(used.get(row).length?used.get(row):[{}]).map(({url,method='GET',from,replaced=row.by[0]?.kind==='substitute'})=>
       ({row,host:row.host,type:row.type,method,replaced,known:!!url,url:url||'https://'+row.host+'/',from:from||p.site})));
     const [filters]=await Promise.all([candidates(requests),names()]);
-    const lists=Explain.index(filters,Filters.fits), judge=Engine.compile(config,pack.set,lists,profile,danger.set,facts.scams), found=new Map();
+    const lists=Explain.index(filters,Filters.fits), judge=Engine.compile(config,pack.set,lists,profile,danger.set,facts.scams,exceptions()), found=new Map();
     for(const {row,host,...request} of requests) {
       const d={...request,thirdParty:party(host)!==party(request.from)};
       const hit=judge(d,p.site,mode(p.site),host,!!passes.get(id)?.has(host));
@@ -549,7 +552,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   // Each dynamic list's key changes with its own text, page blocking, and
   // the $badfilter lines of every list, so a change to any of those remakes it.
   function layout(now) {
-    const {saved:{custom},failures,config,pack,danger}=now, {hash,bad:mine}=describe(custom);
+    const {saved:{custom},failures,config,pack,danger,spared=[]}=now, {hash,bad:mine}=describe(custom);
     const used=[...(custom && !failures.Personal?[['Personal',{hash,bad:mine}]]:[]),...usable(now)];
     const statics=new Set(['core']), dynamic=new Map();
     const bad=used.filter(([,f])=>f.bad).map(([n,f])=>[n,f.bad]);
@@ -562,17 +565,26 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     if(pack.source==='built in') statics.add('hagezi');
     else dynamic.set('HaGeZi','domains:'+COMPILER+':'+pack.version);
     if(config.malware) {
-      if(danger.source==='built in') statics.add('malware');
-      else dynamic.set('Malware','domains:'+COMPILER+':'+danger.updated);
+      if(danger.source==='built in' && !spared.length) statics.add('malware');
+      else dynamic.set('Malware',['domains',COMPILER,danger.updated,...spared].join(':'));
     }
     return {statics,dynamic,bad};
+  }
+  // Hosts on the malware list, or above or below one, whose files My filters
+  // lets through. The packaged rule set can't leave them out, so the list then
+  // runs as a dynamic rule.
+  async function sparedFiles({saved,config,danger}) {
+    const {visits,files}=exceptions(saved.custom), hosts=[...new Set([...visits,...files])];
+    if(!config.malware || !hosts.length) return [];
+    const {set}=await dangerInFull(danger), listed=[...set];
+    return hosts.filter(h=>Engine.suffix(h,set) || listed.some(x=>x.endsWith('.'+h))).sort();
   }
   const resources=once(async()=>Dnr.resourceFiles(Filters.substitutes));
   // One list's Chrome rules. It compiles alone, with the $badfilter lines of
   // the others, so no list's rules depend on which lists come before it.
   async function slotRules(name,now,bad) {
     if(name==='HaGeZi') return [Dnr.domainRule((await packInFull(now.pack)).set)];
-    if(name==='Malware') return [Dnr.domainRule((await dangerInFull(now.danger)).set,Dnr.P.malware)];
+    if(name==='Malware') return [Dnr.domainRule((await dangerInFull(now.danger)).set,Dnr.P.malware,now.spared.length?{excludedRequestDomains:now.spared}:{})];
     const body=name==='Personal'?now.saved.custom:Feeds.sources(await whole(now.saved))[name];
     if(body===undefined) return [];
     const personal=name==='Personal'?'':bad.filter(([n])=>n==='Personal').map(([,b])=>b).join('\n');
@@ -580,7 +592,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     const list=Dnr.compileLists(Filters,{...(personal?{Personal:personal}:{}),...(external?{' others':external}:{}),[name]:body},await resources()).lists[name];
     return now.config.documents?[...list.rules,...list.documents]:list.rules;
   }
-  const settingsRules=async({config,danger,facts})=>Dnr.settings(config,{warningUrl,scams:facts.scams,
+  const settingsRules=async({saved,config,danger,facts})=>Dnr.settings(config,{warningUrl,scams:facts.scams,visits:[...exceptions(saved.custom).visits],
     malware:config.malware?[...(await dangerInFull(danger)).set]:[]});
   const count=list=>({total:list.length,unsafe:Dnr.unsafe(list),regex:list.filter(r=>r.condition.regexFilter).length});
   const add3=(a,b,sign=1)=>({total:a.total+sign*b.total,unsafe:a.unsafe+sign*b.unsafe,regex:a.regex+sign*b.regex});
@@ -641,6 +653,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       // Without the settings there is nothing to compare Chrome's rules with.
       if(unreadable) return;
       const now=present();
+      now.spared=await sparedFiles(now);
       const stored=distrust?null:(await db.get('dnr').catch(()=>({}))).dnr;
       const state={...stored,slots:{...stored?.slots}};
       const exact=sure && !!stored?.slots;

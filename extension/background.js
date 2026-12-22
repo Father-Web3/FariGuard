@@ -81,7 +81,11 @@
     rules.failures=record.failures;facts=record.facts;saved={...record.saved,lists:null};
     return true;
   }
-  const compile=()=>{decide=Engine.compile(config,pack?.set,rules,profile,danger.set,facts?.scams);};
+  let mine, mineOf;
+  const compile=()=>{
+    if(mineOf!==saved.custom) mine=Engine.exceptions(mineOf=saved.custom);
+    decide=Engine.compile(config,pack?.set,rules,profile,danger.set,facts?.scams,mine);
+  };
   const mode=site=>profile(site)?.mode || config.mode;
   function source(d,p) {
     if(d.type==='main_frame') return Engine.host(d.url);

@@ -193,6 +193,16 @@ const Feeds=(()=>{
   const malwareUrl='https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-domains-online.txt';
   const ipv4=/^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/;
   const domainOf=typeof Engine!=='undefined'?Engine.domain:require('./engine.js').domain;
+  // Sites with so many visitors that a line for the whole of one is a mistake.
+  // Neither Fari List nor the malware list can put the warning page on them, or
+  // on a public suffix such as com.ge. A line for one address below them, such
+  // as fake.sites.google.com, still counts. The same in both builds.
+  const wellKnown=['google.com','google.ge','youtube.com','facebook.com','instagram.com','whatsapp.com','x.com','tiktok.com','linkedin.com',
+    'microsoft.com','live.com','apple.com','icloud.com','amazon.com','paypal.com','yahoo.com','wikipedia.org','github.com','mozilla.org','telegram.org',
+    'gov.ge','gpost.ge','bankofgeorgia.ge','tbcbank.ge','libertybank.ge'];
+  const suffixed=h=>typeof FilterSyntax!=='undefined' && (FilterSyntax.known(h) ||
+    FilterSyntax.known('*.'+h.slice(h.indexOf('.')+1)) && !FilterSyntax.known('!'+h));
+  const tooBroad=h=>suffixed(h) || wellKnown.some(k=>k===h || k.endsWith('.'+h));
   function readMalware(text) {
     const head=String(text).slice(0,2000);
     const updated=/^# Updated:\s*(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)\s*$/m.exec(head)?.[1];
@@ -201,7 +211,9 @@ const Feeds=(()=>{
     for(const raw of text.split(/\r?\n/)) {
       const line=raw.trim().toLowerCase();
       if(!line || line.startsWith('#')) continue;
-      if(ipv4.test(line) || domainOf(line)) set.add(line); else other++;
+      if(ipv4.test(line)) set.add(line);
+      else if(!domainOf(line)) other++;
+      else if(!tooBroad(line)) set.add(line);
     }
     if(set.size<100 || other>set.size*0.05) throw Error('Malware list looks incomplete');
     return {set,updated};
@@ -315,8 +327,10 @@ const Feeds=(()=>{
   }
   // Scam sites named by Fari List, as in ||fake-bank.example^$document. They get
   // the warning page while the list is on. Only this list may name them: other
-  // lists use $document for ordinary ad servers.
-  const scams=saved=>[...new Set([...(current(saved,'Georgian')||'').matchAll(/^\|\|([a-z\d-]+(?:\.[a-z\d-]+)+)\^\$document\s*$/gm)].map(m=>m[1]))].slice(0,5000);
+  // lists use $document for ordinary ad servers. Never a site of the Georgian
+  // government, and at most 1,000.
+  const scams=saved=>[...new Set([...(current(saved,'Georgian')||'').matchAll(/^\|\|([a-z\d-]+(?:\.[a-z\d-]+)+)\^\$document\s*$/gm)].map(m=>m[1]))]
+    .filter(h=>!tooBroad(h) && !h.endsWith('.gov.ge')).slice(0,1000);
   // The usable rules a download must hold. Fari List is short, and a list added
   // by link may be shorter still.
   const fewest=(saved,name)=>linked(saved,name)?1:name==='Georgian'?20:100;
@@ -438,7 +452,7 @@ const Feeds=(()=>{
     const updated=fresh.filter(n=>!weak.includes(n));
     return {index,next,errors,failed,updated};
   }
-  return {build,restore,facts,about,report,edit,refresh,readBase,install,active,readMalware,downloadMalware,upgrade,takes,keeps,surpassed,
+  return {build,restore,facts,about,report,edit,refresh,readBase,install,active,readMalware,downloadMalware,upgrade,takes,keeps,surpassed,wellKnown,
     sources,followRedirects,following:()=>following>0,readLink,linkAddress,MAX_LINKS};
 })();
 if(typeof module!=='undefined') module.exports=Feeds;
