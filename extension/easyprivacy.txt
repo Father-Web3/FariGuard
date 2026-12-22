@@ -1,9 +1,9 @@
 [Adblock Plus 1.1]
-! Version: 202612200127
+! Version: 202612220231
 ! Title: EasyPrivacy
-! Last modified: 20 Dec 2026 01:27 UTC
+! Last modified: 22 Dec 2026 02:31 UTC
 ! Expires: 4 days (update frequency)
-! Commit: 29b484b6341518a25c9c10db99f0aaef2ab12404
+! Commit: 33b2126ffb594631adbe65832804ad51aa2bcb45
 ! *** easylist:template_header.txt ***
 ! 
 ! Please report any unblocked adverts or problems
@@ -6902,6 +6902,7 @@ omni.soundestlink.com$image
 ||airfryertricks.com^
 ||airplanecoffee.com^
 ||ak0gsh40.com^
+||alchemyjewels.com^
 ||alertgraph.com^
 ||aliasanvil.com^
 ||alikeaddition.com^
@@ -7011,6 +7012,7 @@ omni.soundestlink.com$image
 ||bandborder.com^
 ||bandboxprints.com^
 ||bannerave.com^
+||banyanweb.com^
 ||barbarousbase.com^
 ||barbershirts.com^
 ||barcodetool.com^
@@ -7065,6 +7067,7 @@ omni.soundestlink.com$image
 ||bigfishapparel.com^
 ||biggerbling.com^
 ||bighornbasin.net^
+||bigpawdesigns.com^
 ||bigpicframing.com^
 ||bigwetbrush.com^
 ||bigworldfashion.com^
@@ -7102,6 +7105,7 @@ omni.soundestlink.com$image
 ||blitzcampaigns.com^
 ||blockdial.com^
 ||bloomsend.com^
+||bloomsfair.com^
 ||bluebellbooks.com^
 ||bluebirdteam.com^
 ||bluecollarmuse.com^
@@ -7119,6 +7123,7 @@ omni.soundestlink.com$image
 ||boatsbuilding.com^
 ||boatssolar.com^
 ||boatsvest.com^
+||bogusreality.com^
 ||boiledegglabs.com^
 ||boilingbeetle.com^
 ||boilingcredit.com^
@@ -7130,6 +7135,7 @@ omni.soundestlink.com$image
 ||bookroadtest.com^
 ||boomboomcloud.com^
 ||boostbehavior.com^
+||boosterfunnel.com^
 ||boredcrown.com^
 ||borefee.com^
 ||boringberry.com^
@@ -7244,6 +7250,7 @@ omni.soundestlink.com$image
 ||cattlecommittee.com^
 ||cauldronfest.com^
 ||causecherry.com^
+||causeguru.com^
 ||cautiouscherries.com^
 ||cautiouscrate.com^
 ||cautiouscredit.com^
@@ -7429,6 +7436,7 @@ omni.soundestlink.com$image
 ||crowdedmass.com^
 ||cruisetourist.com^
 ||crunchcontrol.com^
+||cryptcal.com^
 ||crypticgenius.com^
 ||crystalboulevard.com^
 ||crystaldewfarm.com^
@@ -7444,6 +7452,7 @@ omni.soundestlink.com$image
 ||culturedcamera.com^
 ||culturedfeather.com^
 ||cumbersomecarpenter.com^
+||cuppadoodle.com^
 ||curatedtea.com^
 ||curbminers.com^
 ||curiouschalk.com^
@@ -7544,6 +7553,7 @@ omni.soundestlink.com$image
 ||discopond.com^
 ||discreetfield.com^
 ||discreetquarter.com^
+||discusfishinfo.com^
 ||dispeldesign.com^
 ||distantflame.com^
 ||distilltable.com^
@@ -7571,6 +7581,7 @@ omni.soundestlink.com$image
 ||dq95d35.com^
 ||dragcal.com^
 ||dragonbats.com^
+||dragonlace.net^
 ||dragontamer.net^
 ||drainpaste.com^
 ||dramajib.com^
@@ -7612,6 +7623,7 @@ omni.soundestlink.com$image
 ||echoturkey.com^
 ||economysoil.com^
 ||edshowpigs.com^
+||educationbyte.com^
 ||educationcar.com^
 ||effervescentcoral.com^
 ||effervescentvista.com^
@@ -7680,6 +7692,7 @@ omni.soundestlink.com$image
 ||excitingtub.com^
 ||executeknowledge.com^
 ||exhibitsneeze.com^
+||existholistic.com^
 ||exitblocked.com^
 ||expansioneggnog.com^
 ||expertfang.com^
@@ -7756,6 +7769,7 @@ omni.soundestlink.com$image
 ||finalleague.com^
 ||finaloptics.com^
 ||financefear.com^
+||financepunch.com^
 ||findcalculator.com^
 ||findpenny.com^
 ||findyourdelight.com^
@@ -7773,6 +7787,7 @@ omni.soundestlink.com$image
 ||fitnessmapper.com^
 ||fitnesssponsor.com^
 ||fitwithalpine.com^
+||fivebits.net^
 ||fiveplusthree.com^
 ||fivesidedsquare.com^
 ||fixedfold.com^
@@ -15930,6 +15945,7 @@ $third-party,xmlhttprequest,domain=opensubtitles.org
 ||analytics-proxy.springboard.com^
 ||analytics-server.arras.cx^
 ||analytics-tracking.meetup.com^
+||analytics-v2.eip.telegraph.co.uk^
 ||analytics-wcms.joins.net^
 ||analytics-zone-1.api.leadfamly.com^
 ||analytics.3c5.com^
@@ -16133,6 +16149,7 @@ $third-party,xmlhttprequest,domain=opensubtitles.org
 ||blockworks.co/_vercel/insights/
 ||blue.nbc4i.com^
 ||bmoharris.com/www/assets/analytics/loader.js
+||bmwblog.com/1MvdRufwopDv.js
 ||boldin.com/rails/arrival
 ||bonprix.*/ajax/landmarks/
 ||bonprix.*/ajax/marketing-parameters/
@@ -16433,6 +16450,7 @@ $third-party,xmlhttprequest,domain=opensubtitles.org
 ||domaintools.com/buffer.pgif?
 ||dominos.co.uk/qRgAwS/
 ||dotesports.com/sp.js
+||download.amd.com/js/analytics/analyticscore-min.js
 ||dp.shoprunner.com^
 ||dribbble.com/client_app/events
 ||dribbble.com/client_app/screenshot_boost_ad_events
@@ -17694,6 +17712,7 @@ $third-party,xmlhttprequest,domain=opensubtitles.org
 ||stats.justpaste.it^
 ||stats.lrb.co.uk^
 ||stats.mempool.space^
+||stats.myibtimes.com^
 ||stats.newsweek.com^
 ||stats.qwant.com^
 ||stats.sandberg.world^
@@ -18702,6 +18721,7 @@ foxbusiness.com,foxnews.com##+js(nostif, \,G=null)\,clearTimeout(K)\,!)
 247sports.com,cbssports.com,indiewire.com,nypost.com,pagesix.com,pennlive.com##+js(rmnt, script, '"data-adm-url"')
 abc17news.com,al.com,artforum.com,artnews.com,awkward.com,awkwardmom.com,bailiwickexpress.com,barnsleychronicle.com,becomingpeculiar.com,bethcakes.com,blogher.com,bluegraygal.com,briefeguru.de,carmagazine.co.uk,cattime.com,cbr.com,chaptercheats.com,collider.com,comingsoon.net,commercialobserver.com,competentedigitale.ro,crafty.house,dailyvoice.com,decider.com,didyouknowfacts.com,dogtime.com,dualshockers.com,dustyoldthing.com,faithhub.net,femestella.com,footwearnews.com,freeconvert.com,frogsandsnailsandpuppydogtail.com,fsm-media.com,funtasticlife.com,fwmadebycarli.com,gamerant.com,gfinityesports.com,givemesport.com,gulflive.com,helloflo.com,homeglowdesign.com,honeygirlsworld.com,hotcars.com,howtogeek.com,insider-gaming.com,insurancejournal.com,jasminemaria.com,kion546.com,lehighvalleylive.com,lettyskitchen.com,lifeinleggings.com,liveandletsfly.com,lizzieinlace.com,localnews8.com,lonestarlive.com,madeeveryday.com,maidenhead-advertiser.co.uk,makeuseof.com,mardomreport.net,melangery.com,milestomemories.com,mlive.com,modernmom.com,momtastic.com,mostlymorgan.com,motherwellmag.com,movieweb.com,muddybootsanddiamonds.com,musicfeeds.com.au,nationalreview.com,nordot.app,nothingbutnewcastle.com,nsjonline.com,oakvillenews.org,observer.com,pagesix.com,pennlive.com,pinkonthecheek.com,predic.ro,puckermom.com,qtoptens.com,realgm.com,robbreport.com,royalmailchat.co.uk,samchui.com,sandrarose.com,screenrant.com,sheknows.com,sherdog.com,sidereel.com,simpleflying.com,sloughexpress.co.uk,spacenews.com,sportsgamblingpodcast.com,spotofteadesigns.com,ssnewstelegram.com,stacysrandomthoughts.com,superherohype.com,tablelifeblog.com,thebeautysection.com,thecelticblog.com,thecurvyfashionista.com,thefashionspot.com,thegamer.com,thenerdyme.com,thenonconsumeradvocate.com,thethings.com,timesnews.net,topspeed.com,toyotaklub.org.pl,travelingformiles.com,tvline.com##+js(rmnt, script, '"v4ac1eiZr0"')
 baeldung.com,cheatsheet.com,pcwelt.de,pwinsider.com,tasteofhome.com##+js(rmnt, script, admiral)
+cbssports.com##+js(rmnt, script, loadAdmiralScript)
 cbssports.com,gbatemp.net,news.com.au,pcworld.com,usatoday.com##+js(set, admiral, noopFunc)
 usatoday.com##+js(set, gnt.x.adm, '')
 foxnews.com##+js(set-constant, admrlWpJsonP, emptyObj)
@@ -57490,6 +57510,7 @@ ekitan.com##+js(set, initHomesTracking, noopFunc)
 @@||bilder-a.akamaihd.net/ip/js/ipdvdc/ipdvdc.min.js$domain=n-tv.de|toggo.de|vip.de
 @@||businessclick.ch/index.js$domain=finanzen.ch
 @@||classic.comunio.de/clubImg.phtml/$image,~third-party
+@@||delivery.rocketcdn.me/wp-content/cache/min/1/wp-content/themes/gurus/elements/widgets/js/counter.js$script,domain=go-next.de
 @@||digitale-sammlungen.gwlb.de^*/pageview.js$script,domain=digitale-sammlungen.gwlb.de
 @@||dmp.theadex.com^*/adex.js$domain=kino.de
 @@||dynamicyield.com/scripts/*/dy-coll-nojq-min.js$domain=gigasport.at|gigasport.ch|gigasport.de
