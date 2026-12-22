@@ -178,7 +178,8 @@ const newTab=async(tab,work)=>{
   await settings({});await startPage();
   const get=browser.tabs.get, removed=[];
   browser.tabs.get=async id=>id===1?get(id):tab;
-  browser.tabs.remove=async id=>{removed.push(id);};
+  // Firefox reports a closed tab a moment later.
+  browser.tabs.remove=async id=>{removed.push(id);setTimeout(()=>listeners.closed(id),2);};
   const visit=(tabId,url,originUrl='https://news.test/')=>request({type:'main_frame',tabId,url,originUrl,thirdParty:false,method:'GET'});
   try {await work({removed,visit,open:(tabId,url)=>listeners.new({tabId,sourceTabId:1,url})});}
   finally {browser.tabs.get=get;delete browser.tabs.remove;}
@@ -191,17 +192,61 @@ test('a blank popup that is stopped leaves no empty tab',()=>newTab({url:'about:
   assert.deepEqual(removed,[31]);
   assert.equal((await msg('read')).popups,1);
 }));
-test('a popup that goes straight to an ad site is stopped before the site is asked',()=>newTab({url:'about:blank'},async({removed,visit,open})=>{
-  const closing=open(32,'https://doubleclick.net/');
-  const answer=visit(32,'https://doubleclick.net/');
-  assert.ok(answer.cancel,'the request goes out while the tab closes');
+const AD='https://doubleclick.net/';
+const once=async()=>{
+  const {popups,rows}=await msg('read');
+  assert.equal(popups,1);assert.equal(rows.map(r=>r.key+' '+r.count).join(),'doubleclick.net|popup 1');
+};
+test('a popup that goes straight to an ad site is stopped before the site is asked',()=>newTab({},async({removed,visit,open})=>{
+  const closing=open(32,AD), answer=visit(32,AD);
+  assert.ok((await answer).cancel,'the request goes out while the tab closes');
+  assert.ok((await visit(32,AD)).cancel,'a second try too');
   await closing;await quiet();
-  assert.deepEqual([...new Set(removed)],[32]);
-  assert.equal((await msg('read')).popups,1);
+  assert.deepEqual(removed,[32]);await once();
 }));
-test('a popup closes when Firefox doesn’t tell its address',()=>newTab({},async({removed,open})=>{
-  await open(33,'https://doubleclick.net/');await quiet();
-  assert.deepEqual(removed,[33]);
+test('a straight popup is counted and closed once in either order of events',()=>newTab({},async({removed,visit,open})=>{
+  assert.equal(visit(33,AD).cancel,undefined,'nothing known yet');
+  await open(33,AD);await quiet();
+  assert.deepEqual(removed,[33]);await once();
+  // The report came first, and the request while the tab was already closing.
+  await startPage();removed.length=0;
+  await open(34,AD);
+  assert.ok((await visit(34,AD)).cancel);await quiet();
+  assert.deepEqual(removed,[34]);await once();
+}));
+test('a popup that opens with a longer blank address, or javascript:, counts as blank',async()=>{
+  for(const first of ['','about:blank#x','about:blank?x','javascript:location="'+AD+'"']) await newTab({},async({removed,visit,open})=>{
+    await open(41,first);
+    assert.ok(visit(41,AD).cancel,first);await quiet();
+    assert.deepEqual(removed,[41],first);await once();
+    await open(42,first);
+    assert.equal(visit(42,'https://shop.test/').cancel,undefined,first);await quiet();
+    assert.deepEqual(removed,[41],first);
+  });
+});
+test('an ad address the person types in a blank popup leaves the tab open',()=>newTab({},async({removed,visit,open})=>{
+  await open(43,'about:blank');
+  assert.ok(visit(43,AD,'').cancel);await quiet();
+  assert.deepEqual(removed,[]);
+}));
+test('a pinned tab stays: it loads a straight address, and a blank one is only stopped',()=>newTab({pinned:true},async({removed,visit,open})=>{
+  const opened=open(44,AD);
+  assert.equal((await visit(44,AD))?.cancel,undefined);await opened;
+  assert.equal(visit(45,AD).cancel,undefined);await open(45,AD);
+  assert.equal((await msg('read')).popups,0);
+  await open(46,'about:blank');assert.ok(visit(46,AD).cancel);await quiet();
+  assert.deepEqual(removed,[]);
+}));
+test('a popup stays during a trial from Fix this site and with a saved exception',()=>newTab({},async({removed,visit,open})=>{
+  const stays=async()=>{
+    const opened=open(47,AD);
+    assert.equal((await visit(47,AD)).cancel,undefined);await opened;
+    await open(48,'about:blank');assert.equal(visit(48,AD).cancel,undefined);
+    await open(49,AD);await quiet();assert.deepEqual(removed,[]);
+  };
+  await open(50,AD);assert.deepEqual(removed.splice(0),[50]);
+  assert.ok((await msg('test',{key:'doubleclick.net|popup',seconds:300})).ok);await stays();
+  assert.ok((await msg('keep')).ok);await startPage();await stays();await msg('forget');
 }));
 test('ordinary new tabs are never held up or closed',()=>newTab({url:'about:blank'},async({removed,visit,open})=>{
   open(34,'https://shop.test/');open(35,'about:blank');open(36,'about:blank');
@@ -572,4 +617,10 @@ test('a trial that is undone is remembered for that tab and site, and forgotten 
   await msg('forget');request();await msg('test',{key,seconds:300});await msg('undo');
   listeners.closed(1);await startPage();
   assert.deepEqual(await tried(),[]);
+});
+
+test('the manifest asks for exactly these permissions',()=>{
+  const {permissions,optional_permissions}=JSON.parse(fs.readFileSync('extension/manifest.json','utf8'));
+  assert.deepEqual(permissions,['<all_urls>','webRequest','webRequestBlocking','storage','dns','alarms','webNavigation']);
+  assert.equal(optional_permissions,undefined);
 });

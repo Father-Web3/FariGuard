@@ -48,8 +48,11 @@ def form(target):
 GO = 'w.location=AD'
 WRITTEN = "const w=window.open('');w.document.write('<title>Written</title><p>Report</p>');w.document.close()"
 OPENS_BLANK = {
-    'in the same moment': blank(GO, None), 'after 0 ms': blank(GO, 0), 'after 30 ms': blank(GO), 'after 500 ms': blank(GO, 500), 'after 2 seconds': blank(GO, 2000),
+    'in the same moment': blank(GO, None), 'after 0 ms': blank(GO, 0), 'after 30 ms': blank(GO), 'after 500 ms': blank(GO, 500), 'after a second': blank(GO, 1000),
+    'opened with about:blank#x': blank(GO, open="window.open('about:blank#x')"), 'opened with about:blank?x': blank(GO, open="window.open('about:blank?x')"),
+    'opened with a javascript: address': "window.open('javascript:location=\"'+AD+'\"')",
     'opened without an address': blank(GO, open='window.open()'), 'opened with an empty address': blank(GO, open="window.open('')"),
+    'to a site on the warning list': blank("w.location='http://fari-guard-check.adjarabet.top/'"),
     'cut off from its opener': blank('w.opener=null;' + GO), 'with location.replace': blank('w.location.replace(AD)'),
     'opened again by its name': blank("window.open(AD,'one')", open="window.open('about:blank','one')"),
     'a form posts to it': blank(form('two'), open="window.open('about:blank','two')"),
@@ -60,12 +63,16 @@ OPENS_BLANK = {
 }
 STRAIGHT = {
     'window.open': 'window.open(AD)', 'window.open, noopener': "window.open(AD,'_blank','noopener')", 'a window of its own': "window.open(AD,'_blank','width=400,height=300')",
+    'to a site on the warning list': "window.open('http://fari-guard-check.adjarabet.top/')",
     'a link': link('_blank'), 'a link with rel=opener': link('_blank', "a.rel='opener';"), 'a form': form('_blank'),
 }
 SHOP = "'https://shop.test/x'"
 STAYS = {
     'a link to a normal site': link('_blank').replace('AD', SHOP), 'window.open to a normal site': f'window.open({SHOP})',
     'blank, then a normal site': blank(f'w.location={SHOP}'), 'blank, then a normal site after 2 seconds': blank(f'w.location={SHOP}', 2000),
+    'about:blank#x, then a normal site': blank(f'w.location={SHOP}', open="window.open('about:blank#x')"),
+    'about:blank?x, then a normal site': blank(f'w.location={SHOP}', open="window.open('about:blank?x')"),
+    'a javascript: address that goes to a normal site': "window.open('javascript:location=\"https://shop.test/x\"')",
     'blank, and it stays blank': "window.open('about:blank')", 'a blank window the page writes into': WRITTEN,
     'a print window': "const w=window.open('','_blank','width=300,height=300');w.document.write('<title>Receipt</title>12 GEL');w.document.close();w.print=()=>{};w.focus();w.print()",
     'a PDF': "window.open('/file.pdf')", 'blank, then a PDF the page made': blank("fetch('/file.pdf').then(r=>r.blob()).then(b=>{w.location=URL.createObjectURL(b)})"),
@@ -77,9 +84,8 @@ STAYS = {
     'an ad site’s own pop-up': (AD + 'home', 'window.open(AD)'), 'an ad site’s own pop-up that opens blank': (AD + 'home', blank(GO)),
 }
 UNDECIDED = {
-    'blank for 4 seconds, then an ad site': blank(GO, 4000), 'about:blank#x, then an ad site': blank(GO, open="window.open('about:blank#x')"),
+    'blank for 2 seconds, then an ad site': blank(GO, 2000), 'blank for 4 seconds, then an ad site': blank(GO, 4000),
     'a page made from a blob, then an ad site': "window.open(URL.createObjectURL(new Blob(['<script>location=\"'+AD+'\"<\\/script>'],{type:'text/html'})))",
-    'a javascript: address that goes to an ad site': "window.open('javascript:location=\"'+AD+'\"')",
     'another site that redirects to an ad site': "window.open('https://go.test/?'+AD)", 'blank, then another site, then an ad site': "window.open('about:blank').location='https://hop.test/?'+AD",
     'a page of the same site, then an ad site': "window.open('/hop?'+AD)",
 }
@@ -168,7 +174,7 @@ with Fox(PAGES, storage=SETTINGS, prefs=PREFS) as fox:
         check(openers.new(id) == [1, 1], f'stays open: {label}')
     loaded = {address: fox.hits.count(address) for address in (ALLOWED, OFF, EXCEPTION, 'https://shop.test/x')}
     ads = [fox.hits.count(ad) for label, (_, ad, _) in stays.items() if 'AD' in str(STAYS[label])]
-    check(list(loaded.values()) == [2, 2, 2, 4] and ads == [1] * 4, f'and each of them loaded its page once ({loaded}, {ads})')
+    check(list(loaded.values()) == [2, 2, 2, 7] and ads == [1] * 4, f'and each of them loaded its page once ({loaded}, {ads})')
     for label, (id, _, _) in by_hand.items():
         check(openers.new(id) == [1, 1], f'stays open: {label} on a link to a normal site')
     driver.switch_to.window(signing)

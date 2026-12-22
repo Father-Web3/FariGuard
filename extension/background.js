@@ -178,6 +178,32 @@
     record(id,p,h,type,hit);
     return true;
   }
+  // The first request of a new tab that a page opened. Answers only if it is a
+  // blocked pop-up, so no other tab waits for anything.
+  function firstRequest(d,h,opener) {
+    const id=d.tabId;
+    if(opener.closing) return {cancel:true};
+    const hit=()=>config.popups && opener.page===pages.get(opener.id) && mode(h)!=='off' && popupHit(opener.page,d.url,opener.id,'popup');
+    if(!opener.host) {
+      targets.delete(id);
+      if(opener.until<=Date.now() || !hit()) return;
+      // Without an originUrl the person typed the address, so their tab stays.
+      if(d.originUrl) {
+        opener.closing=true;targets.set(id,opener);
+        api.tabs.get(id).then(tab=>tab.pinned?targets.delete(id):api.tabs.remove(id)).catch(()=>targets.delete(id));
+      }
+      return {cancel:true};
+    }
+    // Opened straight to a blocked site. Firefox reports the tab before it asks
+    // about this request, so the site is never asked. A pinned tab loads it.
+    if(opener.host!==h) return;
+    opener.closing=true;
+    return api.tabs.get(id).then(tab=>{
+      if(tab.pinned || !hit()) {targets.delete(id);return filter(d);}
+      api.tabs.remove(id).catch(()=>targets.delete(id));
+      return {cancel:true};
+    },()=>({cancel:true}));
+  }
   // Private tabs are filtered like any other. What they record (blocked rows,
   // counters, tests) lives only in memory and goes when the tab closes.
   // Firefox for Android leaves thirdParty and incognito out of request
@@ -211,10 +237,8 @@
       redirects.delete(id);
       if(config.redirects && hop && hop.id===d.requestId && hop.to===h && hop.until>Date.now()
         && d.method==='GET' && mode(h)!=='off' && popupHit(p,d.url,id,'redirect')) return {cancel:true};
-      const opener=targets.get(id);
-      targets.delete(id);
-      if(config.popups && opener && opener.until>Date.now() && opener.page===pages.get(opener.id)
-        && mode(h)!=='off' && popupHit(opener.page,d.url,opener.id,'popup')) return {cancel:true};
+      const opener=targets.get(id), answer=opener && firstRequest(d,h,opener);
+      if(answer) return answer;
       if(cleaned.get(id)?.requestId!==d.requestId) cleaned.delete(id);
     }
     const site=source(d,p);
@@ -443,20 +467,28 @@
     if(!config.popups || d.tabId===d.sourceTabId) return;
     const p=pages.get(d.sourceTabId), h=Engine.host(d.url);
     if(!p || mode(p.site)==='off') return;
-    if(!h && (!d.url || d.url==='about:blank')) {
+    // Firefox reports a javascript: address as it is. The tab is blank then too.
+    if(!d.url || /^(?:about:blank(?:[?#]|$)|javascript:)/.test(d.url)) {
       targets.set(d.tabId,{id:d.sourceTabId,page:p,until:Date.now()+2500});return;
     }
     if(!h || h===p.site || mode(h)==='off') return;
     const hit=decide({url:d.url,type:'popup',thirdParty:true},p.site,'balanced');
     if(!hit?.cancel || currentTest(d.sourceTabId,p.site)?.key===h+'|popup') return;
+    // Usually the request comes next and firstRequest closes the tab. If the
+    // request came before this report, or there is none, it closes here.
+    const target={id:d.sourceTabId,page:p,host:h};
+    targets.set(d.tabId,target);
     try {
       const tab=await api.tabs.get(d.tabId);
+      if(target.closing) return;
+      targets.delete(d.tabId);
       if(!config.popups || p!==pages.get(d.sourceTabId) || mode(p.site)==='off' ||
          mode(h)==='off' || currentTest(d.sourceTabId,p.site)?.key===h+'|popup') return;
-      if(tab.pinned || (tab.url!=='about:blank' && Engine.host(tab.url)!==h)) return;
+      if(tab.pinned || (tab.url && tab.url!=='about:blank' && Engine.host(tab.url)!==h)) return;
+      target.closing=true;targets.set(d.tabId,target);
       await api.tabs.remove(d.tabId);
       record(d.sourceTabId,p,h,'popup',hit);
-    } catch {}
+    } catch {targets.delete(d.tabId);}
   });
   const DAY=86400000;
   async function schedule() {

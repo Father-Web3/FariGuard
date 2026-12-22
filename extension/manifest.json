@@ -30,7 +30,6 @@
     "webRequest",
     "webRequestBlocking",
     "storage",
-    "tabs",
     "dns",
     "alarms",
     "webNavigation"
