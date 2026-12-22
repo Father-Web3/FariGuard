@@ -13,11 +13,11 @@ cd FariGuard
 node chromium/build.js     # Node 18+, no dependencies
 ```
 
-The build writes `chromium/dist/unpacked/`. To install it, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and pick that folder. The build is deterministic. With 0.5.0, the store package `chromium/dist/FariGuard-chromium.zip` has SHA-256 `34d0b10f2410967950967e3d633da70496d068f87c7e3c62c0d6897ae2663def`. The source files check out with LF line endings on every system, so a Windows checkout gives the same bytes.
+The build writes `chromium/dist/unpacked/`. To install it, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and pick that folder. The build is deterministic. With 0.5.0, the store package `chromium/dist/FariGuard-chromium.zip` has SHA-256 `2eab40b512b335adacc9d90a74d35ecdc4689c5f5bc30864d076639f52794d60`. The source files check out with LF line endings on every system, so a Windows checkout gives the same bytes.
 
 ## Scope
 
-The Chromium build is separate from the Firefox build. Everything is in `chromium/`, plus three workflows and the test cases it shares with Firefox (`tests/shared/decisions.json`). Nothing in `extension/`, `build.py`, `update_lists.py` or the Firefox workflows changes. The Chromium source began as a copy of `extension/`. To see every line that differs from the Firefox files, about 1,800 lines, most of them the service worker, run this from the repository root:
+The Chromium build is separate from the Firefox build. Everything is in `chromium/`, plus its workflows and the test cases it shares with Firefox (`tests/shared/decisions.json`). Nothing in `extension/`, `build.py`, `update_lists.py` or the Firefox workflows changes. The Chromium source began as a copy of `extension/`. To see every line that differs from the Firefox files, about 1,800 lines, most of them the service worker, run this from the repository root:
 
 ```sh
 for f in background.js blocked.html blocked.js engine.js feeds.js manifest.json popup.html popup.js rules.js settings.html settings.js stand-ins.js syntax.js; do
@@ -216,7 +216,7 @@ Not the same on purpose: in a linked list without an `[Adblock …]` line, `name
 
 **How it was compared with 0.4.3.**
 
-- The packaged rule sets, the prepared index and the stand-in files are byte for byte the same.
+- Made from the same lists, the packaged rule sets, the prepared index and the stand-in files are byte for byte the same.
 - `Dnr.settings` and `Dnr.trial` give the same rules for 20,000 random settings.
 - 120,000 requests made from the filters in the built-in lists get the same decision from the picked lines as from the whole lists.
 - 46,680 of them were put to Chrome with `testMatchOutcome`. Where Chrome blocks, the filter shown is in the very rule it used (two in three) or in another rule of the same rank. In 7, an exception for an address that ends in a bare `?` applies in Chrome and not in Fari Guard's own matcher. That is as before.
