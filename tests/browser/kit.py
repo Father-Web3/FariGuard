@@ -22,6 +22,7 @@ from threading import Condition, Thread
 from urllib.parse import parse_qs, urlsplit
 import json
 import os
+import re
 import shutil
 import socketserver
 import ssl
@@ -87,6 +88,16 @@ class Request:
         self.method, self.url, self.headers, self.body = method, url, headers, body
         parts = urlsplit(url)
         self.scheme, self.host, self.path, self.query = parts.scheme, parts.hostname, parts.path, parse_qs(parts.query)
+
+
+def version_of(binary):
+    """From the file next to the browser: Firefox 140 can crash on a Mac when it
+    is started only to name its version."""
+    folder = Path(binary).resolve().parent
+    for place in (folder, folder.parent / 'Resources'):
+        if (place / 'application.ini').is_file():
+            return re.search(r'^Version=(.+)$', (place / 'application.ini').read_text(), re.M).group(1)
+    return ''
 
 
 class Fox:
@@ -250,7 +261,7 @@ class Fox:
         # Here, Firefox 140 runs content scripts only in a process that was there
         # before the extension. So it gets one process, with a page in it.
         binary = os.environ.get('FARI_FIREFOX')
-        old = binary and ' 140.' in subprocess.run([binary, '--version'], capture_output=True, text=True).stdout
+        old = binary and version_of(binary).startswith('140.')
         for name, value in {
                 **({'fission.autostart': False, 'dom.ipc.processPrelaunch.enabled': False} if old else {}),
                 'network.proxy.type': 1, 'network.proxy.http': '127.0.0.1', 'network.proxy.http_port': self.port,
