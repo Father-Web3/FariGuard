@@ -80,6 +80,7 @@ const Filters = (() => {
   const applies=(names,scope)=>!scope || ((!scope.yes.length || lists(scope.yes,names)) && !lists(scope.no,names));
   function scope(raw,sep) {
     const yes=[],no=[];
+    if(!raw.includes(sep) && validDomain(raw)) return {yes:[raw],no};
     for(const v of raw.toLowerCase().split(sep)) {
       const neg=v.startsWith('~'),s=normalize(neg?v.slice(1):v);
       if(!s) return;
@@ -90,19 +91,22 @@ const Filters = (() => {
   // Only native selectors enter the stylesheet. Text checks and ping removal
   // are separate, fixed local operations.
   function selectorShape(s) {
-    const open=[];let quote='';
+    // open: the brackets that wait for their end, innermost last.
+    const open=[];let quote=0;
     for(let i=0;i<s.length;i++) {
-      const c=s[i];
-      if(c==='\\') {i++;continue;}
-      if(quote) {if(c===quote) quote='';continue;}
-      if(c==='"' || c==="'") {if(!open.length) return false;quote=c;continue;}
-      if(c==='[' || c==='(') open.push(c);
-      else if(c===']' || c===')') {if(open.pop()!==(c===']'?'[':'(')) return false;}
+      const c=s.charCodeAt(i);
+      if(c===92) i++;
+      else if(quote) {if(c===quote) quote=0;}
+      else if(c===34 || c===39) {if(!open.length) return false;quote=c;}
+      else if(c===91 || c===40) open.push(c===91?93:41);
+      else if((c===93 || c===41) && open.pop()!==c) return false;
     }
     if(quote || open.length) return false;
-    return !/\[\s*[\w-]+\s*[*^$|~]?=\s*[^\s"'\]]+\s+(?![is]\s*\])[^\]]/i.test(s);
+    return !s.includes('=') || !/\[\s*[\w-]+\s*[*^$|~]?=\s*[^\s"'\]]+\s+(?![is]\s*\])[^\]]/i.test(s);
   }
   function validSelector(s) {
+    // One class or ID is all most have.
+    if(/^[.#][a-z_][\w-]*$/i.test(s) && s.length<=640) return true;
     if(!s || s.length>640 || /[{}\x00-\x1f]|\/\*|\*\/|\+js\(|:style\(|:has-text\(|:matches-|:-abp-|:xpath\(|:contains\(|:remove\(/i.test(s)) return false;
     // Style attribute values frequently contain semicolons. Outside quoted
     // attribute values they must never enter a generated stylesheet.
@@ -192,6 +196,12 @@ const Filters = (() => {
     ['background:transparent','transparent']
   ]);
   function parse(raw) {
+    // ||host^ is what most network filters look like.
+    if(raw.startsWith('||') && raw.endsWith('^')) {
+      const host=raw.slice(2,-1);
+      if(host.includes('.') && validDomain(host)) return {host,stem:'',all:false,substitute:undefined,sites:null,targets:null,
+        party:undefined,yes:empty,no:empty,start:true,end:false,matchCase:false,parts:separator,allow:false,priority:0,token:''};
+    }
     const allow=raw.startsWith('@@');
     if(allow) raw=raw.slice(2);
     const hash=raw.includes('#');
@@ -512,31 +522,48 @@ const Filters = (() => {
   // :has(). sibling: ~ looks at every element before. heavy: ~ together with
   // :has() or a position, which can take a millisecond for each element.
   const attribute=/\[(?:"[^"]*"|'[^']*'|[^\]"'])*\]/g, bareOnly=Object.freeze({bare:1,has:0,sibling:0,heavy:0});
-  function demands(selector) {
-    if(/^[.#][\w-]+$/.test(selector)) return;
-    const s=/[\[\\]/.test(selector)?selector.replace(/\\./g,'x').replace(attribute,'[]'):selector;
-    // Most have neither ~ nor :has(). Only the last step matters then.
-    if(!/[~:(,]/.test(s)) return /[.#][^\s>+]*$/.test(s)?undefined:bareOnly;
-    let depth=0, inside=-1, steps=0, last='', bare=false;
+  const isSpace=c=>c===32 || c>8 && c<14 || c>159 && /\s/.test(String.fromCharCode(c));
+  const joins=c=>c===62 || c===126 || c===43;
+  function demands(s) {
+    let depth=0, inside=-1, steps=0, escaped=-1, named=false, bare=false, has=false, sibling=false;
     for(let i=0;i<s.length;i++) {
-      const c=s[i];
-      if(c==='(') {
-        if(inside<0 && s.endsWith(':has',i)) inside=depth;
+      const c=s.charCodeAt(i);
+      if(c===92) {escaped=++i;continue;}
+      if(c===91) {
+        // [attribute="value"] can hold anything.
+        for(let quote=0;++i<s.length;) {
+          const v=s.charCodeAt(i);
+          if(v===92) i++;
+          else if(quote) {if(v===quote) quote=0;}
+          else if(v===34 || v===39) quote=v;
+          else if(v===93) break;
+        }
+        continue;
+      }
+      if(c===126) sibling=true;
+      if(c===40) {
+        if(escaped<i-4 && s.startsWith(':has',i-4)) {has=true;if(inside<0) inside=depth;}
         depth++;
-      } else if(c===')') {if(--depth===inside) inside=-1;}
+      } else if(c===41) {if(--depth===inside) inside=-1;}
       else if(inside>=0) {
-        if(/[>~+]/.test(c) || c===' ' && /[^\s>~+,(]/.test(s[i-1]) && /[^\s>~+,)]/.test(s[i+1])) steps++;
+        // One step for each >, ~ or +, and for a space between two names.
+        if(joins(c)) steps++;
+        else if(c===32) {
+          const a=s.charCodeAt(i-1), b=s.charCodeAt(i+1);
+          if(!(isSpace(a) || joins(a) || a===44 || a===40 || isSpace(b) || joins(b) || b===44 || b===41)) steps++;
+        }
       } else if(!depth) {
-        if(c===',') {bare||=!/[.#]/.test(last);last='';}
-        else if(/[\s>~+]/.test(c)) last='';
-        else last+=c;
+        if(c===46 || c===35) named=true;
+        else if(c===44) {bare||=!named;named=false;}
+        else if(joins(c) || isSpace(c)) named=false;
       }
     }
-    const has=s.includes(':has('), sibling=s.includes('~');
-    return {bare:bare || !/[.#]/.test(last)?1:0,has:has?1+Math.floor(steps/4):0,sibling:sibling?1:0,
-      heavy:sibling && (has || /:(?:nth|only|last|first)-/.test(s))?1:0};
+    bare||=!named;
+    if(!has && !sibling) return bare?bareOnly:undefined;
+    return {bare:bare?1:0,has:has?1+Math.floor(steps/4):0,sibling:sibling?1:0,
+      heavy:sibling && (has || /:(?:nth|only|last|first)-/.test(s.replace(/\\./g,'x').replace(attribute,'[]')))?1:0};
   }
-  const everywhere=[''];
+  const noSite=[''];
   // Says for each filter of one list, in order, whether it still fits.
   function limiter() {
     const network=new Map(), selectors=new Map(), costs=new Map();
@@ -564,23 +591,22 @@ const Filters = (() => {
     function hiding(r) {
       // An exception adds nothing to a page.
       if(r.allow) return true;
-      const names=r.sites?.yes.length?r.sites.yes:everywhere, cost=r.task?undefined:demands(r.selector);
-      const listed=!!r.sites || r.kind!=='##', max=names===everywhere?most.everywhere:most.site;
-      // Nearly every filter is like this one.
-      if(!cost && names.length===1) return !listed || counted(selectors,names[0],max.count);
-      for(const name of names) {
-        if(listed && selectors.get(name)>=max.count) return false;
-        const n=cost && costs.get(name);
-        if(n && (cost.bare && n.bare>=max.bare || cost.has && n.has+cost.has>max.has || cost.sibling && n.sibling>=max.sibling ||
-          cost.heavy && n.heavy>=max.heavy)) return false;
+      const names=r.sites?.yes.length?r.sites.yes:noSite, cost=r.task?undefined:demands(r.selector);
+      const counts=!!r.sites || r.kind!=='##', max=names===noSite?most.everywhere:most.site;
+      if(counts && names.some(name=>selectors.get(name)>=max.count)) return false;
+      if(cost) {
+        for(const name of names) {
+          const n=costs.get(name);
+          if(n && (cost.bare && n.bare>=max.bare || cost.has && n.has+cost.has>max.has || cost.sibling && n.sibling>=max.sibling ||
+            cost.heavy && n.heavy>=max.heavy)) return false;
+        }
+        for(const name of names) {
+          const n=costs.get(name);
+          if(n) for(const k in cost) n[k]+=cost[k];
+          else costs.set(name,{...cost});
+        }
       }
-      for(const name of names) {
-        if(listed) selectors.set(name,(selectors.get(name)||0)+1);
-        if(!cost) continue;
-        const n=costs.get(name);
-        if(n) for(const k in cost) n[k]+=cost[k];
-        else costs.set(name,{...cost});
-      }
+      if(counts) for(const name of names) selectors.set(name,(selectors.get(name)||0)+1);
       return true;
     }
     return (r,line)=>r.cosmeticException?true:r.selector?hiding(r):request(r,line);
@@ -599,13 +625,14 @@ const Filters = (() => {
     if(named<=most.same && open<=most.weak) return 0;
     const takes=limiter();
     let kinds=0;
-    for(const {s,eligible} of linesOf(body)) if(eligible && s.startsWith('@@')) {
-      const r=parse(s);
+    eachLine(body,(s,eligible)=>{
+      const r=eligible && s.startsWith('@@') && parse(s);
       if(r && !takes(r,s)) kinds|=forPopups(r,s)?2:1;
-    }
+    });
     return kinds;
   }
-  function* linesOf(body) {
+  // Calls use(line, eligible, inactive, unknown) for each line that isn't a comment.
+  function eachLine(body,use) {
     const branches=syntax.branches();
     for(let start=0;start<body.length;) {
       const end=body.indexOf('\n',start);
@@ -618,7 +645,7 @@ const Filters = (() => {
       // A long domain list may precede a normal-sized cosmetic payload.
       const hash=s.length>1200 && s.length<=8192 ? s.indexOf('#') : -1;
       const bounded=s.length<=1200 || (hash>0 && s.length-hash<=1200 && s.slice(0,hash).includes(','));
-      yield {s,eligible:branches.active && bounded,inactive:!branches.active,unknown:branches.unknown};
+      use(s,branches.active && bounded,!branches.active,branches.unknown);
     }
     branches.finish();
   }
@@ -649,17 +676,23 @@ const Filters = (() => {
     const exact=new Set(),partial=new Map(),directives=new Set();
     for(const body of lists) {
       if(!body.includes('badfilter')) continue;
-      for(const {s,eligible} of linesOf(body)) {
-        if(!eligible) continue;
-        const entry=cancellation(s);
-        if(!entry) continue;
+      const take=(s,eligible)=>{
+        const entry=eligible && cancellation(s);
+        if(!entry) return;
         directives.add(s);
         exact.add(entry.target);
         const key=domainKey(entry.target,entry.rule);
-        if(!key) continue;
+        if(!key) return;
         if(!partial.has(key)) partial.set(key,new Set());
         const domains=partial.get(key);
         for(const site of entry.rule.sites.yes) domains.add(site);
+      };
+      // Only conditions make a line depend on those before it.
+      if(body.includes('!#')) {eachLine(body,take);continue;}
+      for(let at=body.indexOf('badfilter');at>=0;) {
+        const end=body.indexOf('\n',at), stop=end<0?body.length:end;
+        eachLine(body.slice(body.lastIndexOf('\n',at)+1,stop),take);
+        at=body.indexOf('badfilter',stop);
       }
     }
     function disabled(line,rule) {
@@ -697,12 +730,12 @@ const Filters = (() => {
       const local=protectedList(name),shared=[],takes=limiter(),without=exposed(body);
       const count=stats[name]={network:0,cosmetic:0,duplicates:0,conflicts:0,
         directives:0,disabled:0,inactive:0,unknown:0,documents:0,networkSkipped:0,skipped:0,examples:[]};
-      for(const {s,eligible,inactive,unknown} of linesOf(body)) {
+      eachLine(body,(s,eligible,inactive,unknown)=>{
         if(inactive) count.inactive++;
         if(unknown) count.unknown++;
         if(eligible && (personal.directives.has(s) || external.directives.has(s))) {
           count.directives++;
-          continue;
+          return;
         }
         const r=eligible && parse(s);
         if(!r) {
@@ -713,19 +746,19 @@ const Filters = (() => {
           if((!inactive || unknown) && !/#@?[$?%]?\??#|#@?\^#|\$\$/.test(s)) count.networkSkipped++;
           onSkip?.(name,s,eligible);
           if((!inactive || unknown) && count.examples.length<3) count.examples.push(s.slice(0,110));
-          continue;
+          return;
         }
         const fits=takes(r,s) && !(without && !r.selector && !r.cosmeticException && !r.allow && without&(forPopups(r,s)?2:1));
         if(personal.disabled(s,r) || (!local && external.disabled(s,r))) {
           count.disabled++;
-          continue;
+          return;
         }
         if(!fits) {
           count.skipped++;
           count.limited=(count.limited||0)+1;
           onSkip?.(name,s,eligible);
           if(count.examples.length<3) count.examples.push(s.slice(0,110));
-          continue;
+          return;
         }
         // Exceptions share a key with the rule they cancel: '#@' becomes '#'
         // at the first '#', and a leading '@@' is dropped.
@@ -735,7 +768,7 @@ const Filters = (() => {
           if(at>=0 && s.charCodeAt(at+1)===64) key=s.slice(0,at)+'#'+s.slice(at+2);
         } else if(s.charCodeAt(0)===64 && s.charCodeAt(1)===64) key=s.slice(2);
         const bit=r.allow?2:1, previous=seen.get(key)||0;
-        if(previous&bit) {count.duplicates++;continue;}
+        if(previous&bit) {count.duplicates++;return;}
         if(previous) count.conflicts++;
         seen.set(key,previous|bit);
         r.name=name;
@@ -746,7 +779,7 @@ const Filters = (() => {
           if(r.kind!=='generichide') specificExceptions.add(r.cosmeticException);
         } else if(r.selector) {
           count.cosmetic++;
-          for(const h of r.sites?.yes.length?r.sites.yes:['']) add(cosmetics,h,r);
+          for(const h of r.sites?.yes.length?r.sites.yes:noSite) add(cosmetics,h,r);
         } else {
           if(r.compiled && ++regexCount>256) throw Error('Too many regular expression filters');
           count.network++;
@@ -759,7 +792,7 @@ const Filters = (() => {
             add(tokens,r.token,r);
           }
         }
-      }
+      });
     }
     // A plain ## rule without sites hides the same elements everywhere. Keep
     // those in one frozen list, so every page gets an identical stylesheet
