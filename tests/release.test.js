@@ -53,3 +53,21 @@ test('a tag that somebody makes in the meantime leaves the release a draft',()=>
   assert.equal(r.code,1);assert.match(r.text,/left as a draft/);
   assert.deepEqual([r.calls,r.release.draft],['create',true]);
 });
+test('both builds are also tested in the oldest browser they support',()=>{
+  const root=path.join(__dirname,'..'), read=name=>fs.readFileSync(path.join(root,name),'utf8');
+  const firefox=JSON.parse(read('extension/manifest.json')).browser_specific_settings.gecko.strict_min_version;
+  const chrome=JSON.parse(read('chromium/src/manifest.json')).minimum_chrome_version;
+  // The step that names the version, up to the next step or job.
+  const step=(file,key)=>read('.github/workflows/'+file).split(/\n(?= {6}- | {2}\w)/).find(s=>new RegExp('^ +'+key+': ','m').test(s))||'';
+  for(const file of ['check.yml','release.yml']) {
+    const s=step(file,'FIREFOX_OLDEST');
+    assert.equal(/FIREFOX_OLDEST: '(.+)'/.exec(s)?.[1],firefox,file);
+    assert.match(s,/FIREFOX_SHA256: [0-9a-f]{64}\n?/);assert.match(s,/sha256sum -c/);
+    for(const run of ['tests/firefox.py','tests/browser/run.py']) assert.ok(s.includes(run),file+' runs '+run);
+  }
+  for(const file of ['chromium.yml','release.yml']) {
+    const s=step(file,'CHROME_OLDEST');
+    assert.equal(/CHROME_OLDEST: (\d+)\./.exec(s)?.[1],chrome,file);
+    for(const run of ['chromium/tests/chrome.py','chromium/tests/browser/run.py']) assert.ok(s.includes(run),file+' runs '+run);
+  }
+});

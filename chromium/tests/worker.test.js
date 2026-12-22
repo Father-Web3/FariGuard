@@ -55,9 +55,9 @@ function profile() {
       alarms:{clear:async()=>{},create:name=>{p.alarms.push(name);},onAlarm:event('alarm')},
       action:{setBadgeText:async()=>{},setBadgeBackgroundColor:async()=>{}},
       webRequest:{onErrorOccurred:event('error'),onBeforeRedirect:event('redirect'),onBeforeRequest:event('request')},
-      webNavigation:{onCommitted:event('commit'),onCreatedNavigationTarget:event('new')},
-      tabs:{onCreated:event('created'),onRemoved:event('closed'),get:async id=>({id,active:true,url:p.url}),remove:async id=>{p.removed.push(id);}},
-      scripting:{insertCSS:async()=>{}}
+      webNavigation:{onCommitted:event('commit'),onCreatedNavigationTarget:event('new'),getFrame:async({documentId})=>p.frames?.[documentId]},
+      tabs:{onCreated:event('created'),onRemoved:event('closed'),get:async id=>({id,active:true,url:p.url}),remove:async id=>{p.removed.push(id);},sendMessage:async(id,m)=>{p.told?.push([id,m.action].join());}},
+      scripting:{insertCSS:async o=>{p.inserted?.push(o);}}
     };
     const context=vm.createContext({chrome,console:{...console,error(){},warn(){}},structuredClone,setTimeout,clearTimeout,URL,TextEncoder,TextDecoder,atob,
       crypto:globalThis.crypto,AbortSignal,
@@ -498,6 +498,35 @@ test('a blank pop-up stays when it goes to a normal site, also when that leaves 
   await open();await go('https://shop.test/');await go('https://doubleclick.net/');
   assert.deepEqual(p.removed,[]);
 });
+test('a new tab on a page of the same site is followed, and closes when that goes on to an ad site',async()=>{
+  const HOP='https://news.test/hop', AD='https://doubleclick.net/', SHOP='https://shop.test/';
+  // tab.url is the page that shows, and stays so until the next one commits.
+  const start=async(first=HOP)=>{
+    const x=await popups(), {p,w,go,open}=x;
+    p.told=[];await open(first);
+    const ask=async(url,worker=w,initiator='https://news.test')=>{worker.listeners.request({tabId:9,frameId:0,url,type:'main_frame',initiator});await worker.settled();};
+    const touch=async(frameId=0,worker=w)=>{worker.listeners.message({action:'touched'},{id:'ext',frameId,url:HOP,tab:{id:9}},()=>{});await worker.settled();};
+    return {...x,ask,touch};
+  };
+  const closes=async(work,first)=>{const x=await start(first);await work(x);assert.deepEqual(x.p.removed,[9],String(work));};
+  const stays=async(work,first)=>{const x=await start(first);await work(x);assert.deepEqual(x.p.removed,[],String(work));};
+  const x=await start();
+  assert.deepEqual(x.p.told,['9,followed']);
+  await x.ask(AD);
+  const {popups:count,rows}=await x.w.read('https://news.test/');
+  assert.deepEqual([x.p.removed,count,rows.map(r=>r.key)],[[9],1,['doubleclick.net|popup']]);
+  await closes(async({ask})=>{await ask(SHOP);await ask(AD);});
+  await closes(async({go,ask})=>{await go('https://www.news.test/b');await ask(AD);});
+  await closes(async({go,ask})=>{await go(HOP);await ask(AD);},'about:blank');
+  await closes(async({go})=>go(AD,undefined,'worker'));
+  await closes(async({p,ask})=>{await new Promise(done=>setTimeout(done,350));await ask(AD,p.start());});
+  await closes(async({touch,ask})=>{await touch(5);await ask(AD);});
+  await stays(async({touch,ask})=>{await touch();await ask(AD);});
+  await stays(async({go,ask})=>{await go(SHOP);await ask(AD);});
+  await stays(async({ask})=>ask(AD),SHOP);
+  await stays(async({go})=>go(AD,undefined,'person'));
+  await stays(async({w,ask})=>{w.listeners.commit({tabId:1,frameId:0,url:'https://news.test/next',documentId:'next'});await w.settled();await ask(AD);});
+});
 test('a blank pop-up stays when the page that opened it is gone',async()=>{
   const {p,w,go,open}=await popups();
   await open();w.listeners.commit({tabId:1,frameId:0,url:'https://news.test/next',documentId:'next'});await w.settled();
@@ -556,4 +585,36 @@ test('the worker names its own version, the one in the manifest, and no other on
   p.db.wake={...p.db.wake,version,saved:{...p.db.wake.saved,custom:'||mine.test^'}};delete p.db.wake.filed;
   p.quit();w=p.start();await w.send('info');
   assert.equal((await w.send('filters')).custom,'');
+});
+
+test('a frame gets the filters for its own site, once, when hiding is on for the page',async()=>{
+  const p=profile(), w=p.start();
+  p.inserted=[];
+  p.frames={top:{url:'https://news.test/',parentFrameId:-1},player:{url:'https://player.test/',parentFrameId:0,parentDocumentId:'top'},ahead:{url:'https://off.test/',parentFrameId:-1}};
+  assert.ok(!(await w.send('rules',{custom:'news.test##.of-page\nplayer.test##.of-frame\n@@||calm.test^$elemhide'})).error);
+  await w.set('https://off.test/',{mode:'off'});
+  const commit=async d=>{
+    p.inserted.length=0;
+    w.listeners.commit({tabId:9,documentLifecycle:'active',...d});
+    await w.settled();
+    return p.inserted.map(o=>o.css).join('\n');
+  };
+  const page=url=>commit({frameId:0,parentFrameId:-1,url,documentId:'top'});
+  const frame=(url,extra)=>commit({frameId:7,parentFrameId:0,parentDocumentId:'top',documentId:'d',url,...extra});
+  await page('https://news.test/');
+  const other=await frame('https://player.test/embed');
+  assert.ok(other.includes('.of-frame') && !other.includes('.of-page') && other.includes('.ad-banner'));
+  assert.ok(p.inserted.length===2 && p.inserted.every(o=>o.origin==='USER' && o.target.documentIds[0]==='d' && !o.target.frameIds));
+  for(const url of ['about:blank','about:srcdoc','blob:https://news.test/1','data:text/html,x']) assert.ok((await frame(url)).includes('.of-page'),url);
+  assert.ok((await frame('about:srcdoc',{parentFrameId:7,parentDocumentId:'player'})).includes('.of-frame'),'inside a frame of another site');
+  for(const url of ['https://calm.test/','chrome-error://chromewebdata/']) assert.equal(await frame(url),'',url);
+  // A page that Chrome loads ahead has its own site, whatever the tab shows.
+  assert.equal(await frame('https://player.test/',{documentLifecycle:'prerender',parentDocumentId:'ahead'}),'');
+  assert.equal(await commit({frameId:12,parentFrameId:-1,documentLifecycle:'prerender',documentId:'ahead',url:'https://news.test/'}),'','the page itself waits for the visit');
+  await page('https://off.test/');
+  assert.equal(await frame('https://player.test/'),'');
+  assert.ok((await frame('https://player.test/',{documentLifecycle:'prerender'})).includes('.of-frame'));
+  await page('https://news.test/');
+  await w.send('flag',{key:'cosmetic',value:false});
+  assert.equal(await frame('https://player.test/'),'');
 });
