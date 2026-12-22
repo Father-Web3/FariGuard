@@ -39,7 +39,7 @@ test('inactive conditions cannot add rules, exceptions or cancellations', () => 
 test('unbalanced conditions fail the entire edit and retain previous rules',async()=>{
   global.Filters=Filters;
   const Feeds=require('../extension/feeds.js');
-  const saved={lists:{},custom:'||ads.test^',ge:false,dates:{}};
+  const saved={lists:{},custom:'||ads.test^',dates:{}};
   for (const custom of ['!#else','!#endif','!#if env_firefox\n||a.test^',
     '!#if env_firefox\n!#else\n!#else\n!#endif',
     '!#if env_firefox\n!#elif env_mobile\n!#endif','!#if env_firefox\n'.repeat(17)]) {
@@ -132,19 +132,11 @@ test('only the scoped anchor ping operation is allowed and exceptions cancel it'
   }
 });
 
-test('Georgian label checks require explicit opt-in and stay on .ge domains',()=>{
+test('Georgian text and file filters stay on .ge domains',()=>{
   global.Filters=Filters;
-  const Feeds=require('../extension/feeds.js');
-  // As at startup: suffix data first, so site families such as mykadri.* work.
   Syntax.installSuffixes(require('node:fs').readFileSync('extension/public_suffix_list.dat','utf8'));
-  Feeds.install({Georgian:require('node:fs').readFileSync('extension/georgian.txt','utf8')});
-  const settings={custom:'',lists:{},dates:{},ge:false};
-  assert.equal(Feeds.build(settings).styles('paper.ge').tasks,undefined);
-  const enabled=Feeds.build({...settings,ge:true});
-  assert.equal(enabled.styles('paper.ge').tasks.length,2);
-  // 3 starter network rules for .ge sites plus 20 for Georgian movie sites.
-  assert.equal(enabled.stats.Georgian.network,23);
-  assert.equal(enabled.stats.Georgian.skipped,0);
+  const enabled=Filters.compile({Personal:'ge##.sponsor-label:has-text(რეკლამა)\n/reklama/banners/*$image,domain=ge\n/reklama/popup/*$popup,domain=ge\n/reklama/ads.js$script,domain=ge'});
+  assert.equal(enabled.styles('paper.ge').tasks.length,1);
   for(const [path,type] of [['banners/tile.jpg','image'],['popup/deal','popup'],['ads.js','script']]) {
     const url='https://other.test/reklama/'+path;
     assert.equal(query(enabled,url,type,'paper.ge'),false);
@@ -158,7 +150,8 @@ test('upgrade isolates unsupported saved filters and never overwrites the failin
   global.Filters=Filters;
   const Feeds=require('../extension/feeds.js');
   const invalid='!#if env_firefox\n||broken.test^';
-  const saved={ge:true,custom:invalid,lists:{EasyList:'||ads.test^',Turkish:'!#else'},dates:{}};
+  Feeds.install({Georgian:require('node:fs').readFileSync('extension/georgian.txt','utf8')});
+  const saved={custom:invalid,lists:{EasyList:'||ads.test^',Turkish:'!#else'},dates:{}};
   const before=structuredClone(saved);
   const index=Feeds.restore(saved);
   assert.deepEqual(Object.keys(index.failures),['Personal','Turkish']);
@@ -167,8 +160,8 @@ test('upgrade isolates unsupported saved filters and never overwrites the failin
   assert.equal(query(index,'https://broken.test/'),undefined);
   assert.equal(Feeds.report(saved,index).custom,invalid);
   assert.deepEqual(saved,before);
-  await assert.rejects(Feeds.edit(saved,{action:'rules',custom:invalid,ge:true},index),/Unclosed/);
-  const repaired=await Feeds.edit(saved,{action:'rules',ge:true,custom:'||fixed.test^'},index);
+  await assert.rejects(Feeds.edit(saved,{action:'rules',custom:invalid},index),/Unclosed/);
+  const repaired=await Feeds.edit(saved,{action:'rules',custom:'||fixed.test^'},index);
   assert.deepEqual(Object.keys(repaired.index.failures),['Turkish']);
   assert.equal(repaired.next.lists.Turkish,'!#else');
   assert.equal(query(repaired.index,'https://fixed.test/'),false);

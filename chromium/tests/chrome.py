@@ -8,7 +8,8 @@ served for made-up hostnames, that:
 - element hiding, the blocked count and Fix this site rows work,
 - a Fix this site trial lets one service through, and Undo blocks it again,
 - Off on a site lets everything through,
-- a known malware site opens the warning page, and Continue anyway works,
+- a known malware or scam site opens the warning page, and Continue anyway works,
+- a language chosen in Settings is used there, in the popup and on the warning page,
 - a blocked tag script is replaced by the local stand-in,
 - a filter list added by link blocks, and removing it unblocks,
 - My filters block, and their $badfilter and @@ exceptions win,
@@ -204,6 +205,62 @@ def causes(ctx, settings, page, send, ext_id):
     send({'action': 'rules', 'custom': ''})
 
 
+def languages(ctx, page, settings, ext_id, send):
+    """A scam site from Fari List opens the warning page. Then the same, the
+    popup and Settings in Georgian, which Chrome itself doesn't offer."""
+    def visit():
+        page.goto('http://login.adjarabet.top/')
+        page.wait_for_timeout(600)
+        return page.inner_text('body')
+
+    text = visit()
+    check('known for scams' in text and 'login.adjarabet.top is on Fari List' in text, 'a scam site named by Fari List opens the warning page')
+    own = ctx.new_page()
+    own.goto(f'chrome-extension://{ext_id}/settings.html#lists')
+    own.wait_for_timeout(700)
+    check(own.input_value('#language') == 'en' and own.inner_text('#t-lists') == 'Filter lists', 'English is the default')
+    own.select_option('#language', 'ka')
+    own.wait_for_timeout(500)
+    words = json.loads((ROOT / 'src' / 'language-ka.json').read_text())
+    shown = own.inner_text('body')
+    check(own.inner_text('#t-lists') == words['Filter lists'] and words['Built in'] in shown and words['Georgian'] in shown and 'Built-in' not in shown,
+          'Settings changes to Georgian at once')
+    check(own.evaluate('document.documentElement.lang') == 'ka' and own.evaluate('Lang.date(Date.UTC(2026,11,22,12))') == '22.12.2026', 'dates are written the Georgian way')
+    settings.wait_for_timeout(300)
+    check(settings.input_value('#language') == 'ka', 'another Settings tab follows')
+    popup = ctx.new_page()
+    popup.add_init_script('const find=chrome.tabs.query.bind(chrome.tabs);chrome.tabs.query=()=>find({url:"https://attacker.test/*"});')
+    tab = ctx.new_page()
+    tab.goto('https://attacker.test/page.html')
+    popup.goto(f'chrome-extension://{ext_id}/popup.html')
+    popup.wait_for_timeout(500)
+    check(popup.inner_text('#protect') == words['Protection'] and popup.inner_text('#state') == words['Protected'] and
+          popup.inner_text('#description').startswith(words['Block known ads, trackers and selected ad placements.']), 'the popup is in Georgian')
+    popup.click('#pick')
+    tab.wait_for_timeout(300)
+    hint = tab.evaluate('document.documentElement.lastElementChild.textContent')
+    check(words['Click to hide on this site'] in hint or words['Tap what you want to hide'] in hint, f'so is the tool that hides elements ({hint})')
+    popup.close()
+    tab.close()
+    text = visit()
+    check(words['This site is known for scams'] in text and words['Continue anyway'] in text, 'so is the warning page')
+    page.click('#continue')
+    page.wait_for_timeout(800)
+    check(page.url.startswith('http://login.adjarabet.top/'), 'Continue anyway opens a scam site')
+    own.reload()
+    own.wait_for_timeout(500)
+    check(own.input_value('#language') == 'ka', 'the choice stays')
+    own.select_option('#language', 'en')
+    own.wait_for_timeout(300)
+    check(own.inner_text('#t-lists') == 'Filter lists' and 'Built in' in own.inner_text('body'), 'and changes back to English')
+    own.close()
+    send({'action': 'drop', 'name': 'Georgian'})
+    page.goto('http://second.adjarabet.top/')
+    page.wait_for_timeout(500)
+    check(page.url.startswith('http://second.adjarabet.top/'), 'without Fari List its scam sites open')
+    send({'action': 'enable', 'name': 'Georgian'})
+
+
 def shared_cases(settings, send):
     """tests/shared/decisions.json, decided by Chrome from the rules the worker
     made. testMatchOutcome is there for unpacked extensions only."""
@@ -260,6 +317,31 @@ def shared_cases(settings, send):
         print('  ' + line)
     send({'action': 'rules', 'custom': ''})
     send({'action': 'import', 'block': '', 'allow': '', 'flags': {k: defaults[k] for k in ('clean', 'fonts', 'documents', 'malware')}})
+
+
+def fari_list(settings):
+    """The requests captured for Fari List (tests/shared/fari-list.json), decided
+    by Chrome from the rules in use. Its scam sites get the warning page."""
+    captured = json.loads((ROOT.parent / 'tests' / 'shared' / 'fari-list.json').read_text())
+    packaged = {f.stem: {r['id']: r for r in json.loads(f.read_text())} for f in (EXT / 'rules').glob('*.json') if f.name != 'stats.json'}
+    dynamic = {x['id']: x for x in settings.evaluate('chrome.declarativeNetRequest.getDynamicRules()')}
+    wrong, ran = [], 0
+    for expect in ('block', 'allow'):
+        for url, kind, page in captured[expect]:
+            # Chrome has no rule for pop-ups: the worker closes those.
+            if kind == 'popup':
+                continue
+            request = {'url': url, 'type': kind, 'initiator': re.match(r'https?://[^/]+', page).group()}
+            if kind != 'main_frame':
+                request['topUrl'] = page
+            found = settings.evaluate('r=>chrome.declarativeNetRequest.testMatchOutcome(r)', request)['matchedRules']
+            rule = (dynamic if found[0]['rulesetId'] == '_dynamic' else packaged[found[0]['rulesetId']]).get(found[0]['ruleId']) if found else None
+            ran += 1
+            if (rule is not None and rule['action']['type'] in ('block', 'redirect')) != (expect == 'block'):
+                wrong.append(f'{kind} {url} on {page} should be {expect}')
+    check(not wrong, f'Chrome blocks the ads captured for Fari List and lets films and players through ({ran} requests)')
+    for line in wrong:
+        print('  ' + line)
 
 
 def put_sites(settings, sites, families):
@@ -330,7 +412,7 @@ def settings_and_scope(ctx, settings, page, send, ext_id):
     def config():
         return send({'action': 'info'})['config']
 
-    send({'action': 'rules', 'custom': '', 'ge': True})
+    send({'action': 'rules', 'custom': ''})
     settings.reload()
     settings.wait_for_function('!document.getElementById("save").disabled')
 
@@ -354,13 +436,13 @@ def settings_and_scope(ctx, settings, page, send, ext_id):
     settings.wait_for_timeout(300)
     check(settings.evaluate('document.getElementById("block").value') == 'tab-two.test', 'the first tab shows the saved domains')
     other.evaluate('document.getElementById("customRules").value="||tab-two-filter.test^"')
-    send({'action': 'georgian', 'ge': False})
+    send({'action': 'drop', 'name': 'Georgian'})
     send({'action': 'rules', 'custom': '||tab-one-filter.test^', 'was': ''})
     other.wait_for_timeout(500)
     other.evaluate('document.getElementById("saveRules").click()')
     other.wait_for_timeout(1500)
     lists = send({'action': 'filters'})
-    check(lists['custom'] == '||tab-one-filter.test^' and lists['ge'] is False,
+    check(lists['custom'] == '||tab-one-filter.test^' and 'Georgian' not in lists['enabled'],
           'My filters from an older tab don’t replace newer ones or switch lists back on')
     check(other.evaluate('document.getElementById("customRules").value') == '||tab-two-filter.test^' and
           'another Settings tab' in other.evaluate('document.getElementById("bannerText").textContent'),
@@ -374,7 +456,7 @@ def settings_and_scope(ctx, settings, page, send, ext_id):
     other.close()
     settings.evaluate('for (const k of ["auto","malware"]) document.getElementById(k).click()')
     settings.wait_for_timeout(1500)
-    send({'action': 'georgian', 'ge': True})
+    send({'action': 'enable', 'name': 'Georgian'})
     send({'action': 'domains', 'block': '', 'allow': ''})
 
     # A save that fails after Chrome took the rule.
@@ -653,8 +735,9 @@ def main():
         page.goto(f'chrome-extension://{ext_id}/blocked.html#{target}')
         page.click('#continue')
         page.wait_for_timeout(500)
-        check(len(sw.evaluate('chrome.declarativeNetRequest.getSessionRules()')) == before_rules and 'malware list' in page.inner_text('#status'),
-              'Continue anyway works only for sites on the malware list')
+        check(len(sw.evaluate('chrome.declarativeNetRequest.getSessionRules()')) == before_rules and 'doesn’t warn' in page.inner_text('#status'),
+              'Continue anyway works only for sites Fari Guard warns about')
+        languages(ctx, page, settings, ext_id, send)
 
         # Stand-in for a blocked tag script, with its custom data layer name.
         load('https://shop.test/tag.html')
@@ -665,10 +748,10 @@ def main():
         check(not reachable, 'pages can’t probe for the stand-in files')
         reachable = page.evaluate('u=>fetch(u).then(()=>true,()=>false)', f'chrome-extension://{ext_id}/blocked.html')
         check(not reachable, 'pages can’t probe for the warning page')
-        send({'action': 'rules', 'custom': '@@||www.googletagmanager.com/gtm.js$important', 'ge': True})
+        send({'action': 'rules', 'custom': '@@||www.googletagmanager.com/gtm.js$important'})
         load('https://shop.test/tag.html')
         check(page.evaluate('window.realTagManager===1'), 'an @@ exception in My filters beats the stand-in')
-        send({'action': 'rules', 'custom': '', 'ge': True})
+        send({'action': 'rules', 'custom': ''})
 
         # A list added by link, then removed.
         r = send({'action': 'addLink', 'url': 'https://lists.test/page.html'})
@@ -687,7 +770,7 @@ def main():
         check(loaded('linkedLoaded'), 'removing the linked list unblocks its domain')
 
         # My filters.
-        r = send({'action': 'rules', 'custom': '||mine-filter.test^\n||star-entity.*/custompath/*.js', 'ge': True})
+        r = send({'action': 'rules', 'custom': '||mine-filter.test^\n||star-entity.*/custompath/*.js'})
         check('error' not in r, 'My filters saved')
         load('https://news.test/')
         check(not loaded('mineLoaded'), 'My filters block')
@@ -714,7 +797,7 @@ def main():
         page.wait_for_timeout(600)
         page.evaluate('''()=>{away.lastChild.textContent='New';feed.append(away);add(90,30);}''')
         shows([5, 33, 43, 53, 63, 73, 83, 93, 103, 113], 'and follows items that change, leave and come back')
-        send({'action': 'rules', 'custom': '||mine-filter.test^\n||star-entity.*/custompath/*.js', 'ge': True})
+        send({'action': 'rules', 'custom': '||mine-filter.test^\n||star-entity.*/custompath/*.js'})
 
         # Link cleaning, then any other setting still saves.
         r = send({'action': 'flag', 'key': 'clean', 'value': True})
@@ -750,10 +833,10 @@ def main():
         check('easylist' not in enabled and 'easyprivacy' in enabled, 'packaged EasyList turns off for the newer copy')
         load('https://news.test/')
         check(not loaded('freshLoaded') and not loaded('adLoaded') and loaded('okLoaded'), 'the newer EasyList blocks')
-        r = send({'action': 'rules', 'custom': '!#if env_firefox\n||fresh-easylist.test^$badfilter\n!#endif\n||allpopup.test^$all', 'ge': True})
+        r = send({'action': 'rules', 'custom': '!#if env_firefox\n||fresh-easylist.test^$badfilter\n!#endif\n||allpopup.test^$all'})
         load('https://news.test/')
         check(not loaded('freshLoaded'), '$badfilter in an inactive !#if branch does not cancel a downloaded list rule')
-        r = send({'action': 'rules', 'custom': '||fresh-easylist.test^$badfilter\n||allpopup.test^$all', 'ge': True})
+        r = send({'action': 'rules', 'custom': '||fresh-easylist.test^$badfilter\n||allpopup.test^$all'})
         load('https://news.test/')
         check(loaded('freshLoaded'), '$badfilter in My filters cancels a rule in a downloaded list')
 
@@ -822,6 +905,7 @@ def main():
         settings_and_scope(ctx, settings, page, send, ext_id)
         causes(ctx, settings, page, send, ext_id)
         shared_cases(settings, send)
+        fari_list(settings)
         ctx.close()
     for server in servers:
         server.shutdown()

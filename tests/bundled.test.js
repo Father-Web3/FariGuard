@@ -11,7 +11,7 @@ const many=(prefix,n)=>Array.from({length:n},(_,i)=>prefix+i+'.test');
 const packed={EasyList:list('EasyList','202612190700',['packed-ad.test',...many('pa',300)]),
   EasyPrivacy:list('EasyPrivacy','202612190700',['packed-tracker.test',...many('pt',300)])};
 Feeds.install({...packed,Turkish:'! Title: Turkish\n||nope.test^'});
-const fresh=()=>({lists:{},custom:'',ge:false,dates:{}});
+const fresh=()=>({lists:{},custom:'',dates:{}});
 const blocks=(index,host)=>!!index.match({url:'https://'+host+'/x.js',type:'script',thirdParty:true},'news.test',host);
 // Any download attempt fails the test unless a case replaces fetch on purpose.
 const original=global.fetch;
@@ -78,7 +78,7 @@ test('a newer built-in copy from an extension update wins over an older download
 
 test('settings saved by an older version keep working and gain the built-in lists',()=>{
   const old={lists:{Turkish:'! Homepage: https://github.com/AdguardTeam/AdGuardFilters\n||tr-ad.test^'},
-    custom:'',ge:false,dates:{Turkish:1}};
+    custom:'',dates:{Turkish:1}};
   const index=Feeds.restore(old);
   assert.deepEqual(Feeds.active(old),['EasyList','EasyPrivacy','Turkish']);
   assert.ok(blocks(index,'packed-ad.test') && blocks(index,'tr-ad.test'));

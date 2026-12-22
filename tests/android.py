@@ -89,7 +89,7 @@ def test_copy(source, target):
         out.writestr('android-check.js', f'''
 (async()=>{{
   const info=await browser.runtime.getPlatformInfo();
-  const r=await browser.runtime.sendMessage({{action:'rules',custom:{json.dumps(rules)},ge:true}});
+  const r=await browser.runtime.sendMessage({{action:'rules',custom:{json.dumps(rules)}}});
   const ok=!r.error && r.stats && r.stats.Personal && r.stats.Personal.network===2;
   await fetch('http://{PAGE_HOST}/rules-'+(ok?'set':'failed')+'-'+info.os);
 }})().catch(e=>fetch('http://{PAGE_HOST}/rules-error'));''')
@@ -140,7 +140,7 @@ def main():
     options.enable_mobile(android_package=PACKAGE)
     with tempfile.TemporaryDirectory() as td:
         xpi = Path(td) / 'android-check.xpi'
-        test_copy(root / 'dist' / 'FariGuard.zip', xpi)
+        test_copy(root / 'dist' / 'FariGuard-firefox.zip', xpi)
         driver, process = start_driver(options)
         try:
             driver.execute('INSTALL_ADDON', {'addon': base64.b64encode(xpi.read_bytes()).decode(), 'temporary': True})

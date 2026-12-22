@@ -24,6 +24,7 @@
 <a href="#sites" class="h-sites"><span class="tile"><svg><use href="#i-sites"/></svg></span>Saved sites</a>
 <a href="#support" class="h-support"><span class="tile"><svg><use href="#i-support"/></svg></span>Support</a>
 </nav>
+<label class="language" title="Language"><svg><use href="#i-browsing"/></svg><select id="language" aria-label="Language"></select></label>
 <p class="tail">Rules stay in this browser profile. <a href="https://github.com/Father-Web3/FariGuard" target="_blank" rel="noreferrer">GitHub</a></p>
 </aside>
 <main class="content">
@@ -44,7 +45,7 @@
 
 <section class="pane h-lists" data-pane="lists" id="subscriptions" aria-labelledby="t-lists" hidden>
 <div class="pane-head big h-lists"><span class="tile"><svg><use href="#i-lists"/></svg></span><h1 id="t-lists">Filter lists</h1></div>
-<p>EasyList, EasyPrivacy and the Georgian filters are built in and on. Turn on more lists below, or add one by its link. They download over HTTPS, and the browser turns each one into its own blocking rules. Unsupported rules are skipped, and nothing from a list can run code on a page.</p>
+<p>EasyList, EasyPrivacy and Fari List, for Georgian websites, are built in and on. Turn on more lists below, or add one by its link. They download over HTTPS, and the browser turns each one into its own blocking rules. Unsupported rules are skipped, and nothing from a list can run code on a page.</p>
 <div class="block"><h2>Add a list by link</h2><div class="body">
 <div class="listbar"><label class="search"><svg><use href="#i-lists"/></svg><input id="linkUrl" type="url" inputmode="url" spellcheck="false" placeholder="https://example.org/filters.txt" aria-label="Link to a filter list"></label><button id="addLink" class="primary">Add list</button></div>
 <p class="hint" id="linkHint">Adblock-style lists, hosts files and domain lists, from an HTTPS link to the raw text file. Up to 10. Added lists update with the daily check. Only add lists from publishers you trust.</p>
@@ -60,9 +61,9 @@
 
 <section class="pane" data-pane="malware" aria-labelledby="t-malware" hidden>
 <div class="pane-head big h-malware"><span class="tile"><svg><use href="#i-malware"/></svg></span><h1 id="t-malware">Malware</h1></div>
-<p>A warning page before known malware sites open.</p>
+<p>A warning page before known malware and scam sites open.</p>
 <div class="block">
-<label class="setting"><div><b>Warn before opening known malware sites</b><p>Pages on the list show a warning first, with Go back and Continue anyway. Scripts, frames and downloads from those sites are blocked on every page.</p></div><input class="switch" type="checkbox" id="malware"></label>
+<label class="setting"><div><b>Warn before opening known malware and scam sites</b><p>These sites show a warning first, with Go back and Continue anyway. Scripts, frames and downloads from them are blocked on every page. Scam sites come from Fari List, while that list is on.</p></div><input class="switch" type="checkbox" id="malware"></label>
 <div class="setting"><div><b id="malwareInfo">Malware list</b><p>Malicious URL Blocklist from abuse.ch URLhaus data, CC0 and MIT. The list changes every few hours, and daily checks keep it current. <a href="https://gitlab.com/malware-filter/urlhaus-filter" target="_blank" rel="noreferrer">Source</a></p></div></div>
 </div>
 </section>
@@ -126,4 +127,4 @@
 </main>
 </div>
 <p id="status" role="status" hidden></p>
-<script src="compat.js"></script><script src="settings.js"></script></body></html>
+<script src="compat.js"></script><script src="lang.js"></script><script src="settings.js"></script></body></html>

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Fari Guard",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Filter ads and trackers, clean shared links and control individual services on each website.",
   "minimum_chrome_version": "145",
   "icons": {
@@ -78,6 +78,7 @@
       {"id": "easyprivacy", "enabled": true, "path": "rules/easyprivacy.json"},
       {"id": "easyprivacy-documents", "enabled": false, "path": "rules/easyprivacy-documents.json"},
       {"id": "georgian", "enabled": true, "path": "rules/georgian.json"},
+      {"id": "georgian-documents", "enabled": false, "path": "rules/georgian-documents.json"},
       {"id": "hagezi", "enabled": true, "path": "rules/hagezi.json"},
       {"id": "malware", "enabled": true, "path": "rules/malware.json"}
     ]

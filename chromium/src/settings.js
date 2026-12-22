@@ -1,11 +1,12 @@
 /* Fari Guard • GPL-3.0 */
 'use strict';
-const $=id=>document.getElementById(id);
+const $=id=>document.getElementById(id), t=Lang.t;
+// The texts in the tables below are translated where they are shown.
 // DNS alias checks and redirect checks are Firefox features, so they're absent here.
 const flags=['auto','clean','cosmetic','popups','fonts','badge','documents','malware'];
 let toast;
-const note=t=>{
-  $('status').hidden=false;$('status').textContent=t;
+const note=text=>{
+  $('status').hidden=false;$('status').textContent=text;
   clearTimeout(toast);toast=setTimeout(()=>{$('status').hidden=true;},6000);
 };
 
@@ -25,7 +26,6 @@ function show() {
   if(current && nav.scrollWidth>nav.clientWidth) nav.scrollLeft=current.offsetLeft-(nav.clientWidth-current.offsetWidth)/2;
 }
 window.addEventListener('hashchange',show);show();
-$('appVersion').textContent='Version '+browser.runtime.getManifest().version;
 
 // ---------- Switches and domain lists ----------
 // Switches save as soon as they change. The domain lists save with Save
@@ -65,11 +65,12 @@ function banner(text,actions=[]) {
 // Shows the settings in a reply. Unsaved edits in the domain lists stay,
 // except when they were just saved or discarded.
 function apply(r,action) {
+  answered=r;
   saved={...r.config};
-  $('count').textContent=r.count.toLocaleString()+' domains';
-  $('listVersion').textContent=r.version==='Unavailable'?'Domain list unavailable':'Version '+r.version;
-  if(r.malware?.updated) $('malwareInfo').textContent=r.malware.count.toLocaleString()+' malware hosts, '+
-    (r.malware.source==='downloaded'?'downloaded':'built in')+', updated '+new Date(r.malware.updated).toLocaleDateString();
+  $('count').textContent=Lang.count(r.count,'{n} domain','{n} domains');
+  $('listVersion').textContent=r.version==='Unavailable'?t('Domain list unavailable'):t('Version {version}',{version:r.version});
+  if(r.malware?.updated) $('malwareInfo').textContent=t(r.malware.source==='downloaded'?'{n} malware hosts, downloaded, updated {date}':'{n} malware hosts, built in, updated {date}',
+    {n:Lang.number(r.malware.count),date:Lang.date(r.malware.updated)});
   showBudget(r.rules);
   sites(r.config);
   const fresh=['info','import'].includes(action);
@@ -80,32 +81,34 @@ function apply(r,action) {
   }
   loaded=!r.recovery;
   for(const c of writers()) c.disabled=!loaded;
-  if(r.recovery) banner('Fari Guard can’t read its saved settings right now. The built-in lists still protect you. Nothing can be changed until the settings can be read again, so none of them are lost.',
-    [['Try again',()=>run('info'),true]]);
+  if(r.recovery) banner(t('Fari Guard can’t read its saved settings right now. The built-in lists still protect you. Nothing can be changed until the settings can be read again, so none of them are lost.'),
+    [[t('Try again'),()=>run('info'),true]]);
   else if(fresh || trouble) banner('');
   trouble=!!r.recovery;
 }
 async function run(action,extras={}) {
   const key=action==='flag'?extras.key:null;
   if(key) waiting[key]=(waiting[key]||0)+1;
-  if(action==='update') note('Checking the domain list…');
+  if(action==='update') note(t('Checking the domain list…'));
   let r;
   try {
     r=await browser.runtime.sendMessage({action,...extras});
+    await Lang.ready;
     if(r.error) throw Error(r.error);
   }catch(e){
-    note(e.message);
+    await Lang.ready;
+    note(Lang.said(e.message));
     // A failed switch goes back to its saved value, unless changed again.
     if(key && !--waiting[key] && key in saved) $(key).checked=saved[key];
     if(action==='info' && !loaded) {
       trouble=true;
-      banner('Settings couldn’t load, so nothing can be changed yet. '+e.message,[['Try again',()=>run('info'),true]]);
+      banner(Lang.join(t('Settings couldn’t load, so nothing can be changed yet.'),Lang.said(e.message)),[[t('Try again'),()=>run('info'),true]]);
     }
     return;
   }
   if(key) waiting[key]--;
   apply(r,action);
-  if(action!=='info') note(({update:'Domain list checked.',rollback:'Built-in domain list restored.',forget:'Site reset.',flag:'Saved.'})[action]||'Settings saved.');
+  if(action!=='info') note(t({update:'Domain list checked.',rollback:'Built-in domain list restored.',forget:'Site reset.',flag:'Saved.'}[action]||'Settings saved.'));
 }
 // Another Settings tab, or the toolbar button, changed something: show it.
 async function follow(changed) {
@@ -122,17 +125,17 @@ function sites(config) {
   $('sites').replaceChildren();
   const names=[...new Set([...Object.keys(config.sites),...Object.keys(config.hidden)])].sort();
   const families=Object.keys(config.families||{}).sort();
-  if(!names.length && !families.length) {el('p','No saved sites yet. Choose a profile or hide an element from the toolbar button, and the site appears here.',$('sites')).className='none';return;}
+  if(!names.length && !families.length) {el('p',t('No saved sites yet. Choose a profile or hide an element from the toolbar button, and the site appears here.'),$('sites')).className='none';return;}
   for(const [name,family] of [...names.map(n=>[n,false]),...families.map(n=>[n,true])]) {
     const row=el('div','',$('sites'));row.className='row';
     // The browser applies a saved site to its subdomains too, until one of
     // them has its own profile.
     const alone=/^\[|^\d+(?:\.\d+){3}$|^localhost$/.test(name);
-    const label=el('div','',row);el('b',alone?name:name+' and subdomains',label);
+    const label=el('div','',row);el('b',alone?name:t('{domain} and subdomains',{domain:name}),label);
     const mode=family?config.families[name].mode:config.sites[name]?.mode;
     const unused=family && !!config.sites[name]?.mode;
-    el('small',unused?'Not in use: the other profile saved on '+name+' applies':profiles[mode]||mode||'Hidden elements and exceptions',label);
-    el('button','Reset',row).onclick=()=>{if(confirm('Reset settings for '+name+'?')) run('forget',{site:name,family});};
+    el('small',unused?t('Not in use: the other profile saved on {site} applies',{site:name}):t(profiles[mode]||mode||'Hidden elements and exceptions'),label);
+    el('button',t('Reset'),row).onclick=()=>{if(confirm(t('Reset settings for {site}?',{site:name}))) run('forget',{site:name,family});};
   }
 }
 // Each switch saves only itself, and only once Settings has loaded.
@@ -168,9 +171,9 @@ $('file').onchange=async()=>{
     preview=new Set(named);
     for(const k of named) $(k).checked=data[k];
     for(const k of editors) $(k).value=data[k];
-    banner('These imported settings are shown but not saved. Switches won’t save one by one until you decide.',
-      [['Save settings',()=>$('save').click(),true],['Discard',()=>run('info')]]);
-  }catch{note('Invalid settings file.');}
+    banner(t('These imported settings are shown but not saved. Switches won’t save one by one until you decide.'),
+      [[t('Save settings'),()=>$('save').click(),true],[t('Discard'),()=>run('info')]]);
+  }catch{note(t('Invalid settings file.'));}
   $('file').value='';
 };
 
@@ -185,14 +188,15 @@ const open=new Set(['ads','privacy','links']);
 let first=true;
 // The last failed update for each list, shown on its row.
 const failed={};
-let last=null,acting=false,shownRules,labels={Personal:'My filters',Georgian:'Georgian filters'};
+let last=null,acting=false,shownRules,labels={Personal:'My filters'};
+const called=key=>Lang.name(labels[key]||key);
 // Built-in list versions are YYYYMMDDHHMM in UTC.
-const versionDate=v=>/^\d{12}$/.test(v)?new Date(Date.UTC(+v.slice(0,4),+v.slice(4,6)-1,+v.slice(6,8))).toLocaleDateString(undefined,{timeZone:'UTC'}):'';
-const plural=(n,word)=>n.toLocaleString()+' '+word+(n===1?'':'s');
-const rules=s=>s?plural(s.network+s.cosmetic,'rule'):'';
+const versionDate=v=>/^\d{12}$/.test(v)?Lang.date(Date.UTC(+v.slice(0,4),+v.slice(4,6)-1,+v.slice(6,8)),{timeZone:'UTC'}):'';
+const rules=s=>s?Lang.count(s.network+s.cosmetic,'{n} rule','{n} rules'):'';
+const updated=ms=>ms?t('Updated {date}',{date:Lang.date(ms)}):'';
 function row(parent,{key,label,on,meta,bad,builtIn,home,update,toggle,remove}) {
   const line=el('div','',parent);line.className='list';line.dataset.list=key;
-  line.dataset.search=(label+' '+key).toLowerCase();
+  line.dataset.search=(label+' '+key+' '+(labels[key]||'')).toLowerCase();
   if(toggle) {
     const input=document.createElement('input');
     input.type='checkbox';input.className='switch';input.checked=on;input.setAttribute('aria-label',label);
@@ -201,19 +205,19 @@ function row(parent,{key,label,on,meta,bad,builtIn,home,update,toggle,remove}) {
   }
   const name=el('div','',line);name.className='name';
   const title=el('b',label,name);
-  if(builtIn) el('span','Built in',title).className='tag';
+  if(builtIn) el('span',t('Built in'),title).className='tag';
   const small=el('small',meta,name);if(bad) small.className='bad';
   const tools=el('div','',line);tools.className='tools';
-  if(home) {const a=el('a','Source',tools);a.href=home;a.target='_blank';a.rel='noreferrer';}
-  if(update) el('button','Update',tools).onclick=update;
-  if(remove) el('button','Remove',tools).onclick=remove;
+  if(home) {const a=el('a',t('Source'),tools);a.href=home;a.target='_blank';a.rel='noreferrer';}
+  if(update) el('button',t('Update'),tools).onclick=update;
+  if(remove) el('button',t('Remove'),tools).onclick=remove;
 }
 // How many Chrome rules a list uses, when it runs as its own rules.
-const chromeRules=s=>s?.chrome?plural(s.chrome,'browser rule'):'';
+const chromeRules=s=>s?.chrome?Lang.count(s.chrome,'{n} browser rule','{n} browser rules'):'';
 function showBudget(budget) {
-  $('budget').textContent=budget?.limit?'Rules for downloaded lists, My filters and saved sites: '+
-    budget.used.toLocaleString()+' of '+budget.limit.toLocaleString()+' that the browser allows.'+
-    (budget.fallback?.length?' '+budget.fallback.join(' and ')+' block with the built-in copy until there is room.':''):'';
+  $('budget').textContent=budget?.limit?Lang.join(
+    t('Rules for downloaded lists, My filters and saved sites: {n} of {max} that the browser allows.',{n:Lang.number(budget.used),max:Lang.number(budget.limit)}),
+    budget.fallback?.length?t('Using the built-in copy until there is room: {names}.',{names:budget.fallback.join(', ')}):''):'';
 }
 function render(r) {
   last=r;
@@ -221,26 +225,24 @@ function render(r) {
   const box=$('sources');box.replaceChildren();
   for(const [group,title] of Object.entries(groups)) {
     const items=r.catalog.filter(c=>c.group===group);
-    const on=items.filter(c=>r.enabled.includes(c.name)).length+(group==='regions'&&r.ge?1:0);
-    const total=items.length+(group==='regions'?1:0);
-    const details=el('details','',box);details.className='group';details.dataset.group=group;
+    const on=items.filter(c=>r.enabled.includes(c.name)).length;
+    const total=items.length;
+    const details=el('details','',box);details.className='group';details.dataset.group=group;details.dataset.title=t(title).toLowerCase();
     if(first && on) open.add(group);
     details.open=open.has(group);
     // Searching opens groups for a moment; that isn't the person's choice.
     details.ontoggle=()=>{if(!$('listSearch').value.trim()) details.open?open.add(group):open.delete(group);};
-    const summary=el('summary',title,details);
-    const count=el('span',on+' of '+total+' on',summary);count.className='count'+(on?' some':'');
-    if(group==='regions') row(details,{key:'Georgian',label:'Georgian · Fari Guard',on:!!r.ge,builtIn:true,
-      meta:r.ge?'.ge websites and Georgian movie sites, '+rules(r.stats.Georgian):'Off',
-      home:'https://github.com/Father-Web3/FariGuard/blob/main/extension/georgian.txt',
-      toggle:on=>listAction('georgian',{ge:on})});
+    const summary=el('summary',t(title),details);
+    const count=el('span',t('{on} of {total} on',{on,total}),summary);count.className='count'+(on?' some':'');
     for(const c of items) {
       const n=c.name,active=r.enabled.includes(n),built=r.builtIn?.[n],failure=r.failures[n];
-      const when=built?.inUse?'Built-in copy from '+versionDate(built.version):r.dates[n]?'Updated '+new Date(r.dates[n]).toLocaleDateString():'';
-      const meta=failure?'Not in use: '+failure+'. Update it or turn it off.':!active?'Off':
-        failed[n]?'Couldn’t update: '+failed[n]+'. Still using '+(when?when.toLowerCase():'the saved copy')+'.':
-        [when,rules(r.stats[n])].filter(Boolean).join(', ');
-      row(details,{key:n,label:c.label,on:active,builtIn:!!built,home:c.home,bad:!!failure||!!(active&&failed[n]),meta,
+      const issued=built?.inUse?versionDate(built.version):'', why=failed[n] && Lang.why(failed[n]);
+      const meta=failure?t('Not in use: {why}. Update it or turn it off.',{why:Lang.why(failure)}):!active?t('Off'):
+        !why?[issued?t('Built-in copy from {date}',{date:issued}):updated(r.dates[n]),rules(r.stats[n])].filter(Boolean).join(', '):
+        issued?t('Couldn’t update: {why}. Still using the built-in copy from {date}.',{why,date:issued}):
+        r.dates[n]?t('Couldn’t update: {why}. Still using the copy from {date}.',{why,date:Lang.date(r.dates[n])}):
+        t('Couldn’t update: {why}. Still using the saved copy.',{why});
+      row(details,{key:n,label:Lang.name(c.label),on:active,builtIn:!!built,home:c.home,bad:!!failure||!!(active&&failed[n]),meta,
         update:active?()=>listAction('fetchList',{name:n}):null,
         toggle:on=>listAction(on?(built?'enable':'fetchList'):'drop',{name:n})});
     }
@@ -248,18 +250,18 @@ function render(r) {
   // Lists added by link: no switch, they're removed instead.
   const added=r.links||[];
   if(added.length) {
-    const details=el('details','',box);details.className='group';details.dataset.group='links';
+    const details=el('details','',box);details.className='group';details.dataset.group='links';details.dataset.title=t('Added by link').toLowerCase();
     details.open=true;
-    const summary=el('summary','Added by link',details);
-    el('span',added.length+' of '+(r.maxLinks||10),summary).className='count some';
+    const summary=el('summary',t('Added by link'),details);
+    el('span',t('{n} of {max}',{n:added.length,max:r.maxLinks||10}),summary).className='count some';
     for(const l of added) {
       const n=l.name, failure=r.failures[n];
-      const meta=failure?'Not in use: '+failure+'.':failed[n]?'Couldn’t update: '+failed[n]+'. Still using the saved copy.':
-        [r.dates[n]?'Updated '+new Date(r.dates[n]).toLocaleDateString():'',rules(r.stats[n]),chromeRules(r.stats[n])].filter(Boolean).join(', ');
+      const meta=failure?t('Not in use: {why}.',{why:Lang.why(failure)}):failed[n]?t('Couldn’t update: {why}. Still using the saved copy.',{why:Lang.why(failed[n])}):
+        [updated(r.dates[n]),rules(r.stats[n]),chromeRules(r.stats[n])].filter(Boolean).join(', ');
       labels[n]=l.label;
       row(details,{key:n,label:l.label,meta,bad:!!failure||!!failed[n],home:l.url,
         update:()=>listAction('fetchList',{name:n}),
-        remove:()=>{if(confirm('Remove '+l.label+'?')) listAction('removeLink',{name:n});}});
+        remove:()=>{if(confirm(t('Remove {name}?',{name:l.label}))) listAction('removeLink',{name:n});}});
     }
   }
   showBudget(r.rules);
@@ -271,19 +273,20 @@ function render(r) {
 function report(r) {
   $('report').replaceChildren();
   for(const [name,reason] of Object.entries(r.failures)) {
-    el('p',(labels[name]||name)+' is not in use. '+reason+'. Its saved text is kept.', $('report'));
+    el('p',t('{name} is not in use. {why}. Its saved text is kept.',{name:called(name),why:Lang.why(reason)}),$('report'));
   }
   for(const [label,s] of Object.entries(r.stats)) {
     const info=el('details','',$('report'));
     const used=s.network+s.cosmetic;
-    el('summary',(labels[label]||label)+' · '+used.toLocaleString()+' active · '+s.skipped.toLocaleString()+' skipped',info);
-    el('p',s.network+' network, '+s.cosmetic+' cosmetic, '+s.duplicates+' duplicates and '+s.conflicts+' opposing rules, '+s.directives+' cancellation directives and '+s.disabled+' disabled. Exceptions win at equal priority.',info);
-    if(s.documents) el('p',s.documents+' document rules apply only when page blocking is on.',info);
+    el('summary',called(label)+' · '+t('{n} active',{n:Lang.number(used)})+' · '+t('{n} skipped',{n:Lang.number(s.skipped)}),info);
+    el('p',t('Network: {network}. Hiding: {cosmetic}. Duplicates: {duplicates}. Opposing: {conflicts}. Cancellation lines: {directives}. Disabled: {disabled}. Exceptions win at equal priority.',
+      Object.fromEntries(['network','cosmetic','duplicates','conflicts','directives','disabled'].map(k=>[k,Lang.number(s[k])]))),info);
+    if(s.documents) el('p',t('Page visit rules, used only while page blocking is on: {n}.',{n:Lang.number(s.documents)}),info);
     const chrome=s.chrome||s.chromeBuiltIn;
-    if(chrome) el('p','The browser runs these as '+chrome.toLocaleString()+' blocking rules'+(s.chrome?'.':', packaged with Fari Guard.'),info);
-    if(s.inactive) el('p',(s.inactive-s.unknown)+' skipped lines belong to inactive branches. '+s.unknown+' have unknown conditions.',info);
+    if(chrome) el('p',t(s.chrome?'Blocking rules the browser runs for these: {n}.':'Blocking rules the browser runs for these, packaged with Fari Guard: {n}.',{n:Lang.number(chrome)}),info);
+    if(s.inactive) el('p',t('Skipped because they are for another browser: {n}. Skipped because their condition is unknown: {unknown}.',{n:Lang.number(s.inactive-s.unknown),unknown:Lang.number(s.unknown)}),info);
     if(s.examples.length) {
-      el('b','Examples of skipped rules',info);
+      el('b',t('Examples of skipped rules'),info);
       for(const line of s.examples) el('code',line,info);
     }
   }
@@ -293,7 +296,7 @@ function search() {
   for(const g of $('sources').querySelectorAll('.group')) {
     let shown=0;
     for(const line of g.querySelectorAll('.list')) {
-      line.hidden=!!q && !line.dataset.search.includes(q) && !g.dataset.group.includes(q);
+      line.hidden=!!q && !line.dataset.search.includes(q) && !g.dataset.group.includes(q) && !g.dataset.title.includes(q);
       if(!line.hidden) shown++;
     }
     g.hidden=!shown;
@@ -301,7 +304,7 @@ function search() {
   }
   if(q && !$('sources').querySelector('.group:not([hidden])')) {
     const p=$('noMatch')||el('p','',$('sources'));p.id='noMatch';p.className='empty';
-    p.textContent='No list matches “'+$('listSearch').value.trim()+'”.';
+    p.textContent=t('No list matches “{text}”.',{text:$('listSearch').value.trim()});
   } else $('noMatch')?.remove();
 }
 $('listSearch').oninput=search;
@@ -315,18 +318,19 @@ function showRules(r) {
 }
 function rulesConflict(custom) {
   $('customRules').scrollIntoView({block:'nearest'});window.scrollTo(0,0);
-  banner('My filters were changed in another Settings tab, so nothing was saved. Your text is still in the editor.',
-    [['Replace them with my text',()=>{banner('');shownRules=custom;saveRules();},true],
-     ['Show the saved filters',()=>{banner('');$('customRules').value=shownRules=custom;}]]);
+  banner(t('My filters were changed in another Settings tab, so nothing was saved. Your text is still in the editor.'),
+    [[t('Replace them with my text'),()=>{banner('');shownRules=custom;saveRules();},true],
+     [t('Show the saved filters'),()=>{banner('');$('customRules').value=shownRules=custom;}]]);
 }
 async function listAction(action,extra={}) {
   busy(true);acting=true;
-  const name=labels[extra.name]||extra.name;
+  const name=extra.name && called(extra.name);
   try {
-    if(action==='fetchList') note('Downloading '+name+'…');
-    if(action==='addLink') note('Downloading the list…');
-    if(action==='refreshLists') note('Updating every list that is on…');
+    if(action==='fetchList') note(t('Downloading {name}…',{name}));
+    if(action==='addLink') note(t('Downloading the list…'));
+    if(action==='refreshLists') note(t('Updating every list that is on…'));
     const r=await browser.runtime.sendMessage({action,...extra});
+    await Lang.ready;
     if(r.error) throw Error(r.error);
     if(r.conflict) return rulesConflict(r.custom);
     if(action==='rules') shownRules=r.custom;
@@ -339,15 +343,14 @@ async function listAction(action,extra={}) {
     if(action==='addLink') $('linkUrl').value='';
     render(r);
     if(action==='refreshLists') {
-      const names=Object.keys(r.errors||{}).map(n=>labels[n]||n), count=r.updated.length;
+      const names=Object.keys(r.errors||{}).map(called), count=r.updated.length;
       // Only say everything is current when every check worked.
-      note((count?'Updated '+count+(count===1?' list.':' lists.'):names.length?'No list was updated.':'Every list is up to date.')+
-        (names.length?' Couldn’t update '+names.join(', ')+'. Those keep their current copy.':''));
-    } else if(action!=='filters') note(({drop:name+' turned off.',enable:name+' turned on.',fetchList:name+' is up to date.',
-      addLink:'List added. Reload open pages to use it.',removeLink:name+' removed.',
-      georgian:extra.ge?'Georgian filters turned on.':'Georgian filters turned off.'})[action]||'Filters updated. Reload open pages to refresh hidden elements.');
+      note(Lang.join(count?Lang.count(count,'Updated {n} list.','Updated {n} lists.'):names.length?t('No list was updated.'):t('Every list is up to date.'),
+        names.length?t('Couldn’t update {names}. Those keep their current copy.',{names:names.join(', ')}):''));
+    } else if(action!=='filters') note(t({drop:'{name} turned off.',enable:'{name} turned on.',fetchList:'{name} is up to date.',
+      addLink:'List added. Reload open pages to use it.',removeLink:'{name} removed.'}[action]||'Filters updated. Reload open pages to refresh hidden elements.',{name}));
   } catch(e) {
-    note(e.message+' Existing filters are unchanged.');
+    note(Lang.join(Lang.said(e.message),t('Existing filters are unchanged.')));
     if(action==='fetchList' && last?.enabled.includes(extra.name)) failed[extra.name]=e.message.replace(/\.$/,'');
     if(last) render(last);
   }
@@ -356,7 +359,7 @@ async function listAction(action,extra={}) {
 $('updateAll').onclick=()=>listAction('refreshLists');
 $('addLink').onclick=()=>{
   const url=$('linkUrl').value.trim();
-  if(!url) return note('Paste the link to a filter list first.');
+  if(!url) return note(t('Paste the link to a filter list first.'));
   listAction('addLink',{url});
 };
 $('linkUrl').onkeydown=e=>{if(e.key==='Enter') $('addLink').click();};
@@ -365,20 +368,44 @@ $('rulesFile').onchange=async()=>{
   const f=$('rulesFile').files[0];
   if(!f) return;
   $('rulesFile').value='';
-  if(f.size>800000) return note('File too large.');
+  if(f.size>800000) return note(t('File too large.'));
   const text=await f.text();
-  if(text.length>200000) return note('Limit 200,000 characters.');
-  $('customRules').value=text;note('Review your text and select Apply filters to save it.');
+  if(text.length>200000) return note(t('Limit 200,000 characters.'));
+  $('customRules').value=text;note(t('Review your text and select Apply filters to save it.'));
 };
 function saveRules() {if(last) listAction('rules',{custom:$('customRules').value,was:shownRules});}
 $('saveRules').onclick=saveRules;
-run('info');
+
+// ---------- Language ----------
+for(const [code,name] of Object.entries(Lang.names)) {
+  const option=el('option',name,$('language'));option.value=code;option.lang=code;
+}
+let allowedInPrivate, answered;
+// Everything the scripts have written, again, in the language in use. The
+// texts in the HTML file are Lang's own work.
+function words() {
+  $('language').value=Lang.code;
+  $('appVersion').textContent=t('Version {version}',{version:browser.runtime.getManifest().version});
+  if(allowedInPrivate!==undefined) $('privateAccess').textContent=privateNote(allowedInPrivate);
+  if(answered) apply(answered,'follow');
+  if(last) render(last);
+}
+$('language').onchange=async()=>{
+  const next=$('language').value;
+  try {await Lang.use(next);} catch(e) {note(Lang.said(e.message));}
+  $('status').hidden=true;words();
+};
+// Another Settings tab changed it. Not storage.onChanged: the browser would
+// send this page a copy of everything that is saved, each time.
+Lang.follow(words);
+Lang.ready.then(words);
+run('info');listAction('filters');
 // Chrome and Edge let each person decide whether an extension runs in private windows.
 const edge=/\bEdg\//.test(navigator.userAgent);
-browser.extension.isAllowedIncognitoAccess().then(allowed=>{
-  $('privateAccess').textContent=allowed
+const privateNote=allowed=>t(allowed
     ? 'Private windows are protected. Nothing from them is saved. There, a known malware site is stopped with the browser’s own error page, because the browser doesn’t show extension pages in private windows.'
     : edge ? 'InPrivate windows are not protected yet. Edge leaves this to you: open edge://extensions, choose Details under Fari Guard and turn on Allow in InPrivate.'
-    : 'Incognito windows are not protected yet. The browser leaves this to you: open chrome://extensions, choose Details under Fari Guard and turn on Allow in Incognito.';
+    : 'Incognito windows are not protected yet. The browser leaves this to you: open chrome://extensions, choose Details under Fari Guard and turn on Allow in Incognito.');
+browser.extension.isAllowedIncognitoAccess().then(async allowed=>{
+  await Lang.ready;allowedInPrivate=allowed;$('privateAccess').textContent=privateNote(allowed);
 }).catch(()=>{});
-listAction('filters');

@@ -10,28 +10,40 @@ function element(id) {
   return {id,hidden:false,textContent:'',onclick:null};
 }
 
-function warningPage({framed}) {
-  const ids=['host','address','continue','back','status','source'];
+function warningPage({framed,scams=[]}) {
+  const ids=['host','address','continue','back','status','source','title','what'];
   const nodes=Object.fromEntries(ids.map(id=>[id,element(id)]));
   const sent=[];
   let cleared=false;
   const window={};
   window.top=framed?{}:window;
-  const context=vm.createContext({window,URL,
+  const context=vm.createContext({window,URL,Intl,localStorage:{getItem:()=>null},
     location:{hash:'#'+encodeURIComponent('https://malware-site.test/get.exe')},
-    document:{title:'',getElementById:id=>cleared?null:nodes[id],body:{replaceChildren:()=>{cleared=true;}}},
+    document:{title:'',documentElement:{style:{}},getElementById:id=>cleared?null:nodes[id],body:{replaceChildren:()=>{cleared=true;}}},
     history:{length:1},
-    browser:{runtime:{sendMessage:async m=>{sent.push(m);return {ok:true};}}}});
+    browser:{storage:{local:{get:async()=>({})}},runtime:{sendMessage:async m=>{sent.push(m);return {ok:true,scams};}}}});
+  vm.runInContext(fs.readFileSync('extension/lang.js','utf8'),context);
   vm.runInContext(fs.readFileSync('extension/blocked.js','utf8'),context);
-  return {nodes,sent,cleared:()=>cleared};
+  return {nodes,sent,cleared:()=>cleared,title:()=>context.document.title};
 }
 
 test('the warning page shows its buttons only as the page in a tab',async()=>{
   const page=warningPage({framed:false});
   assert.equal(page.nodes.host.textContent,'malware-site.test');
   assert.equal(typeof page.nodes.continue.onclick,'function');
+  await new Promise(done=>setTimeout(done,5));
+  assert.equal(page.title(),'Fari Guard stopped malware-site.test');assert.equal(page.nodes.title.textContent,'');
   await page.nodes.continue.onclick();
   assert.deepEqual(page.sent.map(m=>m.action),['info','pass']);
+});
+
+test('a scam site named by Fari List gets its own words, and a site that only ends the same doesn’t',async()=>{
+  for(const [scams,scam] of [[['malware-site.test'],true],[['ware-site.test'],false]]) {
+    const page=warningPage({framed:false,scams});
+    await new Promise(done=>setTimeout(done,5));
+    assert.equal(page.nodes.title.textContent,scam?'This site is known for scams':'');
+    assert.equal(page.nodes.what.textContent.includes('Fari List'),scam);
+  }
 });
 
 test('inside another site’s frame the warning page is empty and asks nothing',()=>{

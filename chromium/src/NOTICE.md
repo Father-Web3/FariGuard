@@ -13,5 +13,7 @@ easyprivacy.txt is an unmodified copy of EasyPrivacy, version 202612220423, from
 
 The EasyList authors (https://easylist.to/) publish EasyList and EasyPrivacy under a dual licence, the GNU General Public License version 3 or later, or Creative Commons Attribution-ShareAlike 3.0 Unported or later, see https://easylist.to/pages/licence.html. Fari Guard uses them under GPL-3.0, see LICENSE. Each file keeps its original header. This project is independent of the EasyList authors.
 
+georgian.txt is an unmodified copy of Fari List, version 2026.12.22.3, from https://raw.githubusercontent.com/Father-Web3/fari-list/main/fari-list.txt. SHA-256 26e9603e8278dd47703a9acb4b6957b4cf70af727af38b8256e0bcd159d32c84. Fari List is by the author of Fari Guard and published under GPL-3.0, see https://github.com/Father-Web3/fari-list.
+
 malware.txt is an unmodified copy of the online domain edition of the Malicious URL Blocklist by malware-filter, updated 2026-12-22T00:07:50Z, from https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-domains-online.txt, with 2434 hosts. SHA-256 7d8a32835dcaf2c0f2f961aa2da29fe43b045d8557cb37433238ef347d23716a. It is built from abuse.ch URLhaus data and published under CC0 1.0 and the MIT License, see https://gitlab.com/malware-filter/urlhaus-filter#license. This project is independent of malware-filter and abuse.ch.
 <!-- /built-in lists -->

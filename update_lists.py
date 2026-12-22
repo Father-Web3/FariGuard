@@ -1,8 +1,8 @@
 """Refresh the built-in lists. Python 3.9+, no dependencies.
 
-Downloads EasyList and EasyPrivacy from easylist.to and the malware domain list
-from malware-filter, checks them with the same rules the extension uses, and
-only when all three pass writes them unmodified to extension/ and records each
+Downloads EasyList and EasyPrivacy from easylist.to, Fari List from its GitHub
+repository and the malware domain list from malware-filter, checks them with the
+same rules the extension uses, and only when all four pass writes them unmodified to extension/ and records each
 version and SHA-256 in extension/NOTICE.md. Redirects are refused, and a copy
 older than the one already in extension/ is never written.
 Run before a release, or push a commit with [lists] in its message to have
@@ -20,6 +20,7 @@ LISTS = {
     'EasyList': ('easylist.txt', 'https://easylist.to/easylist/easylist.txt'),
     'EasyPrivacy': ('easyprivacy.txt', 'https://easylist.to/easylist/easyprivacy.txt'),
 }
+FARI = ('georgian.txt', 'https://raw.githubusercontent.com/Father-Web3/fari-list/main/fari-list.txt')
 MALWARE = ('malware.txt', 'https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-domains-online.txt')
 # The same pattern as Engine.domain in the extension.
 DOMAIN = re.compile(r'^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$')
@@ -36,6 +37,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 OPENER = urllib.request.build_opener(NoRedirect)
+FARI_VERSION = re.compile(r'^! Version: (\d{4}\.\d{2}\.\d{2}(?:\.\d{1,4})?)\s*$', re.M)
 UPDATED = re.compile(r'^#\s*Updated:\s*(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)\s*$', re.M)
 
 
@@ -67,6 +69,33 @@ def check(name, data):
         print(f'{name} header:', *header, sep='\n  ', file=sys.stderr)
         raise SystemExit(f'{name}: ' + '; '.join(problems))
     return version.group(1)
+
+
+def check_fari(data):
+    """The same checks as Feeds in the extension, which knows this list by its
+    name in the title and its homepage. Returns its version, YYYY.MM.DD.N."""
+    text = data.decode('utf-8')
+    head = text[:4000]
+    version = FARI_VERSION.search(head)
+    filters = [line for line in text.splitlines() if line.strip() and not line.startswith(('!', '['))]
+    problems = [message for ok, message in (
+        (re.search(r'^! Title: .*\bFari List\b', head, re.M) is not None, 'title line missing or different'),
+        (re.search(r'^! Homepage: https://github\.com/Father-Web3/fari-list/?\s*$', head, re.M) is not None,
+         'homepage line missing or different'),
+        (version is not None, 'version line missing or not in YYYY.MM.DD.N form'),
+        (re.search(r'^! Licen[cs]e: GPL-3\.0\s*$', head, re.M) is not None, 'licence line changed'),
+        ('<html' not in head.lower(), 'looks like a web page'),
+        (len(data) >= 2000, 'smaller than expected'),
+        (len(filters) >= 20, 'fewer than 20 filters'),
+    ) if not ok]
+    if problems:
+        raise SystemExit('Fari List: ' + '; '.join(problems))
+    return version.group(1)
+
+
+def order(version):
+    """2026.12.22.10 is newer than 2026.12.22.9."""
+    return [int(part) for part in version.split('.')] if version else []
 
 
 def check_malware(data):
@@ -101,6 +130,9 @@ def notice(entries):
                  'the GNU General Public License version 3 or later, or Creative Commons Attribution-ShareAlike 3.0 '
                  'Unported or later, see https://easylist.to/pages/licence.html. Fari Guard uses them under GPL-3.0, '
                  'see LICENSE. Each file keeps its original header. This project is independent of the EasyList authors.')
+    version, digest = entries['Fari List']
+    lines += ['', f'{FARI[0]} is an unmodified copy of Fari List, version {version}, from {FARI[1]}. SHA-256 {digest}. '
+              'Fari List is by the author of Fari Guard and published under GPL-3.0, see https://github.com/Father-Web3/fari-list.']
     if 'malware' in entries:
         updated, digest, count = entries['malware']
         lines.append('')
@@ -135,6 +167,14 @@ def main():
         staged[file] = data
         entries[name] = (version, hashlib.sha256(data).hexdigest())
         print(f'{name} {version} {len(data)} bytes {entries[name][1]}')
+    data = fetch(FARI[1])
+    version = check_fari(data)
+    shipped = current(src / FARI[0], FARI_VERSION.pattern)
+    if order(version) < order(shipped):
+        raise SystemExit(f'Fari List: download {version} is older than the shipped {shipped}')
+    staged[FARI[0]] = data
+    entries['Fari List'] = (version, hashlib.sha256(data).hexdigest())
+    print(f'Fari List {version} {len(data)} bytes {entries["Fari List"][1]}')
     data = fetch(MALWARE[1])
     updated, count = check_malware(data)
     shipped = current(src / MALWARE[0], UPDATED.pattern)

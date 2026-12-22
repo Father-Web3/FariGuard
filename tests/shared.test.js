@@ -20,7 +20,7 @@ const builtIn={'light.txt':'# Title: HaGeZi\'s Multi LIGHT\n# Version: 2026.1219
 // A background script with these filters and settings saved, ready for requests.
 async function start({filters=[],settings={},off=[]}) {
   const db={config:{autoDefault:true,auto:false,...settings},
-    filters:{lists:{},custom:filters.map(fill).join('\n'),ge:true,geDefault:true,dates:{},off:Object.fromEntries(off.map(name=>[name,true])),links:{}}};
+    filters:{lists:{},custom:filters.map(fill).join('\n'),dates:{},off:Object.fromEntries(off.map(name=>[name,true])),links:{}}};
   let ask;
   const event=()=>({addListener(){}});
   const browser={

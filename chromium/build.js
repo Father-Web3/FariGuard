@@ -30,7 +30,6 @@ const easyList=Dnr.compileLists(Filters,{EasyList:text('easylist.txt')},resource
 const easyPrivacy=Dnr.compileLists(Filters,{EasyPrivacy:text('easyprivacy.txt')},resources);
 const main={lists:{...easyList.lists,...easyPrivacy.lists},index:{stats:{...easyList.index.stats,...easyPrivacy.index.stats}}};
 const georgian=Dnr.compileLists(Filters,{Georgian:text('georgian.txt')},resources);
-if(georgian.lists.Georgian.documents.length) throw Error('Georgian page rules need their own rule set');
 const light=Engine.list(text('light.txt'));
 // The worker reads the packaged copy with a plain split. It must give the
 // same domains as the full check.
@@ -51,6 +50,7 @@ const sets={
   easyprivacy:main.lists.EasyPrivacy.rules,
   'easyprivacy-documents':main.lists.EasyPrivacy.documents,
   georgian:georgian.lists.Georgian.rules,
+  'georgian-documents':georgian.lists.Georgian.documents,
   hagezi:[Dnr.domainRule(light.set)],
   malware:[Dnr.domainRule(malware,Dnr.P.malware)]
 };
@@ -66,10 +66,11 @@ if(regexCount>1000) throw Error('Too many regular expression rules: '+regexCount
 // ---------- Files ----------
 const files=new Map();
 const put=(name,data)=>files.set(name,Buffer.isBuffer(data)?data:Buffer.from(data));
-const copy=['manifest.json','background.js','compat.js','dnr.js','explain.js','causes.js','stand-ins.js','engine.js','syntax.js','layout.js','rules.js',
+const copy=['manifest.json','background.js','compat.js','dnr.js','explain.js','causes.js','lang.js','stand-ins.js','engine.js','syntax.js','layout.js','rules.js',
   'feeds.js','cosmetics.js','content.js','popup.html','popup.js','settings.html','settings.js','blocked.html','blocked.js',
   'style.css','shield.svg','toolbar.svg','light.txt','easylist.txt','easyprivacy.txt','malware.txt','georgian.txt',
   'public_suffix_list.dat','LICENSE','NOTICE.md','icons/16.png','icons/32.png','icons/48.png','icons/128.png'];
+copy.push(...fs.readdirSync(src).filter(name=>/^language-[\w-]+\.json$/.test(name)).sort());
 for(const name of copy) put(name,fs.readFileSync(path.join(src,name)));
 for(const [id,list] of Object.entries(sets)) put('rules/'+id+'.json',JSON.stringify(Dnr.number(list)));
 for(const {path:p,bytes} of resources.values()) put(p.slice(1),Buffer.from(bytes));
@@ -85,7 +86,7 @@ put('rules/stats.json',JSON.stringify(stats));
 // and the public suffixes one per line. The worker compiles the same texts
 // with the same code when it has to, and gets the same index.
 Feeds.install({EasyList:text('easylist.txt'),EasyPrivacy:text('easyprivacy.txt'),Georgian:text('georgian.txt')});
-const defaults={lists:{},custom:'',ge:true,dates:{},off:{},links:{}};
+const defaults={lists:{},custom:'',dates:{},off:{},links:{}};
 const facts=Feeds.facts(defaults,body=>Dnr.describe(body,FilterSyntax,Filters));
 if(facts.used.length!==3 || facts.used.some(([,f])=>!f.packaged)) throw Error('Unexpected default lists');
 const {Personal,...sources}=Feeds.sources(defaults);

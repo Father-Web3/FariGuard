@@ -39,7 +39,7 @@ def main():
              '| Site | Sample | Clean | Fari Guard | Result |', '| --- | --- | --- | --- | --- |']
     with tempfile.TemporaryDirectory() as tmp:
         xpi = Path(tmp)/'fari.xpi'
-        shutil.copyfile('dist/FariGuard.zip', xpi)
+        shutil.copyfile('dist/FariGuard-firefox.zip', xpi)
         with browser(None) as clean, browser(xpi) as fari:
             assert clean.capabilities['browserVersion'] == fari.capabilities['browserVersion']
             for driver in (clean, fari):

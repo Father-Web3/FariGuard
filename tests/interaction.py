@@ -263,7 +263,7 @@ if __name__ == '__main__':
         parser.error('--strict requires --live')
     with tempfile.TemporaryDirectory() as folder:
         xpi = Path(folder)/'fari.xpi'
-        shutil.copyfile('dist/FariGuard.zip', xpi)
+        shutil.copyfile('dist/FariGuard-firefox.zip', xpi)
         lines, passed = live(xpi, args.strict) if args.live else local(xpi)
     if os.getenv('GITHUB_STEP_SUMMARY'):
         with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as out:

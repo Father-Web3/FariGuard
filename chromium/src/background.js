@@ -45,7 +45,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   const pages=new Map(), tests=new Map(), timers=new Map(), passes=new Map();
   const types=['script','sub_frame','image','media','font','xmlhttprequest','websocket','beacon','ping','object'];
   // saved.lists is null while the downloaded texts are still in storage only.
-  const fresh=()=>({lists:{},custom:'',ge:true,geDefault:true,dates:{},off:{},links:{}});
+  const fresh=()=>({lists:{},custom:'',dates:{},off:{},links:{}});
   let saved=fresh(), rules=null;
   const targets=new Map();
   let writing=false;
@@ -65,7 +65,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   // Here they name the reason for a block, find pop-ups to close and make new
   // rules, so set stays empty until one of those needs it.
   let pack={version:'',count:0,source:'built in'}, danger={updated:'',count:0,source:'built in'};
-  const compile=()=>{decide=Engine.compile(config,pack.set,rules,profile,danger.set);};
+  const compile=()=>{decide=Engine.compile(config,pack.set,rules,profile,danger.set,facts?.scams);};
   const mode=site=>profile(site)?.mode || config.mode;
 
   // ---------- Lists in use ----------
@@ -123,7 +123,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   // What is known about the lists without their text (Feeds.facts), lists
   // left out at startup because they don't compile, and the index of element
   // hiding and pop-up rules for every list except My filters.
-  let facts={enabled:[],builtIn:{},used:[]}, failures={}, base={key:'',index:Filters.compile({})};
+  let facts={enabled:[],builtIn:{},scams:[],used:[]}, failures={}, base={key:'',index:Filters.compile({})};
   const describe=body=>Dnr.describe(body,FilterSyntax,Filters);
   const own=custom=>Filters.compile(custom?{Personal:custom}:{});
   // Everything Chrome's rules are made from, as it is at one moment. A sync
@@ -278,6 +278,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       case 'mine': return {kind,list:'Your blocked domains',filter:Engine.suffix(h,new Set(config.block)),best:true};
       case 'site': return {kind,list:'Saved for this site',filter:'',best:true};
       case 'malware': return {kind,list:'URLhaus malware list',filter:/^\d+(?:\.\d+){3}$/.test(h)?h:Engine.suffix(h,danger.set),best:true};
+      case 'scam': return {kind,list:'Fari List',filter:'||'+Engine.suffix(h,new Set(facts.scams))+'^$document',best:true};
       case 'address': return {kind,list:'Fari Guard’s ad addresses',filter:'',best:true};
       case 'profile': return {kind,list:reason.split(' ')[0]+' profile',filter:'',best:true};
       case 'font': return {kind,list:'Block third-party fonts',filter:'',best:true};
@@ -328,7 +329,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     const requests=rows.flatMap(row=>(used.get(row).length?used.get(row):[{}]).map(({url,method='GET',from,replaced=row.by[0]?.kind==='substitute'})=>
       ({row,host:row.host,type:row.type,method,replaced,known:!!url,url:url||'https://'+row.host+'/',from:from||p.site})));
     const [filters]=await Promise.all([candidates(requests),names()]);
-    const lists=Explain.index(filters,Filters.fits), judge=Engine.compile(config,pack.set,lists,profile,danger.set), found=new Map();
+    const lists=Explain.index(filters,Filters.fits), judge=Engine.compile(config,pack.set,lists,profile,danger.set,facts.scams), found=new Map();
     for(const {row,host,...request} of requests) {
       const d={...request,thirdParty:party(host)!==party(request.from)};
       const hit=judge(d,p.site,mode(p.site),host,!!passes.get(id)?.has(host));
@@ -462,7 +463,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     if(dnr?.slots) dnrInfo={...dnrInfo,used:Object.values(dnr.slots).reduce((n,x)=>n+(x.size?.total||0),dnr.zeroCount||0),
       lists:Object.fromEntries(Object.entries(dnr.slots).map(([n,x])=>[n,x.size?.total||0]))};
     const next=current(filters,wake);
-    if(filters && !filters.geDefault) db.set({filters:next}).then(()=>{filed=Dnr.hashText(next.custom);},e=>console.warn('Could not save filters',e.message));
+    if(filters && Feeds.upgrade(filters)!==filters) db.set({filters:next}).then(()=>{filed=Dnr.hashText(next.custom);},e=>console.warn('Could not save filters',e.message));
     filed=filters?Dnr.hashText(filters.custom||''):undefined;
     await adopt(next,!filters && packaged?.facts,prepared);
   }
@@ -505,7 +506,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     const was=saved, {filters,wake}=await db.get(['filters','wake']);
     const next=current(filters,wake), full=await whole(next);
     if(writing || saved!==was) return;
-    const plain=({custom,ge,dates,off,links})=>[custom,ge,dates,off,links];
+    const plain=({custom,dates,off,links})=>[custom,dates,off,links];
     const found=Feeds.facts(full,describe);
     if(equal(plain(next),plain(saved)) && equal(found,facts)) return;
     repairing=(async()=>{
@@ -556,7 +557,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       if(f.packaged) {statics.add(name.toLowerCase());continue;}
       dynamic.set(name,'list:'+COMPILER+':'+f.hash+':'+(config.documents?1:0)+':'+shared);
     }
-    if(config.documents) for(const id of [...statics]) if(['easylist','easyprivacy'].includes(id)) statics.add(id+'-documents');
+    if(config.documents) for(const id of [...statics]) if(['easylist','easyprivacy','georgian'].includes(id)) statics.add(id+'-documents');
     if(pack.source==='built in') statics.add('hagezi');
     else dynamic.set('HaGeZi','domains:'+COMPILER+':'+pack.version);
     if(config.malware) {
@@ -578,17 +579,17 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     const list=Dnr.compileLists(Filters,{...(personal?{Personal:personal}:{}),...(external?{' others':external}:{}),[name]:body},await resources()).lists[name];
     return now.config.documents?[...list.rules,...list.documents]:list.rules;
   }
-  const settingsRules=async({config,danger})=>Dnr.settings(config,{warningUrl,malware:config.malware?[...(await dangerInFull(danger)).set]:[]});
+  const settingsRules=async({config,danger,facts})=>Dnr.settings(config,{warningUrl,scams:facts.scams,
+    malware:config.malware?[...(await dangerInFull(danger)).set]:[]});
   const count=list=>({total:list.length,unsafe:Dnr.unsafe(list),regex:list.filter(r=>r.condition.regexFilter).length});
   const add3=(a,b,sign=1)=>({total:a.total+sign*b.total,unsafe:a.unsafe+sign*b.unsafe,regex:a.regex+sign*b.regex});
   const room={total:LIMIT-MARGIN,unsafe:UNSAFE,regex:REGEX};
   const over=use=>Object.keys(room).filter(k=>use[k]>room[k]);
-  // What went over Chrome's limits, in words.
+  // The first of Chrome's limits that was passed, in words. Lang knows them.
   function overMessage(use) {
-    const parts=over(use).map(k=>k==='total'?(use.total.toLocaleString()+' rules, and the browser has room for '+room.total.toLocaleString()):
-      k==='unsafe'?(use.unsafe.toLocaleString()+' redirect rules, over the browser’s '+UNSAFE.toLocaleString()):
-      (use.regex.toLocaleString()+' regular-expression rules, over the browser’s '+REGEX.toLocaleString()));
-    return 'Downloaded lists, My filters and saved sites need '+parts.join(' and ')+'. Turn off a list first.';
+    const k=over(use)[0], n=use[k].toLocaleString(), max=room[k].toLocaleString();
+    return 'Downloaded lists, My filters and saved sites need '+(k==='total'?n+' rules, and the browser has room for '+max:
+      n+(k==='unsafe'?' redirect rules':' regular-expression rules')+', and the browser allows '+max)+'. Turn off a list first.';
   }
   let syncing=Promise.resolve(), dropped=0;
   // Set when the record of what Chrome holds couldn't be saved. The next sync
@@ -1035,7 +1036,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   async function keepStats(changed) {
     await counts();
     // Counts of lists that were removed go with them.
-    const known=[...(saved.custom?['Personal']:[]),...facts.used.map(([name])=>name),...Object.keys(Feeds.bundled),'Georgian'];
+    const known=[...(saved.custom?['Personal']:[]),...facts.used.map(([name])=>name),...Object.keys(Feeds.bundled)];
     stats=Object.fromEntries(Object.entries({...stats,...changed}).filter(([name])=>known.includes(name)));
     await db.set({listStats:stats});
   }
@@ -1137,7 +1138,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     if(config.auto) await refreshLists(true).catch(e=>console.warn('Lists unchanged',e.message));
   }));
   const info=()=>({version:pack.version || 'Unavailable',count:pack.count || 0,config,platform:'chromium',
-    malware:{count:danger.count || 0,updated:danger.updated,source:danger.source},rules:dnrInfo,recovery:unreadable});
+    malware:{count:danger.count || 0,updated:danger.updated,source:danger.source},scams:facts.scams,rules:dnrInfo,recovery:unreadable});
   async function report() {
     await counts().catch(()=>{});
     // Only lists that are on have rules in use.
@@ -1190,12 +1191,13 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     if(internal && m.action==='filters') return report();
     if(internal && m.action==='pass') {
       // Only the warning page itself, as the page in a tab, and only for a
-      // site on the malware list. Anything else could open a hole for any site.
+      // site on the malware list or one of Fari List's scam sites. Anything else
+      // could open a hole for any site.
       const tabId=sender.tab?.id, h=Engine.host(m.url);
       if(sender.frameId!==0 || !ownPage(sender.url,'blocked.html') || !Number.isInteger(tabId) || !h)
         throw Error('Nothing to open');
       const {set}=await dangerInFull();
-      if(!(/^\d+(?:\.\d+){3}$/.test(h)?set.has(h):Engine.suffix(h,set))) throw Error('This site isn’t on the malware list');
+      if(!(/^\d+(?:\.\d+){3}$/.test(h)?set.has(h):Engine.suffix(h,set)||Engine.suffix(h,new Set(facts.scams)))) throw Error('Fari Guard doesn’t warn about this site');
       if(!passes.has(tabId)) passes.set(tabId,new Map());
       if(!passes.get(tabId).has(h)) {
         const rule=await sessionId();
@@ -1204,7 +1206,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       }
       return {ok:true};
     }
-    if(internal && ['rules','georgian','fetchList','drop','enable','addLink','removeLink'].includes(m.action)) return changeLists(m);
+    if(internal && ['rules','fetchList','drop','enable','addLink','removeLink'].includes(m.action)) return changeLists(m);
     if(internal && m.action==='refreshLists') return refreshLists();
     const next=['styles','info','read','explain','update','rollback'].includes(m.action)?null:normalize(structuredClone(config));
     if(internal) {
@@ -1316,7 +1318,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   let queue=Promise.resolve();
   api.runtime.onMessage.addListener((m,sender)=>{
     const run=()=>handle(m,sender).catch(e=>({error:e.message}));
-    if(['read','explain','styles','info','update','rollback','filters','fetchList','drop','enable','rules','georgian','refreshLists','pass','addLink','removeLink'].includes(m?.action)) return run();
+    if(['read','explain','styles','info','update','rollback','filters','fetchList','drop','enable','rules','refreshLists','pass','addLink','removeLink'].includes(m?.action)) return run();
     queue=queue.then(run,run);return queue;
   });
   api.runtime.onInstalled.addListener(()=>whenReady(()=>changing(()=>sync()).catch(e=>console.error('Rules not updated',e))));

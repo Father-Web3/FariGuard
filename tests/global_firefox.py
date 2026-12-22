@@ -147,7 +147,7 @@ def main():
         parser.error('Empty sample')
     with tempfile.TemporaryDirectory() as tmp:
         xpi = Path(tmp) / 'fari.xpi'
-        shutil.copyfile('dist/FariGuard.zip', xpi)
+        shutil.copyfile('dist/FariGuard-firefox.zip', xpi)
         modes = [('control', None), ('fari', xpi)]
         for label in ('ubo', 'adguard', 'ghostery'):
             path = getattr(args, label)

@@ -63,13 +63,13 @@ test('unsafe, conditional or unsupported rules fail closed at parse time',()=>{
   assert.equal(x.stats.Sample.skipped,11);
   assert.equal(x.stats.Sample.network+x.stats.Sample.cosmetic,0);
 });
-test('Georgian starter pack is opt-in and scoped to .ge',async()=>{
+test('the general Georgian filters stay on .ge websites, and lists come from fixed sources only',async()=>{
   Feeds.install({Georgian:require('node:fs').readFileSync('extension/georgian.txt','utf8')});
-  const data={custom:'',ge:false,lists:{},dates:{}};
+  const data={custom:'',off:{Georgian:true},lists:{},dates:{}};
   assert.equal(Feeds.build(data).styles('paper.ge').hide.length,0);
-  const {index}=await Feeds.edit(data,{action:'georgian',ge:true});
+  const {index}=await Feeds.edit(data,{action:'enable',name:'Georgian'});
   assert.ok(index.styles('paper.ge').hide.includes('[aria-label="რეკლამა"]'));
-  assert.equal(index.styles('paper.ge.com').hide.length,0);
+  assert.equal(index.styles('paper.ge.com').hide.includes('[aria-label="რეკლამა"]'),false);
   assert.ok(index.match(request('https://cdn.test/reklama/ads.js'),'paper.ge','cdn.test'));
   assert.equal(index.match(request('https://cdn.test/reklama/ads.js'),'paper.com','cdn.test'),null);
   await assert.rejects(Feeds.edit(data,{action:'fetchList',name:'https://unknown.test'}));
@@ -77,7 +77,7 @@ test('Georgian starter pack is opt-in and scoped to .ge',async()=>{
 test('fixed feeds accept filter data and reject a damaged replacement',async()=>{
   const original=global.fetch;
   const content='! Title: EasyList\n'+Array.from({length:1200},(_,i)=>'||adv'+i+'.example^').join('\n');
-  const empty={custom:'',ge:false,lists:{},dates:{}};
+  const empty={custom:'',lists:{},dates:{}};
   const m={action:'fetchList',name:'EasyList'};
   try {
     global.fetch=async(url,opts)=>{

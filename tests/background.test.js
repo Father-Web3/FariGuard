@@ -30,9 +30,9 @@ for (const name of ['syntax','layout','rules','dns','feeds','cosmetics','backgro
 const msg=(action,extra={})=>listeners.message({id:1,site:'news.test',action,...extra},{url:'moz-extension://test/popup.html'});
 // Desktop Firefox always says whether a request is third party and private.
 const request=(extra={})=>listeners.filter({tabId:1,url:'https://ads.doubleclick.net/pixel',type:'image',thirdParty:true,incognito:false,...extra});
-test('a fresh install starts with the Georgian filters on',async()=>{
+test('a fresh install starts with Fari List on',async()=>{
   const r=await msg('filters');
-  assert.equal(r.ge,true);
+  assert.ok(r.enabled.includes('Georgian') && r.builtIn.Georgian.inUse);
   assert.ok(request({tabId:5,url:'https://asvla.com/banner.js',type:'script',documentUrl:'https://news.test/'}).cancel);
 });
 test('startup, per-tab protection, repair, persistence and reset',async()=>{

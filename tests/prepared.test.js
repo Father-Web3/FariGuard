@@ -88,13 +88,13 @@ test('the next start uses the prepared lists and reads no list text',async()=>{
   assert.equal(await s.blocks('fine.test'),false);
   assert.ok(!s.files.includes('easylist.txt') && !s.reads.includes('filters'),'no list text was read');
   const r=await s.send('filters');
-  assert.equal(r.custom,'||mine.test^\nnews.test##.promo');assert.deepEqual([...r.enabled],['EasyList','EasyPrivacy']);
+  assert.equal(r.custom,'||mine.test^\nnews.test##.promo');assert.deepEqual([...r.enabled],['EasyList','EasyPrivacy','Georgian']);
   assert.equal(r.stats.Personal.network,1);assert.equal(r.builtIn.EasyList.inUse,true);
   // Changes from here start from the stored texts and are prepared again.
-  await s.send('georgian',{ge:false});await s.send('drop',{name:'EasyList'});await s.settled();
+  await s.send('drop',{name:'Georgian'});await s.send('drop',{name:'EasyList'});await s.settled();
   s=start(db);
   assert.equal(await s.blocks('bundled-ad.test'),false);assert.ok(await s.blocks('mine.test'));
-  assert.equal((await s.send('filters')).ge,false);
+  assert.ok(!(await s.send('filters')).enabled.includes('Georgian'));
 });
 
 test('a change drops the prepared lists in the same save, and a failed save keeps them',async()=>{

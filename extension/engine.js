@@ -89,10 +89,13 @@ const Engine = (() => {
     typeof StandIns!=='undefined'?StandIns:null;
   const ipv4=/^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/;
   // Known malware hosts: a domain also covers its subdomains, an IP address
-  // matches only itself.
-  function compile(config,pack,extra,profile=site=>config.sites[site],danger) {
+  // matches only itself. scams: the scam sites named by Fari List.
+  function compile(config,pack,extra,profile=site=>config.sites[site],danger,scams=[]) {
     const allow=new Set(config.allow), block=new Set(config.block);
-    const risky=h=>!!(config.malware && danger?.size && (ipv4.test(h) ? danger.has(h) : suffix(h,danger)));
+    const fake=new Set(scams);
+    // The reason and kind of danger, or null.
+    const risky=h=>!config.malware?null:danger?.size && (ipv4.test(h) ? danger.has(h) : suffix(h,danger))?['Malware site · URLhaus','malware']:
+      fake.size && suffix(h,fake)?['Scam site · Fari List','scam']:null;
     function permits(h,type,site) {
       const exception=config.sites[site]?.rules?.[h+'|'+type];
       return exception==='allow' || (exception!=='block' && !!suffix(h,allow));
@@ -108,9 +111,10 @@ const Engine = (() => {
     function decide(d,site,mode,h=host(d.url),passed=false) {
       if(!h || !site || mode==='off') return null;
       if(d.type==='main_frame') {
-        // A known malware site gets a warning page instead of loading.
-        if(!passed && risky(h) && !suffix(h,allow) && config.sites[site]?.rules?.[h+'|main_frame']!=='allow')
-          return {cancel:true,warn:true,danger:true,reason:'Malware site · URLhaus',kind:'malware'};
+        // A known malware or scam site gets a warning page instead of loading.
+        const risk=passed?null:risky(h);
+        if(risk && !suffix(h,allow) && config.sites[site]?.rules?.[h+'|main_frame']!=='allow')
+          return {cancel:true,warn:true,danger:true,reason:risk[0],kind:risk[1]};
         // Only an explicit document filter can stop a page request. The
         // user must enable this independently of popup and redirect checks.
         if(config.documents && d.method==='GET' && !permits(h,d.type,site)) {
@@ -133,7 +137,8 @@ const Engine = (() => {
       if(exception==='block') return deny('Site rule','site');
       if(suffix(h,allow)) return null;
       if(suffix(h,block)) return deny('Your blocklist','mine');
-      if(!passed && risky(h)) return {...deny('Malware site · URLhaus','malware'),danger:true};
+      const risk=passed?null:risky(h);
+      if(risk) return {...deny(...risk),danger:true};
       // A redirect is a navigation, never an ordinary subresource.
       const matched=d.type==='redirect'?null:extra?.match(d,site,h);
       if(matched?.substitute && !matched.allow && d.method==='GET' &&

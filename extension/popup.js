@@ -1,7 +1,8 @@
 /* Fari Guard • GPL-3.0 */
 'use strict';
 const $=id=>document.getElementById(id);
-const api=browser;
+const api=browser, t=Lang.t;
+// The texts in these tables are translated where they are shown.
 const help={
   balanced:'Block known ads, trackers and selected ad placements.',
   streaming:'Balanced plus third-party beacons, pings and plug-ins. Keeps ordinary video embeds available.',
@@ -14,6 +15,9 @@ const types={script:'Scripts',sub_frame:'Frames',image:'Images',media:'Media',fo
   xmlhttprequest:'API calls',websocket:'WebSockets',beacon:'Beacons',ping:'Pings',object:'Plug-ins'};
 // Blocked rows can also show page visits, popups and redirects.
 const labels={...types,main_frame:'Page visits',popup:'Popups',redirect:'Redirects',stylesheet:'Stylesheets',csp_report:'Error reports',other:'Other requests'};
+// The hide tool runs in the page, which has no access to translations.
+const picker=['Tap what you want to hide','Click to hide on this site','Esc to cancel','Hide','Larger','Cancel','Hide this? Tap again to choose another'];
+const typed=key=>{const [host,type]=key.split('|');return host+' · '+t(labels[type]||type);};
 let id,site,saved={};
 // Site profiles are a radio group of buttons.
 const modes=[...document.querySelectorAll('#modes [data-mode]')];
@@ -43,7 +47,7 @@ async function send(action,extra={}) {
 }
 async function change(action,extra) {
   try {await send(action,extra);await api.tabs.reload(id);window.close();}
-  catch(e){message(e.message);}
+  catch(e){message(Lang.said(e.message));}
 }
 function view(repair) {
   $('protect').setAttribute('aria-pressed',String(!repair));$('repair').setAttribute('aria-pressed',String(repair));
@@ -54,8 +58,8 @@ function describe() {
   // Turning protection off starts with the current hostname only, also when
   // the site follows a profile shared with its domain.
   if(scope.eligible && !scope.touched && !scope.exact) $('family').checked=mode!=='off';
-  let note=help[mode];
-  if(mode==='off' && scope.eligible && $('family').checked) note+=' This turns off protection on every '+scope.family+' subdomain.';
+  let note=t(help[mode]);
+  if(mode==='off' && scope.eligible && $('family').checked) note=Lang.join(note,t('This turns off protection on every {domain} subdomain.',{domain:scope.family}));
   $('description').textContent=note;$('custom').hidden=mode!=='custom';$('clean').disabled=mode==='off';
   pending();
 }
@@ -82,8 +86,9 @@ $('apply').onclick=()=>change('profile',{family:$('family').checked,mode,clean:$
   types:Object.keys(types).filter(t=>$(t).checked)});
 $('unhide').onclick=()=>change('unhide');
 $('pick').onclick=async()=>{
-  try {await api.tabs.sendMessage(id,{action:'pick'},{frameId:0});window.close();}
-  catch {message('Reload the page first. Firefox restricts extensions on some sites.');}
+  const words=Lang.code==='en'?undefined:Object.fromEntries(picker.map(text=>[text,t(text)]));
+  try {await api.tabs.sendMessage(id,{action:'pick',words},{frameId:0});window.close();}
+  catch {message(t('Reload the page first. Firefox restricts extensions on some sites.'));}
 };
 // The popup acts on the page in its own window. On Firefox for Android it is
 // a full screen sheet, and the active tab can be the popup itself: only there,
@@ -101,30 +106,31 @@ android.then(yes=>{if(yes) document.body.classList.add('mobile');});
 function causes(parent,row) {
   for(const {kind,list,filter,target} of row.by||[]) {
     const line=text(parent,'','small');line.className='cause';
-    line.append(kind==='alias'?'Points to '+target+' · '+list:kind==='standin'?'Replaced by a local stand-in'+(list?' · '+list:''):
-      kind==='substitute'?'Replaced by an empty copy · '+list:list||row.reason);
+    const from=Lang.name(list||row.reason);
+    line.append(kind==='alias'?t('Points to {host}',{host:target})+' · '+from:kind==='standin'?t('Replaced by a local stand-in')+(list?' · '+from:''):
+      kind==='substitute'?t('Replaced by an empty copy')+' · '+from:from);
     if(filter) text(line,filter,'code');
   }
-  if(!row.by?.length) text(parent,row.reason,'small');
+  if(!row.by?.length) text(parent,Lang.name(row.reason),'small');
 }
 // Fix this site: everything blocked here, the most likely cause first.
 function showRows(data) {
   const place=$('rows'), busy=!!data.test && !data.test.ended;
-  if(!data.rows.length) {text(place,'No blocked requests recorded on this page.');return;}
+  if(!data.rows.length) {text(place,t('No blocked requests recorded on this page.'));return;}
   const ranked=Causes.rank(data.rows,data);
-  if(!ranked[0].likely) text(place,'Nothing here stands out. Pages rarely need what’s below. If this one is broken, try them from the top, or set the profile to Off to see if Fari Guard is the cause.').className='note';
+  if(!ranked[0].likely) text(place,t('Nothing here stands out. Pages rarely need what’s below. If this one is broken, try them from the top, or set the profile to Off to see if Fari Guard is the cause.')).className='note';
   for(const [i,{row,likely,why,tried}] of ranked.entries()) {
-    if(i===1 && ranked[0].likely) text(place,'Also blocked','h3');
+    if(i===1 && ranked[0].likely) text(place,t('Also blocked'),'h3');
     const item=text(place,'','div');item.className=likely?'row likely':'row';
     const detail=text(item,'','div');
-    if(likely) text(detail,'Most likely cause','em');
+    if(likely) text(detail,t('Most likely cause'),'em');
     text(detail,row.host,'b');
-    text(detail,(labels[row.type]||row.type)+' × '+row.count+(tried?' · Tried already':''),'small');
+    text(detail,t(labels[row.type]||row.type)+' × '+row.count+(tried?' · '+t('Tried already'):''),'small');
     causes(detail,row);
     if(why) text(detail,why,'span');
     text(detail,Causes.effect(row,site),'small').className='effect';
-    const b=button(item,'Try',()=>change('test',{key:row.key,seconds:Number($('duration').value)}));
-    b.disabled=busy;b.setAttribute('aria-label','Try '+row.host+', '+(labels[row.type]||row.type));
+    const b=button(item,t('Try'),()=>change('test',{key:row.key,seconds:Number($('duration').value)}));
+    b.disabled=busy;b.setAttribute('aria-label',t('Try {host}, {type}',{host:row.host,type:t(labels[row.type]||row.type)}));
     if(likely) b.className='primary';
   }
 }
@@ -133,27 +139,28 @@ async function load() {
   if(!web(tab)) throw Error('Fari Guard isn’t available on this page. Open a regular website and try again.');
   id=tab.id;
   const data=await send('read');site=data.site;
+  await Lang.ready;
   message('');$('sitePanel').hidden=false;$('domain').textContent=site;
-  for(const k of ['blocked','popups','cleaned']) $(k).textContent=data[k].toLocaleString();
-  $('list').textContent=data.count?data.count.toLocaleString()+' blocked domains, filtered on this device':'Domain list unavailable';
+  for(const k of ['blocked','popups','cleaned']) $(k).textContent=Lang.number(data[k]);
+  $('list').textContent=data.count?t('{n} blocked domains, filtered on this device',{n:Lang.number(data.count)}):t('Domain list unavailable');
   Object.assign(scope,{family:data.family||'',exact:!!data.exact,shared:!!data.shared,
     eligible:!!data.family && data.family.includes('.') && !/[:]|^\d+(?:\.\d+)*$/.test(data.family)});
   $('family').checked=scope.eligible && !scope.exact && scope.shared;
-  $('scopeText').textContent='Apply to '+data.family+' and subdomains';
+  $('scopeText').textContent=t('Apply to {domain} and subdomains',{domain:data.family});
   $('scope').hidden=!scope.eligible;
   $('clean').checked=data.clean;$('unhide').disabled=!data.hidden;
   const off=data.mode==='off';
-  $('state').textContent=off?'Off on this site':'Protected';$('state').classList.toggle('off',off);
+  $('state').textContent=off?t('Off on this site'):t('Protected');$('state').classList.toggle('off',off);
   $('pick').disabled=data.mode==='off';
-  if(data.hidden) $('unhide').textContent='Undo hide ('+data.hidden+')';
+  if(data.hidden) $('unhide').textContent=t('Undo hide ({n})',{n:data.hidden});
   // Private windows: show the profile, but changes can't be saved there.
   $('privateNote').hidden=!data.private;
   const locked=!!(data.private || data.recovery);
-  if(data.recovery) message('Fari Guard can’t read its saved settings right now, so nothing can be changed. Protection stays on.');
+  if(data.recovery) message(t('Fari Guard can’t read its saved settings right now, so nothing can be changed. Protection stays on.'));
   for(const [key,label] of Object.entries(types)) {
     const line=text($('custom'),'','label'),input=document.createElement('input');
     input.type='checkbox';input.id=key;input.checked=data.types.includes(key);
-    line.append(input,document.createTextNode(' '+label));
+    line.append(input,document.createTextNode(' '+t(label)));
   }
   setMode(data.mode);
   // Private window: everything on the Protection tab is read-only, the
@@ -161,27 +168,27 @@ async function load() {
   if(locked) for(const control of $('protection').querySelectorAll('select,input,button')) control.disabled=true;
   saved={mode:data.mode,clean:data.clean,family:$('family').checked,types:data.types};pending();
   if(data.test) {
-    view(true);const t=$('trial');
-    const what=data.test.key.replaceAll('|',' · ');
+    view(true);const trial=$('trial');
+    const what=typed(data.test.key);
     if(data.test.ended) {
       // An ended trial no longer applies, but it can still be kept.
-      text(t,'The trial has ended. Did it fix the site?','b');
-      text(t,what+' · ended '+new Date(data.test.until).toLocaleTimeString());
-      button(t,'Keep on site',()=>change('keep')).disabled=locked;button(t,'Dismiss',()=>change('undo'));
+      text(trial,t('The trial has ended. Did it fix the site?'),'b');
+      text(trial,what+' · '+t('ended {time}',{time:Lang.time(data.test.until)}));
+      button(trial,t('Keep on site'),()=>change('keep')).disabled=locked;button(trial,t('Dismiss'),()=>change('undo'));
     } else {
-      text(t,'Did this fix the site?','b');
-      text(t,what+' · '+(data.test.until?'until '+new Date(data.test.until).toLocaleTimeString():'this tab'));
-      button(t,'Keep on site',()=>change('keep')).disabled=locked;button(t,'Undo',()=>change('undo'));
+      text(trial,t('Did this fix the site?'),'b');
+      text(trial,what+' · '+(data.test.until?t('until {time}',{time:Lang.time(data.test.until)}):t('this tab')));
+      button(trial,t('Keep on site'),()=>change('keep')).disabled=locked;button(trial,t('Undo'),()=>change('undo'));
     }
   }
   showRows(data);
-  if(data.rules.length) text($('saved'),'Saved exceptions','h3');
+  if(data.rules.length) text($('saved'),t('Saved exceptions'),'h3');
   for(const k of data.rules) {
     const item=text($('saved'),'','div');item.className='row';
     const blocked=data.blocks.includes(k);
-    text(item,(blocked?'Blocked · ':'')+k.replaceAll('|',' · '),'b');
-    if(!blocked) button(item,'Block',()=>change('block',{key:k})).disabled=locked;
-    button(item,'Remove',()=>change('remove',{key:k})).disabled=locked;
+    text(item,(blocked?t('Blocked')+' · ':'')+typed(k),'b');
+    if(!blocked) button(item,t('Block'),()=>change('block',{key:k})).disabled=locked;
+    button(item,t('Remove'),()=>change('remove',{key:k})).disabled=locked;
   }
 }
-load().catch(e=>message(e.message));
+load().catch(async e=>{await Lang.ready;message(Lang.said(e.message));});

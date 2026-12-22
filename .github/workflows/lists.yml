@@ -1,5 +1,6 @@
 name: Built-in lists
-# Refreshes extension/easylist.txt and extension/easyprivacy.txt from easylist.to.
+# Refreshes easylist.txt, easyprivacy.txt, georgian.txt (Fari List) and
+# malware.txt in extension/ from their publishers.
 # On a branch: push a commit with [lists] in its message and the refresh is
 # committed to that branch. Run by hand on main: the refresh goes to a new
 # lists-refresh-<run> branch, ready for a pull request.
@@ -22,7 +23,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Download and check EasyList and EasyPrivacy
+      - name: Download and check the four lists
         run: python3 update_lists.py
       - name: Check the copies, their notice and the rules they compile to
         # Every test, the malware reader included, so the branch never holds
@@ -34,9 +35,9 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add extension/easylist.txt extension/easyprivacy.txt extension/malware.txt extension/NOTICE.md
+          git add extension/easylist.txt extension/easyprivacy.txt extension/georgian.txt extension/malware.txt extension/NOTICE.md
           if git diff --cached --quiet; then echo 'Built-in lists are already current.'; exit 0; fi
-          git commit -q -m 'Refresh built-in EasyList and EasyPrivacy'
+          git commit -q -m 'Refresh built-in lists for Firefox'
           auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
           push() { git -c http.https://github.com/.extraheader="$auth" push "https://github.com/$GITHUB_REPOSITORY.git" "$1"; }
           if [ "$GITHUB_REF_NAME" = main ]; then

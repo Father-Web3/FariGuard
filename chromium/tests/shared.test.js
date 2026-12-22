@@ -38,6 +38,21 @@ for(const group of groups) test('shared decisions: '+group.name,()=>{
   }
 });
 
+test('Fari List: captured ads, trackers and scam sites are blocked, films and players are not',()=>{
+  const captured=require('../../tests/shared/fari-list.json'), read=name=>fs.readFileSync(path.join(src,name),'utf8');
+  const made=name=>{const list=Dnr.compileLists(Filters,{List:read(name)},files).lists.List;return {rules:list.rules,documents:list.documents};};
+  const fari=made('georgian.txt'), others=[made('easylist.txt'),made('easyprivacy.txt')];
+  // Scam sites carry $document filters, for people who block page visits.
+  const all=[...fari.rules,...fari.documents,...others.flatMap(l=>l.rules)];
+  const does=(rules,[url,type,page])=>outcome(winner(rules,{url,type,site:new URL(page).hostname}),url);
+  for(const request of captured.block) {
+    // Chrome has no rule for pop-ups: the worker closes those.
+    if(request[1]==='popup') continue;
+    assert.notEqual(does(all,request),'allow','not blocked: '+request.join(' '));
+  }
+  for(const request of captured.allow) assert.equal(does(all,request),'allow','blocked: '+request.join(' '));
+});
+
 test('every listed difference is real, and every difference is listed',()=>{
   const seen=new Set();
   for(const {name,requests} of groups) for(const {url,expect,difference} of requests) {

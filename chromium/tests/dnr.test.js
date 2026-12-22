@@ -87,6 +87,10 @@ test('settings: Off, profiles, exceptions, Block and allow, cleaning, malware pa
   const warning=out.find(r=>r.priority===Dnr.P.malware);
   assert.equal(warning.action.redirect.regexSubstitution,'chrome-extension://id/blocked.html#\\0');
   assert.deepEqual(warning.condition.requestDomains,['1.2.3.4','evil.test']);
+  // Scam sites from Fari List: the same page, and their own block rule.
+  const both=Dnr.settings(config,{warningUrl:'chrome-extension://id/blocked.html',malware:['evil.test'],scams:['fake-bank.test']}).filter(r=>r.priority===Dnr.P.malware);
+  assert.deepEqual(both.map(r=>[r.action.type,r.condition.requestDomains]),[['block',['fake-bank.test']],['redirect',['evil.test','fake-bank.test']]]);
+  assert.ok(!Dnr.settings({...config,malware:false},{warningUrl:'x',scams:['fake-bank.test']}).some(r=>r.priority===Dnr.P.malware));
   const clean=out.find(r=>r.priority===Dnr.P.clean);
   assert.ok(clean.action.redirect.transform.queryTransform.removeParams.includes('utm_source'));
   assert.ok(out.some(r=>r.priority===Dnr.P.cleanSkip && r.action.type==='allow'));
@@ -175,7 +179,7 @@ test('adding, refreshing and removing a list by link',async t=>{
       read:async()=>sent?{done:true}:(sent=true,{done:false,value:bytes}),cancel:async()=>{}})}};
   };
   t.after(()=>{global.fetch=original;});
-  const fresh={lists:{},custom:'',ge:false,dates:{},off:{},links:{}};
+  const fresh={lists:{},custom:'',dates:{},off:{},links:{}};
   const added=await Feeds.edit(fresh,{action:'addLink',url:'https://lists.test/a.txt'});
   assert.equal(added.name,'Link1');
   assert.deepEqual(added.next.links.Link1,{url:'https://lists.test/a.txt',title:'Linked'});
@@ -374,7 +378,7 @@ test('list links redirect only once downloads are limited to HTTPS',async t=>{
   const original=global.fetch, seen=[];
   global.fetch=async(url,options)=>{seen.push(options.redirect);return {ok:false};};
   t.after(()=>{global.fetch=original;Feeds.followRedirects(false);});
-  const add=()=>assert.rejects(Feeds.edit({lists:{},custom:'',ge:false,dates:{},off:{},links:{}},{action:'addLink',url:'https://lists.test/a.txt'}),/download failed/);
+  const add=()=>assert.rejects(Feeds.edit({lists:{},custom:'',dates:{},off:{},links:{}},{action:'addLink',url:'https://lists.test/a.txt'}),/download failed/);
   await add();Feeds.followRedirects(true);await add();
   assert.deepEqual(seen,['error','follow']);
 });

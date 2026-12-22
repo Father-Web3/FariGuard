@@ -81,9 +81,9 @@ test('a settings file changes only the switches it names',async()=>{
 
 test('saving My filters keeps the Georgian switch and never replaces another tab’s text unasked',async()=>{
   const s=start();
-  await s.send('georgian',{ge:false});
+  await s.send('drop',{name:'Georgian'});
   let r=await s.send('rules',{custom:'||one.test^',was:''});
-  assert.equal(r.ge,false);assert.equal(s.db.filters.ge,false);
+  assert.ok(!r.enabled.includes('Georgian'));assert.equal(s.db.filters.off.Georgian,true);
   r=await s.send('rules',{custom:'||two.test^',was:''});
   assert.equal(r.conflict,true);assert.equal(r.custom,'||one.test^');
   assert.equal(s.db.filters.custom,'||one.test^');assert.ok(s.blocks('one.test'));assert.ok(!s.blocks('two.test'));
@@ -102,7 +102,7 @@ test('settings that can’t be read are never overwritten, updated or scheduled'
   assert.ok(s.blocks('bundled-ad.test'),'built-in lists protect meanwhile');
   assert.deepEqual(s.alarms.filter(a=>a==='list'),[],'no daily check is scheduled');
   for(const [action,extra] of [['flag',{key:'fonts',value:true}],['domains',{block:'',allow:''}],['import',{block:'',allow:'',flags:{}}],
-    ['rules',{custom:''}],['georgian',{ge:true}],['update',{}],['rollback',{}],['refreshLists',{}],['forget',{site:'news.test'}]]) {
+    ['rules',{custom:''}],['enable',{name:'Georgian'}],['update',{}],['rollback',{}],['refreshLists',{}],['forget',{site:'news.test'}]]) {
     r=await s.send(action,extra);
     assert.match(r.error||'',/can’t read its saved settings/,action);
   }

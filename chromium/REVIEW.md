@@ -1,10 +1,10 @@
-# Fari Guard for Chromium 0.5.0: review guide
+# Fari Guard for Chromium 0.6.0: review guide
 
 The Chromium (Manifest V3) build of Fari Guard, for Chrome, Edge, Brave, Opera and Vivaldi 145+.
 
 - First pull request: https://github.com/Father-Web3/FariGuard/pull/27
 - Browse the code: https://github.com/Father-Web3/FariGuard/tree/main/chromium
-- What changed after the review of 0.4.1: see [its section](#changes-after-the-review-of-041). The speed work in 0.4.3 is in [its section](#speed-in-043), and what 0.5.0 changes is in [the last one](#changes-in-050).
+- What changed after the review of 0.4.1: see [its section](#changes-after-the-review-of-041). The speed work in 0.4.3 is in [its section](#speed-in-043), 0.5.0 in [its own](#changes-in-050), and what 0.6.0 changes is in [the last one](#changes-in-060).
 - Get it locally:
 
 ```sh
@@ -13,7 +13,7 @@ cd FariGuard
 node chromium/build.js     # Node 18+, no dependencies
 ```
 
-The build writes `chromium/dist/unpacked/`. To install it, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and pick that folder. The build is deterministic. With 0.5.0, the store package `chromium/dist/FariGuard-chromium.zip` has SHA-256 `2eab40b512b335adacc9d90a74d35ecdc4689c5f5bc30864d076639f52794d60`. The source files check out with LF line endings on every system, so a Windows checkout gives the same bytes.
+The build writes `chromium/dist/unpacked/`. To install it, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and pick that folder. The build is deterministic. With 0.6.0, the store package `chromium/dist/FariGuard-chromium.zip` has SHA-256 `c5e538272a37180a0fe22329d5577406f5943e1a35a5e1addd75c5241847c3d0`. The source files check out with LF line endings on every system, so a Windows checkout gives the same bytes.
 
 ## Scope
 
@@ -38,13 +38,13 @@ done
 | `popup.*` | Best matches, inherited profiles, the shim script tag. |
 | `engine.js`, `syntax.js`, `blocked.*` | Small changes: an export, `env_chromium`, prepared suffixes, how the warning page reads the address. |
 | `manifest.json` | Manifest V3. |
-| `causes.js`, `content.js`, `cosmetics.js`, `layout.js`, `style.css`, lists | Identical to Firefox. `dns.js` isn't included. |
+| `causes.js`, `content.js`, `cosmetics.js`, `lang.js`, `layout.js`, `style.css`, `language-*.json`, lists | Identical to Firefox. `dns.js` isn't included. |
 
 ## How blocking works
 
 Chromium extensions can't cancel requests from JavaScript. Chrome blocks from rules in three layers:
 
-1. **Packaged rule sets** (`build.js` → `rules/*.json`), 13,094 rules on by default: `core` (Fari Guard's built-in ad domains, ad-path regex, 6 stand-in redirects), `easylist` 3,742, `easyprivacy` 9,328, `georgian` 14, `hagezi` (one rule, 91,545 domains), `malware` (one rule, 2,434 hosts). `easylist-documents` and `easyprivacy-documents` hold `$document` rules and are off unless page-visit blocking is on.
+1. **Packaged rule sets** (`build.js` → `rules/*.json`), 13,117 rules on by default: `core` (Fari Guard's built-in ad domains, ad-path regex, 6 stand-in redirects), `easylist` 3,742, `easyprivacy` 9,328, `georgian` (Fari List) 37, `hagezi` (one rule, 91,545 domains), `malware` (one rule, 2,434 hosts). `easylist-documents`, `easyprivacy-documents` and `georgian-documents` hold `$document` rules and are off unless page-visit blocking is on.
 2. **Dynamic rules**, written by `sync()` in `background.js`. Slot 0 holds the rules made from settings (`Dnr.settings`). Every list that runs as dynamic rules gets its own slot of 100,000 IDs: My filters, optional lists, lists added by link, and newer downloads of EasyList, EasyPrivacy, HaGeZi and the malware list. Each list compiles on its own, with the `$badfilter` lines of the others, so no list's rules depend on which lists come before it. A newer download replaces its packaged set, and new rules go in before the old set turns off. In a full check, removals come from the rules Chrome actually holds (`getDynamicRules`), and every regular expression is checked with `isRegexSupported` before it is added. The budget is 28,500 rules (Chrome allows 30,000; 1,500 stay free), 5,000 redirects and 1,000 regexes.
 3. **Session rules** for one tab: Fix this site trials and Continue anyway on the malware page. One more session rule upgrades Fari Guard's own `http://` requests to HTTPS, so a list link that redirects through plain http never sends anything in the clear.
 
@@ -235,3 +235,22 @@ Speed, measured as for 0.4.3, on a slower machine. Medians:
 | Load a page of 384 blocked requests | 309 ms | 313 ms |
 
 The last row is within the noise (±6 ms). In the worker alone, a page with 40 blocked requests costs 0.08 ms more, to hold their addresses.
+
+## Changes in 0.6.0
+
+**Fari List** (`georgian.txt`, `feeds.js`). The Georgian filters are now an unmodified copy of [Fari List](https://github.com/Father-Web3/fari-list) and a built-in list like EasyList: its own entry in the catalog, a packaged rule set, a daily download from raw.githubusercontent.com and a slot of dynamic rules when the download is newer. The `georgian` message and the `ge` and `geDefault` settings are gone. `Feeds.upgrade()` turns a saved `ge: false` into `off.Georgian`, so the filters stay off for someone who turned them off.
+
+- Its title holds an emoji and a Georgian name, so a download must carry "Fari List" in the title and `https://github.com/Father-Web3/fari-list` as the homepage (`titled()`).
+- Its version reads `2026.12.22.3`, the third of that day. `version()` turns that into a number that can be compared, and an older copy is refused as for the others.
+- It is short: a download needs 2,000 bytes and 20 usable rules, where other lists need 15,000 and 100.
+- Its `$document` rules are in `georgian-documents`, off unless page-visit blocking is on.
+
+**Scam sites.** Lines of Fari List that name a whole host, `||host^$document`, are also scam sites (`scams()` in `feeds.js`, kept in `facts`). While the list and the malware warning are on, a visit to one opens the warning page: `Dnr.settings()` adds them to the redirect rule for malware sites and blocks their resources at the same priority. Continue anyway works as for malware, and `pass` still refuses any other host. No other list can name one, because EasyList and others use `$document` for ad servers.
+
+**Languages** (`lang.js`, `language-*.json`, the same in both builds). English text is in the pages and scripts and is the key to its translation. The choice is its own key in `storage.local`, never part of the settings. English is the default and reads no file. A page fetches one JSON file from the package. Translations only ever become `textContent` or an attribute that is read out, never HTML. Messages from the worker stay English and are translated in the page (`Lang.said`). The hide tool gets its few words from the popup. Chrome has no Georgian of its own, so `_locales` couldn't offer it.
+
+**Where to look hardest.** `upgrade()`, `titled()`, `version()` and `scams()` in `feeds.js`, and `collect()` and `why()` in `lang.js`.
+
+**How it was compared with 0.5.0.** EasyList's, EasyPrivacy's, HaGeZi's, the malware and the core rule sets are byte for byte the same. With the Georgian list left out, 496,600 requests made from the built-in filters get the same decision. With it, every one of the 244 decisions that differ among 993,414 requests comes from a Georgian filter. The requests captured for Fari List (`tests/shared/fari-list.json`) are decided right in the unit tests of both builds and by Chrome itself: 58 ads, trackers and scam sites blocked, where 0.5.0 blocked 32, and none of 39 films, players and pages, where 0.5.0 blocked four. Three of the 58 are pop-ups, which Chrome has no rule for. The worker closes those, so Chrome decides the other 94.
+
+Speed: waking takes 47 ms (47 before) and adding a filter 20 ms (20). The popup is filled in about 3 ms later, 50 ms instead of 47, because it loads one more script, and 6 ms later in another language, which also loads a file. Decisions in Firefox's engine take as long as before.

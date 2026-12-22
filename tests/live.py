@@ -96,8 +96,8 @@ def with_lists(xpi, target, port):
     for (const [name,{examples,...counts}] of Object.entries(status.stats)) {
       result.counts[name] = counts;
     }
-    const regional = await send({action:'rules',custom:'',ge:true});
-    result.failed = status.enabled.length !== 5 || !regional.ge || !regional.stats.Georgian;
+    const regional = await send({action:'rules',custom:''});
+    result.failed = status.enabled.length !== 6 || !regional.stats.Georgian;
     if (!result.failed && regional.stats.Georgian.skipped) result.failed = true;
     if (!result.failed) result.counts.Georgian = {
       network:regional.stats.Georgian.network, cosmetic:regional.stats.Georgian.cosmetic
@@ -193,7 +193,7 @@ def run(mode, xpi=None, port=None):
 def main():
     with tempfile.TemporaryDirectory() as directory:
         xpi = Path(directory) / 'default.xpi'
-        shutil.copyfile('dist/FariGuard.zip', xpi)
+        shutil.copyfile('dist/FariGuard-firefox.zip', xpi)
         control = run('control')
         default = run('default', xpi)
         with ThreadingHTTPServer(('127.0.0.1', 0), Result) as server:
