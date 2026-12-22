@@ -126,12 +126,12 @@ function apply(r,action) {
   else if(file && !conflict) review();
   trouble=!!r.recovery;
 }
-// The first answer to info and filters is already on its way (opening.js).
-function ask(action,extras) {
-  const answer=opening.answers[action];
-  delete opening.answers[action];
-  return answer||browser.runtime.sendMessage({action,...extras});
-}
+// The background page runs in the same process, so calling it for info and
+// filters is faster than a message. A private window can't, and sends one.
+const ask=async m=>{
+  const answer=['info','filters'].includes(m.action) && browser.extension.getBackgroundPage()?.answer;
+  return answer?structuredClone(await answer(m)):browser.runtime.sendMessage(m);
+};
 async function run(action,extras={}) {
   const key=action==='flag'?extras.key:null;
   if(key) waiting[key]=(waiting[key]||0)+1;
@@ -139,7 +139,7 @@ async function run(action,extras={}) {
   if(action==='goBack') $('backHaGeZi').disabled=$('backMalware').disabled=true;
   let r;
   try {
-    r=await ask(action,extras);
+    r=await ask({action,...extras});
     await Lang.ready;
     if(r.error) throw Error(r.error);
   }catch(e){
@@ -171,7 +171,6 @@ async function follow(changed) {
   } catch {}
 }
 browser.runtime.onMessage.addListener(m=>{if(['config','filters'].includes(m?.changed)) follow(m.changed);});
-opening.listening();
 const profiles={balanced:'Balanced profile',streaming:'Streaming profile',strict:'Strict profile',maximum:'Maximum profile',custom:'Custom profile',off:'Protection off'};
 // The items hidden by hand on a site, the newest first. They are drawn when
 // someone opens them.
@@ -388,7 +387,7 @@ async function listAction(action,extra={}) {
     if(action==='fetchList') note(t('Downloading {name}…',{name}));
     if(action==='addLink') note(t('Downloading the list…'));
     if(action==='refreshLists') note(t('Updating every list that is on…'));
-    const r=await ask(action,extra);
+    const r=await ask({action,...extra});
     await Lang.ready;
     if(r.error) throw Error(r.error);
     if(r.conflict) return rulesConflict(r.custom);
