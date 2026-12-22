@@ -154,7 +154,13 @@
   {"url": "https://cd.video.test/pages/7/video.player.js", "type": "script", "page": "https://other.test/", "expect": "block"},
   {"url": "https://cd.video.test/pages/7/ad.js", "type": "script", "expect": "block"}
 ]},
-{"name": "a * inside a host", "filters": ["||ad*.label.test^", "||ads.*.glob.test^", "||anyend.*/preroll/", "||bare-*/js/baf.js"], "requests": [
+{"name": "a * inside a host", "filters": ["||ad*.label.test^", "||ads.*.glob.test^", "||anyend.*/preroll/", "||bare-*/js/baf.js", "||trail.mark.", "||142.91.159."], "requests": [
+  {"url": "https://trail.mark.com/x", "type": "script", "expect": "block"},
+  {"url": "https://my.trail.mark.co.uk/x", "type": "script", "expect": "block"},
+  {"url": "https://trail.marks.com/x", "type": "script", "expect": "allow"},
+  {"url": "https://plain.test/trail.mark.com/x", "type": "script", "expect": "allow"},
+  {"url": "https://142.91.159.7/x", "type": "script", "expect": "block"},
+  {"url": "https://142.91.15.9/x", "type": "script", "expect": "allow"},
   {"url": "https://ad7.label.test/x", "type": "image", "expect": "block"},
   {"url": "https://ad.one.label.test/x", "type": "image", "expect": "block"},
   {"url": "https://ad7.plain.test/x.label.test/", "type": "image", "expect": "block"},

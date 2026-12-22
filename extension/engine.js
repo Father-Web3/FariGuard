@@ -59,6 +59,34 @@ const Engine = (() => {
     if(!version || set.size!==count) throw Error('Incomplete list');
     return {set,version};
   }
+  // Saved settings as they were read. A part that is damaged falls back to its
+  // default, and everything else stays in use.
+  const plain=x=>!!x && typeof x==='object' && !Array.isArray(x);
+  function tidy(saved) {
+    if(saved===undefined) return {};
+    const c=plain(saved)?{...saved}:{};
+    const strings=(list,fits=x=>x)=>Array.isArray(list)?list.filter(x=>typeof x==='string' && fits(x)):[];
+    const each=(map,fix)=>Object.fromEntries(Object.entries(plain(map)?map:{}).map(([site,x])=>[site,fix(x)]).filter(([,x])=>x));
+    const profile=x=>{
+      if(!plain(x)) return;
+      const p={...x};
+      if(!modes.includes(p.mode)) delete p.mode;
+      if('types' in p) p.types=strings(p.types);
+      if(typeof p.clean!=='boolean') delete p.clean;
+      return p;
+    };
+    const fixes={
+      block:list=>strings(list,h=>domain(h)===h),allow:list=>strings(list,h=>domain(h)===h),
+      sites:map=>each(map,x=>profile(x) && {...profile(x),rules:each(x.rules,v=>['allow','block'].includes(v) && v)}),
+      families:map=>each(map,x=>{const p=profile(x);return p?.mode && p;}),
+      hidden:map=>each(map,x=>{const list=strings(x);return list.length && list;}),
+      mode:x=>modes.includes(x)?x:defaults.mode
+    };
+    for(const [key,usual] of Object.entries(defaults)) if(Object.hasOwn(c,key))
+      c[key]=fixes[key]?fixes[key](c[key]):typeof c[key]===typeof usual?c[key]:usual;
+    if(Object.hasOwn(c,'autoDefault') && typeof c.autoDefault!=='boolean') c.autoDefault=true;
+    return c;
+  }
   function suffix(h,set) {
     if (!set?.size) return '';
     while(h) {
@@ -193,6 +221,6 @@ const Engine = (() => {
     }
     return Object.assign(decide,{alias,permits});
   }
-  return {exceptions,defaults,modes,builtin,host,domain,list,checked,suffix,clean,compile};
+  return {exceptions,tidy,plain,defaults,modes,builtin,host,domain,list,checked,suffix,clean,compile};
 })();
 if(typeof module!=='undefined') module.exports=Engine;

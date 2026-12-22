@@ -387,5 +387,7 @@
 "The browser can’t allow this service on its own": "Браузер не може дозволити лише цей сервіс",
 "Fari Guard doesn’t warn about this site": "Fari Guard не попереджає про цей сайт",
 "A filter list": "Список фільтрів",
-"Filter list, or another extension": "Список фільтрів або інше розширення"
+"Filter list, or another extension": "Список фільтрів або інше розширення",
+"The files of Fari Guard were replaced, but the browser still runs part of the old version. Restart Fari Guard to finish. This page will close.": "Файли Fari Guard замінено, але браузер досі виконує частину старої версії. Перезапустіть Fari Guard, щоб завершити оновлення. Ця сторінка закриється.",
+"Restart Fari Guard": "Перезапустити Fari Guard"
 }

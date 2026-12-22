@@ -58,21 +58,27 @@ def opened_again(name, text):
 with Fox({'news.test/': PAGE}) as fox:
     page = fox.open('settings.html')
 
-    def broken(name, rules, hidden, selectors, before=None, after=None):
-        """Which selectors stop one of the classes in `hidden`, with these rules."""
+    def left(rules, hidden, selectors):
+        lines = [line.replace('BROKEN', s) for line in rules for s in (selectors if 'BROKEN' in line else [''])]
+        save(fox, page, {'action': 'rules', 'custom': '\n'.join(lines)})
+        return shown(fox) & set(hidden)
+
+    def broken(name, rules, hidden, selectors):
+        """Which selectors stop one of the classes in `hidden`, with these
+        rules. All in one save first, and one by one when that goes wrong."""
         wrong = []
-        for selector in selectors:
-            save(fox, page, {'action': 'rules', 'custom': '\n'.join(rules).replace('BROKEN', selector)})
-            still = shown(fox) & set(hidden)
-            if still:
-                wrong.append(f'{selector} leaves {", ".join(sorted(still))}')
-        check(not wrong, f'{name}: {len(selectors) - len(wrong)} of {len(selectors)} saves with a broken selector leave the other rules alone' + ''.join('\n       ' + w for w in wrong))
+        if left(rules, hidden, selectors):
+            for selector in selectors:
+                still = left(rules, hidden, [selector])
+                if still:
+                    wrong.append(f'{selector} leaves {", ".join(sorted(still))}')
+            wrong = wrong or ['only together']
+        check(not wrong, f'{name}: {len(selectors) - len(wrong)} of {len(selectors)} broken selectors stop only themselves' + ''.join('\n       ' + w for w in wrong))
 
     general = ['##BROKEN', '##.own']
     # .own comes later in My filters, .connatix is one of EasyList's own rules.
     broken('general rule, at once', general, ['own', 'connatix'], OPEN)
-    # Firefox refuses all of these, so one page can have them together.
-    broken('general rules Firefox refuses, at once', general, ['own', 'connatix'], ['\n##'.join(LATER + SAFE)])
+    broken('general rules Firefox refuses, at once', general, ['own', 'connatix'], LATER + SAFE)
     save(fox, page, {'action': 'rules', 'custom': ''})
     # An element picked by hand on this site comes after the rules for it.
     fox.driver.get('https://news.test/')
@@ -84,12 +90,12 @@ with Fox({'news.test/': PAGE}) as fox:
                        ':style() rule': 'news.test##BROKEN:style(display: none !important)'}.items():
         broken(name + ', at once', [line, *after], ['site', 'picked', 'label'], few)
     broken('#$# rule with another effect, at once', ['news.test#$#BROKEN { height: 0 !important; }', *after[2:]], ['label'], few)
-    broken('exceptions, at once', ['#@#BROKEN', 'news.test#@#BROKEN', *after, '##.own'], ['site', 'picked', 'label', 'own', 'connatix'], ['\n#@#'.join(OPEN + LATER)])
+    broken('exceptions, at once', ['#@#BROKEN', 'news.test#@#BROKEN', *after, '##.own'], ['site', 'picked', 'label', 'own', 'connatix'], OPEN + LATER)
 
     # Odd but right selectors, now and as the next start reads them.
     save(fox, page, {'action': 'rules', 'custom': '\n'.join('##' + s for s in RIGHT)})
-    left = shown(fox) & set(RIGHT.values())
-    check(not left, f'odd but right selectors hide {sorted(left) or ""}')
+    still = shown(fox) & set(RIGHT.values())
+    check(not still, f'odd but right selectors hide {sorted(still) or ""}')
     # The next start: Fari Guard's own worker prepares the rules, its own
     # reader takes them back, and Firefox counts what is left of the stylesheet.
     lost = fox.background('''const out=[];
@@ -140,7 +146,7 @@ def twice(case):
 
 
 cases = [('.a[b', 'My filters'), ('.a(b', 'My filters'), ('.x:has(.y', 'My filters'), ('.a[b="c', 'My filters'), ('.a[b', 'a list added by link'), ('.a(b', 'a downloaded EasyList')]
-with ThreadPoolExecutor(3) as pool:
+with ThreadPoolExecutor(6) as pool:
     for (selector, source), left in zip(cases, pool.map(twice, cases)):
         for when, still in zip(('at once', 'after Firefox was closed and opened again'), left):
             check(not still, f'{source}, {selector}: the rules after it hide {when}' + (f' (shown: {", ".join(sorted(still))})' if still else ''))

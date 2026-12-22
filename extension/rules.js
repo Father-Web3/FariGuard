@@ -114,7 +114,7 @@ const Filters = (() => {
     if(/[;@]|url\(/i.test(unquoted) || !/^[.#[:a-zA-Z_*]/.test(s) ||
        /(?:^|,)\s*(?:\*|body|html|:root)\s*(?:,|$)/i.test(unquoted)) return false;
     if(/\[-(?:ext|abp)-/i.test(s)) return false;
-    if(!selectorShape(s)) return false;
+    if(/["'()[\]]/.test(s) && !selectorShape(s)) return false;
     if(asking && typeof CSS!=='undefined') {
       if(CSS.supports('selector('+s+')')) return true;
       if(!s.includes(',') || typeof document==='undefined') return false;
@@ -311,7 +311,7 @@ const Filters = (() => {
     // ||site.com*/file, ||name.*/path, ||ad*.site.com^ and ||name. alone: what
     // stands before the first * is where a label of the host starts, and *
     // stands for anything, dots, a port and folders included.
-    const open=/^\|\|(?:([a-z\d][a-z\d.-]*)(?:\*|(?<=\.)$)|\*)/i.exec(mask);
+    const open=(mask.includes('*') || mask.endsWith('.')) && /^\|\|(?:([a-z\d][a-z\d.-]*)(?:\*|(?<=\.)$)|\*)/i.exec(mask);
     if(open) {
       stem=(open[1]||'').toLowerCase();mask=mask.slice(open[0].length);
       const rest=leadingHost(mask)?.toLowerCase()||'';

@@ -41,11 +41,19 @@
     const [EasyList,EasyPrivacy,Georgian]=await Promise.all(['easylist.txt','easyprivacy.txt','georgian.txt'].map(f=>read(f).catch(()=>'')));
     Feeds.install({EasyList,EasyPrivacy,Georgian});
   });
+  // My filters as it is stored, when that isn't text. It stays there until the
+  // person writes a new one.
+  let unread;
+  function stored(filters,custom) {
+    unread=typeof filters?.custom==='string'?undefined:filters?.custom??undefined;
+    return Feeds.tidy(filters,custom);
+  }
+  const kept=next=>unread===undefined || next.custom?next:{...next,custom:unread};
   async function whole() {
     await packagedTexts();
     if(!saved.lists) {
       const was=saved, {filters}=await db.get('filters');
-      if(saved===was) saved={...was,lists:filters?.lists||{}};
+      if(saved===was) saved={...was,lists:stored(filters)?.lists||{}};
     }
     return saved;
   }
@@ -73,9 +81,16 @@
     await db.set({prepared:{format:PREPARED,version:VERSION,saved:rest,facts,failures,stats:index.stats,text}});
   }
   const prepareSoon=()=>{prepare().catch(e=>console.warn('Lists not prepared',e.message));};
+  const {plain}=Engine, texts=list=>Array.isArray(list) && list.every(x=>typeof x==='string');
+  // Whether every part of the record is what prepare() saves.
+  const soundRecord=({saved:s,facts:f,failures,stats})=>plain(s) && typeof s.custom==='string' && plain(s.dates) && plain(s.off) &&
+    plain(s.links) && Object.values(s.links).every(l=>texts([l?.url,l?.title])) &&
+    plain(f) && texts(f.enabled) && texts(f.scams) && plain(f.builtIn) && Object.values(f.builtIn).every(plain) &&
+    plain(failures) && plain(stats) && Object.values(stats).every(x=>texts(x?.examples));
   // Uses the prepared lists. False when there are none for this version.
   function recall(record) {
     if(record?.format!==PREPARED || record.version!==VERSION) return false;
+    if(!soundRecord(record)) {console.warn('Prepared lists damaged');return false;}
     try {rules=Filters.load(record.text,record.stats);}
     catch(e) {console.warn('Prepared lists unusable',e.message);return false;}
     rules.failures=record.failures;facts=record.facts;saved={...record.saved,lists:null};
@@ -305,42 +320,45 @@
     local ||= {};
     recalled=recall(local.prepared);
     if(!recalled) {
-      const [stored]=await Promise.all([unreadable?null:readStored([0,150,600],['filters']),packagedTexts()]);
-      unreadable=!stored;
-      local.filters=stored?.filters;
+      const [filters]=await Promise.all([unreadable?null:readStored([0,150,600],['filters']),packagedTexts()]);
+      unreadable=!filters;
+      local.filters=filters?.filters;
     }
-    checks={refused:{...local.checks?.refused},over:{...local.checks?.over}};
+    checks={refused:Feeds.numbers(local.checks?.refused),over:Feeds.numbers(local.checks?.over)};
     danger=packagedDanger;
     if(local.malware) try {
       const list=Feeds.readMalware(local.malware);
       if(Feeds.keeps(list.updated,danger.updated,checks.over.malware,known())) danger={...list,source:'downloaded'};
     } catch(e) {console.warn('Malware list unusable',e.message);}
     // Only the newer of the two domain lists is read in full.
-    const own=domainVersion(builtInList), stored=local.list && domainVersion(local.list);
+    const own=domainVersion(builtInList), version=local.list && domainVersion(local.list);
     pack=undefined;
-    if(stored && (stored===own || Feeds.keeps(stored,own,checks.over.HaGeZi,known()))) try {pack=Engine.checked(local.list);} catch {}
+    if(version && (version===own || Feeds.keeps(version,own,checks.over.HaGeZi,known()))) try {pack=Engine.checked(local.list);} catch {}
     pack??=builtIn();
-    config=normalize({...config,...local.config});
+    const settings=Engine.tidy(local.config);
+    config=normalize({...config,...settings});
     // 0.3.8 turns daily list updates on by default. Settings saved by an
     // earlier version get them on once; after that the person's choice stays.
-    // Saving the marker is best effort: protection starts either way.
+    // Saving the marker is best effort: protection starts either way. Damaged
+    // settings stay as they are until the person changes something.
     if(!config.autoDefault) {
       config.auto=true;config.autoDefault=true;
-      if(local.config) db.set({config}).catch(e=>console.warn('Could not save settings',e.message));
+      if(local.config && JSON.stringify(settings)===JSON.stringify(local.config)) db.set({config}).catch(e=>console.warn('Could not save settings',e.message));
     }
     // Built-in lists apply on a fresh install too, before anything is saved.
-    if(!recalled) restore(local.filters);
+    if(!recalled) restore(local.filters,local.prepared?.saved?.custom);
     compile();
     if(unreadable) {api.alarms.create('recover',{delayInMinutes:1});return;}
     await schedule().catch(e=>console.warn('Daily check not scheduled',e.message));
   }
   // Compiles the saved texts, when there are no prepared lists to start from.
-  function restore(filters) {
+  function restore(filters,custom) {
     try {
-      if(filters) {
-        const upgraded=Feeds.upgrade(filters);
+      const known=stored(filters,custom);
+      if(known) {
+        const upgraded=Feeds.upgrade(known);
         rules=Feeds.restore(upgraded);saved=upgraded;
-        if(upgraded!==filters) db.set({filters:upgraded}).catch(e=>console.warn('Could not save filters',e.message));
+        if(upgraded!==known) db.set({filters:kept(upgraded)}).catch(e=>console.warn('Could not save filters',e.message));
       }
       else rules=Feeds.restore(saved);
       facts=Feeds.facts(saved);
@@ -356,8 +374,9 @@
     try {
       const {filters}=await db.get('filters');
       await packagedTexts();
+      const {custom}=saved;
       saved={lists:{},custom:'',dates:{},off:{},links:{}};
-      restore(filters);compile();
+      restore(filters,custom);compile();
       for(const page of pages.values()) delete page.injection;
       announce('filters');
     } finally {writing=false;}
@@ -405,7 +424,7 @@
   // window and a normal one can't be linked through it.
   const markers=new Map();
   function textMarker(id) {
-    if(!markers.has(id)) markers.set(id,'data-fari-'+crypto.getRandomValues(new Uint32Array(2)).join('-'));
+    if(!markers.has(id)) markers.set(id,'data-'+crypto.getRandomValues(new Uint32Array(2)).join('-'));
     return markers.get(id);
   }
   async function insert(id,code) {
@@ -472,7 +491,7 @@
   // tries so far, and when the daily check is due.
   async function plan(failed,last) {
     if(!config.auto) return;
-    const now=Date.now(), tries=last?.tries||0, daily=last?.daily>now?last.daily:now+DAY;
+    const now=Date.now(), tries=last?.tries>0?last.tries:0, daily=last?.daily>now && last.daily<now+DAY?last.daily:now+DAY;
     const soon=failed.length && tries<3?now+3600000*2**tries:0, when=soon && soon<daily?soon:daily;
     if(when===daily) await db.remove(['retry']);
     await db.set({nextUpdate:when,...(when===daily?{}:{retry:{names:failed,tries:tries+1,daily}})});
@@ -528,7 +547,8 @@
       const texts=await whole();
       const {index,next,unchanged}=await judged(refused=>Feeds.edit(texts,m,rules,refused));
       if(unchanged) return report();
-      await db.set({filters:next,prepared:null});
+      await db.set({filters:m.action==='rules'?next:kept(next),prepared:null});
+      if(m.action==='rules') unread=undefined;
       saved=next;rules=index;facts=Feeds.facts(next);compile();prepareSoon();
       for(const page of pages.values()) delete page.injection;
       announce('filters');
@@ -544,7 +564,7 @@
       const texts=await whole();
       const {index,next,errors,failed,updated}=await judged(refused=>Feeds.refresh(texts,rules,undefined,scheduled?()=>!config.auto:undefined,{refused,only}));
       if(updated.length) {
-        await db.set({filters:next,prepared:null});
+        await db.set({filters:kept(next),prepared:null});
         saved=next;rules=index;facts=Feeds.facts(next);compile();prepareSoon();
         for(const page of pages.values()) delete page.injection;
         announce('filters');
@@ -556,10 +576,10 @@
     if(a.name==='recover') return recover();
     if(a.name!=='list' || unreadable || !config.auto) return;
     // A check that is cut short is followed by a full one a day later.
-    const {retry}=await db.get('retry'), failed=[];
+    const {retry}=await db.get('retry'), failed=[], names=Array.isArray(retry?.names) && retry.names.length?retry.names:undefined;
     await db.set({nextUpdate:Date.now()+DAY});await db.remove(['retry']);
-    await update(false,retry?.names,failed).catch(e=>console.warn('List unchanged',e.message));
-    if(config.auto) await refreshLists(true,retry?.names).then(r=>failed.push(...r.failed),e=>console.warn('Lists unchanged',e.message));
+    await update(false,names,failed).catch(e=>console.warn('List unchanged',e.message));
+    if(config.auto) await refreshLists(true,names).then(r=>failed.push(...r.failed),e=>console.warn('Lists unchanged',e.message));
     await plan(failed,retry);
   });
   const info=()=>({version:pack?.version || 'Unavailable',count:pack?.set.size || 0,config,
