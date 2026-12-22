@@ -128,7 +128,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, ThreadingHTTPServ
                     manifest['background']['scripts'] += ['shared-cases.js', 'open-settings.js']
                     data = json.dumps(manifest)
                 if name == 'settings.html':
-                    data = data.replace(b'</body>',b'<script src="check-settings.js"></script></body>')
+                    data = data.replace(b'</body>',b'<script src="check-settings.js" defer></script></body>')
                 if name == 'malware.txt':
                     # A stand-in malware list naming one test host.
                     data = ('# Title: Online Malicious Domains Blocklist\n# Updated: 2099-01-01T00:00:00Z\n'

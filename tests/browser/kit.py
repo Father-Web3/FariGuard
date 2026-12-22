@@ -228,7 +228,7 @@ class Fox:
                     manifest['content_security_policy'] = "script-src 'self' 'unsafe-eval'; object-src 'self'"
                     data = json.dumps(manifest).encode()
                 elif name.endswith('.html'):
-                    data = data.replace(b'</body>', b'<script src="probe.js"></script></body>')
+                    data = data.replace(b'</body>', b'<script src="probe.js" defer></script></body>')
                 if self.change and name.rsplit('.', 1)[-1] in ('js', 'json', 'html', 'css', 'txt', 'dat'):
                     data = self.change(name, data.decode()).encode()
                 out.writestr(name, data)
