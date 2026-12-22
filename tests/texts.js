@@ -54,9 +54,9 @@ function messages(dir) {
 module.exports=()=>{
   const all=new Set();
   for(const dir of builds) for(const text of [
-    ...pages.flatMap(p=>html(dir+'/'+p+'.html')),...['popup','settings','blocked','causes'].flatMap(f=>script(dir+'/'+f+'.js')),...messages(dir)]) all.add(text);
+    ...pages.flatMap(p=>html(dir+'/'+p+'.html')),...['popup','settings','restore','report','welcome','blocked','causes'].flatMap(f=>script(dir+'/'+f+'.js')),...messages(dir)]) all.add(text);
   // Singular forms: each language keeps its forms under the plural text.
-  for(const text of ['',...same,...internal,'{n} domain','{n} rule','{n} browser rule','Updated {n} list.']) all.delete(text);
+  for(const text of ['',...same,...internal,'{n} domain','{n} rule','{n} browser rule','Updated {n} list.','{n} hidden item']) all.delete(text);
   for(const text of all) if(text.endsWith('.')) all.delete(text.slice(0,-1));
   return [...all];
 };

@@ -12,7 +12,7 @@ const packaged={'easylist.txt':'[Adblock Plus 2.0]\n! Version: 202612190700\n! T
   'easyprivacy.txt':'[Adblock Plus 2.0]\n! Version: 202612190700\n! Title: EasyPrivacy\n||bundled-tracker.test^\n',
   'malware.txt':'# Title: Online Malicious Domains Blocklist\n# Updated: 2026-12-20T00:00:00Z\n# Source: https://urlhaus.abuse.ch/api/\n'+
     ['malware-site.test',...Array.from({length:120},(_,i)=>'m'+i+'.test')].join('\n')+'\n'};
-const scripts=['syntax','layout','rules','dns','feeds','cosmetics','background'].map(name=>new vm.Script(text(name+'.js'),{filename:name+'.js'}));
+const scripts=['syntax','layout','rules','dns','feeds','backup','cosmetics','background'].map(name=>new vm.Script(text(name+'.js'),{filename:name+'.js'}));
 const files={'public_suffix_list.dat':text('public_suffix_list.dat'),'georgian.txt':text('georgian.txt'),'light.txt':text('light.txt'),...packaged};
 function start(db) {
   const asked=[], listeners={}, event=k=>({addListener:fn=>{(listeners[k]??=[]).push(fn);}});

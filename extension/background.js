@@ -58,7 +58,7 @@
     return saved;
   }
   let facts;
-  const report=()=>Feeds.report(saved,rules,facts);
+  const report=()=>({...Feeds.report(saved,rules,facts),earlier:checks.earlier});
   function prepareAway(input) {
     if(typeof Worker==='undefined') return Promise.resolve().then(()=>Filters.prepare(input));
     return new Promise((done,fail)=>{
@@ -361,16 +361,30 @@
   const known=()=>[domainVersion(builtInList),packagedDanger.updated];
   // refused: since when a list's publisher has served a copy that looks wrong.
   // over: the packaged version that the saved domain or malware list replaced.
-  let checks={refused:{},over:{}};
+  // earlier: which lists have a copy to go back to (Feeds.keep).
+  let checks={refused:{},over:{},earlier:{}};
   // Runs with the refusals so far, and saves them when they changed.
   async function judged(work) {
     const before=JSON.stringify(checks);
     try {return await work(checks.refused);}
     finally {if(JSON.stringify(checks)!==before) await db.set({checks}).catch(e=>console.warn('Refused lists not saved',e.message));}
   }
-  let recalled=false;
+  // The copies the person went back from, to know them when a publisher still
+  // has them. Mostly there are none, and nothing is read.
+  async function leftCopies() {
+    const names=Object.keys(checks.earlier).filter(n=>checks.earlier[n].undo && !['HaGeZi','malware'].includes(n));
+    const found=names.length?await db.get(names.map(Feeds.copyKey)):{};
+    return Object.fromEntries(names.map(n=>[n,found[Feeds.copyKey(n)]]));
+  }
+  async function earlierCopy(name) {
+    const entry=Object.hasOwn(checks.earlier,name)?checks.earlier[name]:undefined, text=entry && (await db.get(Feeds.copyKey(name)))[Feeds.copyKey(name)];
+    if(typeof text!=='string') throw Error('There is no earlier copy of this list');
+    return {...entry,text};
+  }
+  let recalled=false, untouched;
   async function applyStored(local) {
     unreadable=!local;
+    untouched??=!!local && !Object.keys(local).length;
     local ||= {};
     recalled=recall(local.prepared);
     if(!recalled) {
@@ -378,7 +392,7 @@
       unreadable=!filters;
       local.filters=filters?.filters;
     }
-    checks={refused:Feeds.numbers(local.checks?.refused),over:Feeds.numbers(local.checks?.over)};
+    checks={refused:Feeds.numbers(local.checks?.refused),over:Feeds.numbers(local.checks?.over),earlier:Feeds.copies(local.checks?.earlier)};
     danger=packagedDanger;
     if(local.malware) try {
       const list=Feeds.readMalware(local.malware);
@@ -422,7 +436,9 @@
   }
   // After any install or update the saved texts decide again. Another version
   // may have changed them without knowing about the prepared lists.
-  api.runtime.onInstalled?.addListener(()=>ready.then(async()=>{
+  api.runtime.onInstalled?.addListener(({reason}={})=>ready.then(async()=>{
+    // Only a new install is asked for its language (lang.js).
+    if(reason==='install' && untouched) await db.set({offer:true});
     if(!recalled || writing) return;
     writing=true;
     try {
@@ -612,12 +628,36 @@
     await db.set({nextUpdate:when,...(when===daily?{}:{retry:{names:failed,tries:tries+1,daily}})});
     if(config.auto) api.alarms.create('list',{when,periodInMinutes:1440});
   }
+  // The domain or malware list in use, to keep when another takes its place.
+  async function domainCopy(name) {
+    const version=name==='HaGeZi'?pack.version:danger.updated, of=name==='HaGeZi'?domainVersion:text=>/^# Updated:\s*(\S+)/m.exec(text.slice(0,2000))?.[1];
+    const key=name==='HaGeZi'?'list':'malware', stored=(await db.get(key))[key];
+    return {text:typeof stored==='string' && of(stored)===version?stored:name==='HaGeZi'?builtInList:await read('malware.txt'),version,date:Feeds.published(version)};
+  }
+  const notLeft=(name,version)=>{
+    if(checks.earlier[name]?.undo && checks.earlier[name].version===version) throw Error('The publisher still has the copy you went back from');
+  };
+  async function backDomains(name) {
+    writable();
+    if(updating) throw Error('Update in progress');
+    updating=true;
+    try {
+      const {text,undo}=await earlierCopy(name), was=await domainCopy(name), domains=name==='HaGeZi';
+      const next=domains?Engine.list(text):{...Feeds.readMalware(text),source:'downloaded'};
+      checks.over[name]=Feeds.surpassed(known()[domains?0:1],known());delete checks.refused[name];
+      await Feeds.keep(db,checks,x=>db.set({[domains?'list':'malware']:text,...x}),{[name]:was},{undo:!undo}).catch(unsaved);
+      if(domains) pack=next; else danger=next;
+      compile();announce('config');return info();
+    } finally {updating=false;}
+  }
   async function refreshMalware(refused) {
     const text=await Feeds.downloadMalware(), next=Feeds.readMalware(text);
     if(next.updated===danger.updated) {delete refused.malware;return;}
+    notLeft('malware',next.updated);
     if(!Feeds.takes('malware',next.updated,danger.updated,known(),refused)) return;
+    const was=await domainCopy('malware');
     checks.over.malware=Feeds.surpassed(packagedDanger.updated,known());
-    await db.set({malware:text,checks});danger={...next,source:'downloaded'};compile();
+    await Feeds.keep(db,checks,x=>db.set({malware:text,...x}),{malware:was});danger={...next,source:'downloaded'};compile();
   }
   // only: just these two lists or one of them. failed gets the names of those
   // that couldn't be downloaded.
@@ -631,7 +671,7 @@
     try {
       // Use built-in list restores the domain list only. The malware list
       // keeps its newer download.
-      if(reset) {await db.remove(['list']);pack=builtIn();delete checks.over.HaGeZi;delete refused.HaGeZi;}
+      if(reset) {await db.remove(['list',Feeds.copyKey('HaGeZi')]);pack=builtIn();for(const map of Object.values(checks)) delete map.HaGeZi;}
       else {
         // The domain list and the malware list update independently, so one
         // failing never holds back the other. Each is downloaded once.
@@ -641,9 +681,11 @@
           const candidate=Engine.list(raw);
           // The same version again: nothing to store.
           if(candidate.version===pack.version) {delete refused.HaGeZi;return;}
+          notLeft('HaGeZi',candidate.version);
           if(!Feeds.takes('HaGeZi',candidate.version,pack.version,known(),refused)) throw Error('Older list rejected');
+          const was=await domainCopy('HaGeZi');
           checks.over.HaGeZi=Feeds.surpassed(domainVersion(builtInList),known());
-          await db.set({list:raw,checks}).catch(unsaved);pack=candidate;
+          await Feeds.keep(db,checks,x=>db.set({list:raw,...x}),{HaGeZi:was}).catch(unsaved);pack=candidate;
         })().catch(note('HaGeZi'));
         const malware=config.malware && only.includes('malware')?refreshMalware(refused).catch(note('malware')).catch(e=>{console.warn('Malware list unchanged',e.message);unchanged=e.message;}):null;
         const [result]=await Promise.allSettled([domains,malware]);
@@ -662,9 +704,11 @@
     writing=true;
     try {
       const texts=await whole();
-      const {index,next,unchanged}=await judged(refused=>Feeds.edit(texts,m,rules,refused));
+      const copy=m.action==='goBack'?await earlierCopy(m.name):undefined;
+      const {index,next,unchanged,replaced}=await judged(async refused=>Feeds.edit(texts,{...m,copy},rules,refused,await leftCopies()));
       if(unchanged) return report();
-      await db.set({filters:m.action==='rules'?next:kept(next),prepared:null}).catch(unsaved);
+      await Feeds.keep(db,checks,x=>db.set({filters:m.action==='rules'?next:kept(next),prepared:null,...x}),replaced,
+        {gone:['drop','removeLink'].includes(m.action)?[m.name]:[],...(copy?{undo:!copy.undo}:{})}).catch(unsaved);
       if(m.action==='rules') unread=undefined;
       saved=next;rules=index;facts=Feeds.facts(next);compile();prepareSoon();
       for(const page of pages.values()) delete page.injection;
@@ -679,9 +723,10 @@
     writing=true;
     try {
       const texts=await whole();
-      const {index,next,errors,failed,updated}=await judged(refused=>Feeds.refresh(texts,rules,undefined,scheduled?()=>!config.auto:undefined,{refused,only}));
+      const {index,next,errors,failed,updated,replaced}=await judged(async refused=>
+        Feeds.refresh(texts,rules,undefined,scheduled?()=>!config.auto:undefined,{refused,only,left:await leftCopies()}));
       if(updated.length) {
-        await db.set({filters:kept(next),prepared:null});
+        await Feeds.keep(db,checks,x=>db.set({filters:kept(next),prepared:null,...x}),replaced);
         saved=next;rules=index;facts=Feeds.facts(next);compile();prepareSoon();
         for(const page of pages.values()) delete page.injection;
         announce('filters');
@@ -700,11 +745,13 @@
     await plan(failed,retry);
   });
   const info=()=>({version:pack?.version || 'Unavailable',count:pack?.set.size || 0,config,
-    malware:{count:danger.set.size,updated:danger.updated,source:danger.source},scams:facts?.scams||[],recovery:unreadable});
-  async function save(next) {
+    malware:{count:danger.set.size,updated:danger.updated,source:danger.source},scams:facts?.scams||[],recovery:unreadable,earlier:checks.earlier});
+  // extra: what is saved in the same call. then puts it to use. gone: lists that
+  // are off with this change.
+  async function save(next,extra,then,gone) {
     writable();
     const previous=config.auto;
-    await db.set({config:next}).catch(unsaved);config=next;compile();
+    await Feeds.keep(db,checks,x=>db.set({config:next,...extra,...x}),{},{gone}).catch(unsaved);config=next;then?.();compile();
     if(!config.cname) Aliases.clear();
     if(config.auto!==previous) await schedule();
     for(const id of pages.keys()) badge(id);
@@ -714,19 +761,23 @@
     if(typeof s!=='string' || s.length>200000) throw Error('Rule list too long');
     return [...Engine.list(s,false).set];
   }
-  // What a settings file would change in the domain lists. warned: the domains
-  // it allows whose sites, or sites below them, get the warning page today.
-  function review({block,allow}) {
+  // What a settings file would change in the domain lists, and what else it
+  // holds that can be used (file). warned: the sites that get the warning page
+  // today, or have one below them, and wouldn't with this file.
+  function review({block,allow,data={}}) {
+    const file=Backup.read(data);
+    // Lines that don't fit together are refused here, not after the review.
+    if(file.custom) Filters.compile({Personal:file.custom});
     const change=(now,text)=>{
       const next=domains(text), before=new Set(now), after=new Set(next);
-      return {added:next.filter(d=>!before.has(d)),removed:now.filter(d=>!after.has(d)).length};
+      return {added:next.filter(d=>!before.has(d)),removed:now.filter(d=>!after.has(d))};
     };
     const blocked=change(config.block,block), allowed=change(config.allow,allow);
-    const listed=new Set([...danger.set,...facts?.scams||[]]), fresh=new Set(allowed.added);
-    const warned=new Set(allowed.added.filter(d=>Engine.suffix(d,listed)));
+    const listed=new Set([...danger.set,...facts?.scams||[]]), was=Backup.open(config,saved.custom);
+    const fresh=new Set([...Backup.open({...Backup.merge(config,file),allow:domains(allow)},file.custom??saved.custom)].filter(d=>!was.has(d)));
+    const warned=new Set([...fresh].filter(d=>Engine.suffix(d,listed)));
     if(fresh.size) for(const h of listed) {const d=Engine.suffix(h,fresh);if(d) warned.add(d);}
-    const count=({added,removed})=>({added:added.length,removed});
-    return {block:count(blocked),allow:count(allowed),warned:[...warned]};
+    return {block:blocked,allow:allowed,warned:[...warned],file};
   }
   // Applies one editor's changes to a saved domain list: what was added and
   // removed there since it loaded (was). Changes saved elsewhere stay.
@@ -740,6 +791,40 @@
     next.block=block;next.allow=allow;
     const allowed=new Set(allow);
     if(block.some(x=>allowed.has(x))) throw Error('Remove domains present in both lists');
+  }
+  // Changes to the settings, one after the other.
+  let queue=Promise.resolve();
+  const inTurn=run=>queue=queue.then(run,run);
+  // A settings file, reviewed by the person. Switches it doesn't name, and parts
+  // it doesn't have, keep what is saved. Lists that aren't here yet download
+  // first. Then all of it is saved in one go, or none of it.
+  async function importFile(m) {
+    writable();
+    const file=Backup.read(m.data||{}), block=domains(m.block), allow=domains(m.allow);
+    setDomains({},block,allow);
+    const filters=file.custom!==undefined || !!file.lists || !!file.links;
+    if(filters && writing) throw Error('Another filter update is running');
+    if(filters) writing=true;
+    try {
+      const lists=filters?await judged(async refused=>Feeds.adopt(await whole(),file,rules,refused)):null;
+      return await inTurn(async()=>{
+        const next=normalize(Backup.merge(structuredClone(config),file)), extra=file.language?{language:file.language}:{};
+        for(const key of flagKeys) if(typeof m.flags?.[key]==='boolean') next[key]=m.flags[key];
+        setDomains(next,block,allow);
+        if(lists) Object.assign(extra,{filters:file.custom===undefined?kept(lists.next):lists.next,prepared:null});
+        await save(next,extra,()=>{
+          if(!lists) return;
+          if(file.custom!==undefined) unread=undefined;
+          saved=lists.next;rules=lists.index;facts=Feeds.facts(saved);
+        },lists?.gone);
+        if(lists) {
+          prepareSoon();
+          for(const page of pages.values()) delete page.injection;
+          announce('filters');
+        }
+        return {...info(),failed:Object.entries(lists?.errors||{}).map(([name,why])=>({name:Feeds.about(saved,name).label,why}))};
+      });
+    } finally {if(filters) writing=false;}
   }
   const flagKeys=['auto','clean','cosmetic','popups','fonts','badge','cname','redirects','documents','malware'];
   async function handle(m,sender) {
@@ -756,8 +841,10 @@
       if(!passes.has(tabId)) passes.set(tabId,new Set());
       passes.get(tabId).add(h);return {ok:true};
     }
-    if(internal && ['rules','fetchList','drop','enable','addLink','removeLink'].includes(m.action)) return changeLists(m);
+    if(internal && m.action==='goBack' && ['HaGeZi','malware'].includes(m.name)) return backDomains(m.name);
+    if(internal && ['rules','fetchList','goBack','drop','enable','addLink','removeLink'].includes(m.action)) return changeLists(m);
     if(internal && m.action==='refreshLists') return refreshLists();
+    if(internal && m.action==='import') return importFile(m);
     const next=['styles','info','read','update','rollback'].includes(m.action)?null:normalize(structuredClone(config));
     if(internal) {
       if(m.action==='info') return info();
@@ -775,11 +862,10 @@
         await save(next);return info();
       }
       if(m.action==='review') return review(m);
-      // A settings file, reviewed by the person. Switches it doesn't name keep
-      // their saved value.
-      if(m.action==='import') {
-        for(const key of flagKeys) if(typeof m.flags?.[key]==='boolean') next[key]=m.flags[key];
-        setDomains(next,domains(m.block),domains(m.allow));
+      // One hidden item comes back, whatever else changed since the page loaded.
+      if(m.action==='show') {
+        const left=(next.hidden[m.site]||[]).filter(s=>s!==m.selector);
+        if(left.length) next.hidden[m.site]=left; else delete next.hidden[m.site];
         await save(next);return info();
       }
       if(m.action==='forget') {
@@ -849,11 +935,10 @@
     }
     await save(next);return {ok:true};
   }
-  let queue=Promise.resolve();
   api.runtime.onMessage.addListener((m,sender)=>{
     if(m.action==='touched') {if(sender.frameId===0) touched(sender.tab?.id);return;}
     const run=()=>handle(m,sender).catch(e=>({error:e.message}));
-    if(['read','styles','info','update','rollback','filters','fetchList','drop','enable','rules','refreshLists','pass','addLink','removeLink'].includes(m.action)) return run();
-    queue=queue.then(run,run);return queue;
+    if(['read','styles','info','update','rollback','filters','import','goBack','fetchList','drop','enable','rules','refreshLists','pass','addLink','removeLink'].includes(m.action)) return run();
+    return inTurn(run);
   });
 })();

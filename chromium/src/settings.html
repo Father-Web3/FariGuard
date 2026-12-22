@@ -37,6 +37,7 @@
 <div class="fact"><b id="count">…</b><span id="listVersion"></span></div>
 <p>HaGeZi Multi Light, GPLv3. <a href="https://github.com/hagezi/dns-blocklists" target="_blank" rel="noreferrer">Source</a></p>
 <div class="actions"><button id="update">Check for updates</button><button id="rollback">Use built-in list</button></div>
+<button class="back" id="backHaGeZi" hidden></button>
 </div></div>
 <div class="block">
 <label class="setting"><div><b>Check daily for list updates</b><p>On by default. Refreshes the domain list, the malware list and every filter list that is on, built-in ones included. Turn it off to stop contacting list sites. Every list then stays at the copy it has now.</p></div><input class="switch" type="checkbox" id="auto"></label>
@@ -65,7 +66,7 @@
 <p>A warning page before known malware and scam sites open.</p>
 <div class="block">
 <label class="setting"><div><b>Warn before opening known malware and scam sites</b><p>These sites show a warning first, with Go back and Continue anyway. Scripts, frames and downloads from them are blocked on every page. Scam sites come from Fari List, while that list is on.</p></div><input class="switch" type="checkbox" id="malware"></label>
-<div class="setting"><div><b id="malwareInfo">Malware list</b><p>Malicious URL Blocklist from abuse.ch URLhaus data, CC0 and MIT. The list changes every few hours, and daily checks keep it current. <a href="https://gitlab.com/malware-filter/urlhaus-filter" target="_blank" rel="noreferrer">Source</a></p></div></div>
+<div class="setting"><div><b id="malwareInfo">Malware list</b><p>Malicious URL Blocklist from abuse.ch URLhaus data, CC0 and MIT. The list changes every few hours, and daily checks keep it current. <a href="https://gitlab.com/malware-filter/urlhaus-filter" target="_blank" rel="noreferrer">Source</a></p><button class="back" id="backMalware" hidden></button></div></div>
 </div>
 </section>
 
@@ -107,7 +108,7 @@
 <div class="actions"><button class="primary" id="save">Save settings</button></div>
 </div></div>
 <div class="block"><h2>Back up settings</h2><div class="body">
-<p>The file holds the switches on these pages and both domain lists. Filter lists, saved sites and activity stay on this device.</p>
+<p>The file holds what you set in Fari Guard: the switches, both domain lists, saved sites with their exceptions and hidden items, My filters, the filter lists that are on, and the language. It names those sites, so share it with care. When you load a file, you first see what it changes. Lists you don’t have yet download when you save.</p>
 <div class="actions"><button id="export">Export settings</button><button id="import">Load settings file</button></div><input type="file" id="file" accept=".json" hidden>
 </div></div>
 </section>
@@ -122,7 +123,8 @@
 <div class="pane-head big h-support"><span class="tile"><svg><use href="#i-support"/></svg></span><h1 id="t-support">Support</h1></div>
 <p>Fari Guard is free and stays free. Donations are optional, help keep it updated and don’t unlock anything.</p>
 <div class="block"><div class="body"><div class="actions"><a class="button-link" href="https://fatherlab.dev/donate" target="_blank" rel="noreferrer">Support Father Lab</a></div>
-<p>Found a site Fari Guard breaks, or an ad it misses? <a href="https://github.com/Father-Web3/FariGuard/issues" target="_blank" rel="noreferrer">Report it on GitHub</a>.</p></div></div>
+<p>Found a site Fari Guard breaks, or an ad it misses? <a href="https://github.com/Father-Web3/FariGuard/issues" target="_blank" rel="noreferrer">Report it on GitHub</a>.</p>
+<div class="actions"><button id="problem">Report a problem</button></div><p>For a page with a problem, press this button in the popup instead, under Fix this site. That report says what was blocked there.</p><div id="reportBox"></div></div></div>
 </section>
 
 </main>

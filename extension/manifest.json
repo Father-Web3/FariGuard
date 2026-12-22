@@ -42,6 +42,7 @@
       "layout.js",
       "rules.js",
       "feeds.js",
+      "backup.js",
       "dns.js",
       "cosmetics.js",
       "background.js"

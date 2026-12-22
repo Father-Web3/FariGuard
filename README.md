@@ -74,7 +74,7 @@ Chrome and Edge don't tell an extension which filter blocked a request. There, F
 
 ### Hide something by hand
 
-Click **Hide an element**, then click the thing you want gone. Press Escape to cancel. **Undo hide** brings back the last thing you hid on that site.
+Click **Hide an element**, then click the thing you want gone. Press Escape to cancel. **Undo hide** brings back the last thing you hid on that site. To bring back an older one, open **Settings → Saved sites**, open the site's hidden items and click **Show again**.
 
 ### Turn on more filter lists
 
@@ -84,20 +84,26 @@ Open **Settings → Filter lists**. Lists are grouped into ads, privacy, cookie 
 
 The cookie lists hide consent banners without answering them, so sites treat you as not having agreed.
 
+If an update of a list breaks something, click **Go back to the last copy** under it. Fari Guard then leaves the broken copy alone, and takes the next one the publisher makes. The domain list and the malware list have the same button on their pages.
+
 **Add a list by link** at the top of Filter lists takes an HTTPS link to an Adblock-style list, a hosts file or a domain list, up to 10 of them. Each one updates with the daily check. Only add lists from publishers you trust.
 
 ### Block or allow a domain yourself
 
 **Settings → Block and allow** takes one domain per line, and subdomains are included. Allowed domains win over blocked ones. **Settings → My filters** accepts EasyList-style rules. See [filter syntax and examples](FILTERS.md).
 
+### Back up your settings
+
+**Settings → Block and allow → Export settings** saves everything you set in one file: switches, domain lists, saved sites, My filters, the lists that are on and the language. **Load settings file** shows every change the file makes, the risky ones first, and saves nothing until you press **Save settings**. Files from Firefox work in Chrome and Edge, and the other way round. The file names your saved sites, so share it with care.
+
 ### Change the language
 
-Fari Guard starts in English. Open **Settings** and pick a language from the menu under the sections, or at the top on a phone. The popup, Settings and the warning page change at once. Something reads wrong? [Tell us on GitHub](https://github.com/Father-Web3/FariGuard/issues) or [fix it](CONTRIBUTING.md#translations).
+Fari Guard starts in English. On a new install it asks once whether to use your browser's language, if it has it. To change it later, open **Settings** and pick a language from the menu under the sections, or at the top on a phone. The popup, Settings and the warning page change at once. Something reads wrong? [Tell us on GitHub](https://github.com/Father-Web3/FariGuard/issues) or [fix it](CONTRIBUTING.md#translations).
 
 ## Updates and privacy
 
 - **Lists update once a day.** Fari Guard downloads them from the publishers' own sites: easylist.to, GitHub (HaGeZi, Fari List and AdGuard's lists), malware-filter.gitlab.io and secure.fanboy.co.nz. A list you add by link downloads from that link. The requests carry no cookies and no page addresses. To contact no one, turn off **Check daily for list updates** under **Settings → Protection**. Every list then stays at the copy it has.
-- **Nothing leaves your computer.** Fari Guard has no account, analytics or ads, and never sends your browsing history anywhere.
+- **Nothing leaves your computer.** Fari Guard has no account, analytics or ads, and never sends your browsing history anywhere. A report goes to GitHub only when you write one and click.
 - **Lists can't run code.** Fari Guard reads filter lists with its own engine. Rules that would run code on a page are skipped.
 
 Details are in the privacy policies for [Firefox](PRIVACY.md) and for [Chrome and Edge](chromium/PRIVACY.md).
@@ -111,7 +117,7 @@ Details are in the privacy policies for [Firefox](PRIVACY.md) and for [Chrome an
 
 ## Support Fari Guard
 
-Fari Guard is free and stays free. If it helps you, you can [support Father Lab](https://fatherlab.dev/donate) on Ko-fi or with crypto. Donations don't unlock anything. Found an ad it misses or a site it breaks? [Report it](https://github.com/Father-Web3/FariGuard/issues).
+Fari Guard is free and stays free. If it helps you, you can [support Father Lab](https://fatherlab.dev/donate) on Ko-fi or with crypto. Donations don't unlock anything. Found an ad it misses or a site it breaks? Open the popup on that page and choose **Fix this site → Report a problem**. It writes the report for you and shows it first. It doesn't name the site unless you tick the box, and nothing is sent until you click **Open on GitHub**.
 
 ## For developers
 

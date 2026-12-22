@@ -53,7 +53,7 @@ Text and answers to paste when submitting `FariGuard-chromium.zip`. The same ZIP
 
 **Remote code:** No. Fari Guard runs only code in its package. Filter lists are data, read by its own parser.
 
-**Data usage:** Collects none of the listed data types. Confirm all three certifications: no selling, no use unrelated to the single purpose, no use for credit decisions.
+**Data usage:** Collects none of the listed data types. Report a problem opens a filled-in GitHub issue in a new tab after a click. The user sees the whole text first, and the site is named only if they tick a box. Confirm all three certifications: no selling, no use unrelated to the single purpose, no use for credit decisions.
 
 ## Edge Add-ons
 
