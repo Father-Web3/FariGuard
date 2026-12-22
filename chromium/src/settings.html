@@ -46,7 +46,7 @@
 
 <section class="pane h-lists" data-pane="lists" id="subscriptions" aria-labelledby="t-lists" hidden>
 <div class="pane-head big h-lists"><span class="tile"><svg><use href="#i-lists"/></svg></span><h1 id="t-lists">Filter lists</h1></div>
-<p>EasyList, EasyPrivacy and Fari List, for Georgian websites, are built in and on. Turn on more lists below, or add one by its link. They download over HTTPS, and the browser turns each one into its own blocking rules. Unsupported rules are skipped, and nothing from a list can run code on a page.</p>
+<p>EasyList, EasyPrivacy and Fari List, for Georgian websites, are built in and on. Turn on more lists below, or add one by its link. They download over HTTPS, and the browser turns each one into its own blocking rules. Unsupported rules are skipped. A list can’t run code of its own on a page. It can only pick from small fixes that are part of Fari Guard.</p>
 <div class="block"><h2>Add a list by link</h2><div class="body">
 <div class="listbar"><label class="search"><svg><use href="#i-lists"/></svg><input id="linkUrl" type="url" inputmode="url" spellcheck="false" placeholder="https://example.org/filters.txt" aria-label="Link to a filter list"></label><button id="addLink" class="primary">Add list</button></div>
 <p class="hint" id="linkHint">Adblock-style lists, hosts files and domain lists, from an HTTPS link to the raw text file. Up to 10. Added lists update with the daily check. Only add lists from publishers you trust.</p>
@@ -58,7 +58,7 @@
 </div>
 <p class="hint" id="searchHint">Search for a language or a topic, for example German or cookie.</p>
 <div id="sources" aria-live="polite"></div>
-<p class="hint">Cookie lists hide consent banners without answering them, so sites treat you as not having agreed.</p>
+<p class="hint">Cookie lists hide cookie notices. AdGuard Cookie Notices and Fanboy’s Annoyances also answer them on many sites, by saving a cookie or a note there. About a third of these answers refuse or allow only what is needed. The others say that you saw the notice, and some accept. To stop this, turn the list off and clear the site’s data.</p>
 </section>
 
 <section class="pane" data-pane="malware" aria-labelledby="t-malware" hidden>
@@ -75,7 +75,7 @@
 <p>How Fari Guard behaves on every site. Changes save right away. Reload open pages to see them.</p>
 <div class="block"><div class="body"><p id="privateAccess"></p></div></div>
 <div class="block">
-<label class="setting"><div><b>Hide common ad containers</b><p>Hides empty ad slots and placements named by the filter lists.</p></div><input class="switch" type="checkbox" id="cosmetic"></label>
+<label class="setting"><div><b>Hide common ad containers</b><p>Hides empty ad slots and placements named by the filter lists. The lists’ page fixes run only while this is on.</p></div><input class="switch" type="checkbox" id="cosmetic"></label>
 <label class="setting"><div><b>Close new tabs that open blocked sites</b><p>Stops pop-under and pop-up ads.</p></div><input class="switch" type="checkbox" id="popups"></label>
 <label class="setting"><div><b>Clean tracking parameters from links</b><p>Removes tags like utm_source. Can break special links. A profile saved on a site overrides this.</p></div><input class="switch" type="checkbox" id="clean"></label>
 <label class="setting"><div><b>Block third-party fonts</b><p>Pages fall back to fonts on this computer.</p></div><input class="switch" type="checkbox" id="fonts"></label>
