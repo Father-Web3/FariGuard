@@ -19,6 +19,7 @@ Fork the repository, create a branch, make a focused change and open a pull requ
 - extension/engine.js implements matching and link cleaning.
 - extension/syntax.js evaluates bounded list conditions and ASCII patterns.
 - extension/rules.js parses and indexes the supported text filter subset.
+- extension/scriptlets.js reads scriptlet filters and checks their values. extension/page-fixes.js holds the functions, and extension/fixes.js starts them.
 - extension/prepare.js compiles the lists in a worker for the next start (Filters.prepare and Filters.load in rules.js).
 - extension/feeds.js handles fixed filter sources, lists added by link and validation.
 - extension/dns.js handles bounded Firefox DNS alias lookups.

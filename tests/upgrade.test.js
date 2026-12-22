@@ -20,7 +20,7 @@ function start(stored) {
   };
   const context=vm.createContext({Engine:engine,browser,console,structuredClone,setTimeout,clearTimeout,URL,crypto:globalThis.crypto,
     fetch:async url=>({text:async()=>fs.readFileSync('extension/'+new URL(url).pathname.slice(1),'utf8')})});
-  for(const name of ['syntax','layout','rules','dns','feeds','backup','cosmetics','background'])
+  for(const name of ['syntax','layout','scriptlets','rules','dns','feeds','backup','cosmetics','page-fixes','fixes','background'])
     vm.runInContext(fs.readFileSync('extension/'+name+'.js','utf8'),context);
   const info=()=>listeners.message({action:'info'},{url:'moz-extension://test/settings.html'});
   return {db,info};

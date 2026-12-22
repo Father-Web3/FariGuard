@@ -82,7 +82,7 @@ Click **Hide an element**, then click the thing you want gone. Press Escape to c
 
 Open **Settings → Filter lists**. Lists are grouped into ads, privacy, cookie notices, social widgets, annoyances, and regions and languages. Search finds one by name. Each list downloads from its publisher when you switch it on, and shows how many of its rules Fari Guard uses.
 
-The cookie lists hide consent banners without answering them, so sites treat you as not having agreed.
+The EasyList Cookie List only hides cookie notices, so sites treat you as not having agreed. **AdGuard Cookie Notices** and **Fanboy’s Annoyances** hide them too, and on many sites also answer them, by saving a cookie or a note there. About a third of these answers refuse or allow only what is needed. The others save a word such as `true` or `1`, which on some sites means that you saw the notice and on others that you accept. Fari Guard never confirms an age or agrees to terms of use for you. To stop the answers, turn the list off and clear the site’s data. The cookies go when you close the browser.
 
 If an update of a list breaks something, click **Go back to the last copy** under it. Fari Guard then leaves the broken copy alone, and takes the next one the publisher makes. The domain list and the malware list have the same button on their pages.
 
@@ -104,7 +104,7 @@ Fari Guard starts in English. On a new install it asks once whether to use your 
 
 - **Lists update once a day.** Fari Guard downloads them from the publishers' own sites: easylist.to, GitHub (HaGeZi, Fari List and AdGuard's lists), malware-filter.gitlab.io and secure.fanboy.co.nz. A list you add by link downloads from that link. The requests carry no cookies and no page addresses. To contact no one, turn off **Check daily for list updates** under **Settings → Protection**. Every list then stays at the copy it has.
 - **Nothing leaves your computer.** Fari Guard has no account, analytics or ads, and never sends your browsing history anywhere. A report goes to GitHub only when you write one and click.
-- **Lists can't run code.** Fari Guard reads filter lists with its own engine. Rules that would run code on a page are skipped.
+- **Lists can't bring code.** Fari Guard reads filter lists with its own engine. A list can ask for one of a few small page fixes that are part of Fari Guard, such as answering a cookie notice or stopping a script that looks for ad blockers. It can only name the fix and give it checked values. Any other rule that would run code on a page is skipped.
 
 Details are in the privacy policies for [Firefox](PRIVACY.md) and for [Chrome and Edge](chromium/PRIVACY.md).
 

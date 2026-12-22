@@ -16,7 +16,7 @@
  * and domain lists load only when something needs them.
  */
 'use strict';
-importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','rules.js','feeds.js','backup.js','cosmetics.js','dnr.js','explain.js');
+importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','scriptlets.js','rules.js','feeds.js','backup.js','cosmetics.js','page-fixes.js','fixes.js','dnr.js','explain.js');
 (() => {
   const api=browser, db=api.storage.local, session=api.storage.session, net=chrome.declarativeNetRequest;
   // The warning page, stand-ins and substitutes load from a per-session
@@ -71,6 +71,8 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   const exceptions=(custom=saved.custom)=>mineOf===custom?mine:mine=Engine.exceptions(mineOf=custom);
   const compile=()=>{decide=Engine.compile(config,pack.set,rules,profile,danger.set,facts?.scams,exceptions());};
   const mode=site=>profile(site)?.mode || config.mode;
+  // The scriptlets for a site. They stop with Off and with the hiding switch.
+  const fixes=Fixes(api), scriptsFor=site=>config.cosmetic && mode(site)!=='off'?rules.scripts(site):null;
 
   // ---------- Lists in use ----------
   const read=path=>fetch(api.runtime.getURL(path)).then(r=>r.text());
@@ -924,7 +926,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     });
   },{urls:['http://*/*','https://*/*']});
   api.tabs.onRemoved.addListener(id=>{
-    cleaned.delete(id);
+    cleaned.delete(id);fixes.gone(id);
     whenReady(()=>{
       const blank=targets.size;
       targets.delete(id);
@@ -948,6 +950,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   }
   function inject(id,page) {
     if(page.injection) return page.injection;
+    fixes.run(id,page.docId,page.site,scriptsFor(page.site));
     const enabled=mode(page.site)!=='off', ads=enabled && config.cosmetic;
     const extra=ads?rules.styles(page.site):{hide:[],show:[]};
     const hidden=enabled?config.hidden[page.site]||[]:[];
@@ -1124,7 +1127,10 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     if((await popup(d.tabId,opener.id,opener.page,h,d.url,opener) || committed) && targets.get(d.tabId)===opener) forget();
   });
   // Only a request a page made names an initiator, not one from the address bar.
-  api.webRequest.onBeforeRequest.addListener(d=>{if(d.frameId===0) popupGoes(d,!!d.initiator);},
+  api.webRequest.onBeforeRequest.addListener(d=>{
+    if(d.frameId!==0) return;
+    fixes.load(d.tabId,Engine.host(d.url),d.method);popupGoes(d,!!d.initiator);
+  },
     {urls:['http://*/*','https://*/*'],types:['main_frame']});
 
   // ---------- Fix this site trials and malware passes ----------
@@ -1553,7 +1559,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     if(internal && ['rules','fetchList','goBack','drop','enable','addLink','removeLink'].includes(m.action)) return changeLists(m);
     if(internal && m.action==='refreshLists') return refreshLists();
     if(internal && m.action==='import') return importFile(m);
-    const next=['styles','info','read','explain','update','rollback','idle'].includes(m.action)?null:normalize(structuredClone(config));
+    const next=['styles','again','info','read','explain','update','rollback','idle'].includes(m.action)?null:normalize(structuredClone(config));
     if(internal) {
       if(m.action==='info') return info();
       // Settings wants to restart Fari Guard: not in the middle of a change.
@@ -1594,6 +1600,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     if(!internal && (sender.frameId!==0 || Engine.host(sender.url)!==site)) return;
     if(tab.incognito && ['hide','profile','keep','block','remove','unhide'].includes(m.action))
       throw Error('Changes can’t be saved from a private window. Open this site in a normal window to change its settings.');
+    if(!internal && m.action==='again') return fixes.again(id,site,scriptsFor(site));
     if(!internal && m.action==='styles') {
       const docId=sender.documentId||'';
       let page=pages.get(id);
@@ -1669,7 +1676,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   api.runtime.onMessage.addListener((m,sender)=>{
     if(m?.action==='touched') {if(sender.frameId===0) whenReady(()=>touched(sender.tab?.id));return;}
     const run=()=>handle(m,sender).catch(e=>({error:e.message}));
-    if(['read','explain','styles','info','idle','update','rollback','filters','import','goBack','fetchList','drop','enable','rules','refreshLists','pass','addLink','removeLink'].includes(m?.action)) return run();
+    if(['read','explain','styles','again','info','idle','update','rollback','filters','import','goBack','fetchList','drop','enable','rules','refreshLists','pass','addLink','removeLink'].includes(m?.action)) return run();
     return inTurn(run);
   });
   api.runtime.onInstalled.addListener(({reason}={})=>whenReady(()=>{

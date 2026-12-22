@@ -45,9 +45,20 @@ PAGES = {
       googletag.cmd.push(function() {visit('googletag.cmd',arguments);});</script>""",
     **{f'{way}.test/': f'<!doctype html><title>{way}</title><script {way} src="{TAGS[2]}"></script><script {way} src="{TAGS[2]}"></script>' for way in WAYS},
     'bare.test/': '<!doctype html><title>Bare</title>',
+    # Every kind of scriptlet, and scripts that look at who calls them.
+    'fixed.test/': HEAD + """<script src=/a.js></script><script>
+      const told=(where,f)=>{for(;f;f=f.caller) note(where,f);addresses.push(...new Error('x').stack.match(/[\\w-]+:\\/\\/[^\\s)]+/g)||[]);};
+      const tries=[()=>setTimeout(function() {told('timer',arguments.callee);},1),()=>document.addEventListener('own',function() {told('listener',arguments.callee);}),()=>document.dispatchEvent(new Event('own')),
+        ()=>window.trap={get x() {told('getter',arguments.callee);return 1;}},()=>trap.x,()=>adwall.on,()=>document.createElement('i'),()=>open('about:blank','adwall'),()=>fetch('/adwall'),
+        ()=>JSON.parse('{',function() {told('reviver',arguments.callee);}),()=>JSON.parse('{"a":1}',function(k,v) {told('reviver',arguments.callee);return v;}),()=>setTimeout.call(1,()=>{}),()=>new setTimeout()];
+      window.stopped=0;for(const f of tries) try {f();} catch(e) {stopped++;note('error',e.stack);addresses.push(...String(e.stack).match(/[\\w-]+:\\/\\/[^\\s)]+/g)||[]);}
+      for(const [name,f] of Object.entries({setTimeout,open,fetch,parse:JSON.parse,listen:document.addEventListener})) note('text of '+name,f);
+      for(const name of ['adwall','trap','wall']) {const d=Object.getOwnPropertyDescriptor(window,name);note('get '+name,d?.get);note('set '+name,d?.set);}</script>""",
     'label.test/': HEAD + '<p class=label>Sponsored</p>',
 }
-FILTERS = {'lists': {}, 'custom': 'label.test##.label:has-text(Sponsored)', 'dates': {}, 'off': {}, 'links': {}}
+FIXES = ['nostif, adwall', 'nano-stb, adwall', 'aeld, x, adwall', 'nowoif, adwall', 'prevent-fetch, adwall', 'no-xhr-if, adwall', 'json-prune, adwall', 'aopr, adwall',
+         'acs, document.createElement, adwall', 'aost, trap.x, nothing here', 'set, wall, false', 'set-cookie, notice, no', 'set-local-storage-item, notice, no', 'rmnt, script, nothing here']
+FILTERS = {'lists': {}, 'custom': 'label.test##.label:has-text(Sponsored)' + ''.join(f'\nfixed.test##+js({f})' for f in FIXES), 'dates': {}, 'off': {}, 'links': {}}
 # A script loaded as a module, which gives errors its final address.
 MODULE = """async tag=>{
   const stacks=[], name=tag.includes('gpt')?'googletag':tag.includes('analytics')?'GoogleAnalyticsObject':'dataLayer';
@@ -69,6 +80,11 @@ with Chrome(PAGES, storage={'filters': FILTERS}) as chrome:
     check(seen['ran'] == 'function,function,function', f'the stand-ins run ({seen["ran"]})')
     check(seen['found'] == [], f'the stand-ins keep to the page’s own names ({seen["found"]})')
     check(seen['addresses'] == [], f'errors and timings give the scripts’ usual addresses ({seen["addresses"]})')
+
+    seen = look('https://fixed.test/')
+    stopped = chrome.context.pages[-1].evaluate('stopped')
+    check(stopped == 6, f'scriptlets are at work ({stopped})')
+    check(seen['found'] == [] and seen['addresses'] == [], f'and leave no name or address ({seen["found"]}, {seen["addresses"]})')
 
     page = chrome.tab('https://label.test/')
     check(chrome.until(lambda: page.evaluate("getComputedStyle(document.querySelector('.label')).display") == 'none', 5), 'a text rule hides its element')

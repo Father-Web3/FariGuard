@@ -21,6 +21,7 @@ Use one ad blocker at a time.
 | `src/` | The extension source. Shared logic started as a copy of `extension/` and now changes on its own. |
 | `src/background.js` | Service worker: keeps Chrome's rules in step with settings and lists, and handles element hiding, pop-ups, the blocked count and Fix this site. |
 | `src/dnr.js` | Turns filters and settings into Chrome's declarativeNetRequest rules, with priorities that follow the Firefox engine. |
+| `src/scriptlets.js`, `src/page-fixes.js`, `src/fixes.js` | Read scriptlet filters and check their values, hold the functions they can name, and start them on a page. |
 | `src/explain.js` | Finds the filter behind a blocked request when Fix this site asks, because Chrome doesn't say which one it used. |
 | `src/causes.js` | Ranks the rows in Fix this site, the most likely cause first, and says what allowing one lets through. |
 | `src/backup.js`, `src/restore.js` | Check a settings file, and show in Settings what it changes. |

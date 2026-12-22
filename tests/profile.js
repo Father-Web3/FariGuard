@@ -35,7 +35,7 @@ module.exports=async function start({now,files,db={}}) {
     listeners={};alarms.clear();
     context=vm.createContext({browser,fetch,clock,console:{...console,warn(){}},structuredClone,setTimeout:later,clearTimeout,URL,TextDecoder,AbortSignal,crypto:globalThis.crypto});
     vm.runInContext('{const Real=Date;Date=class extends Real {constructor(...a) {super(...(a.length?a:[clock()]));}static now() {return clock();}};}',context);
-    for(const name of ['stand-ins','engine','syntax','layout','rules','dns','feeds','backup','cosmetics','background']) vm.runInContext(fs.readFileSync('extension/'+name+'.js','utf8'),context);
+    for(const name of ['stand-ins','engine','syntax','layout','scriptlets','rules','dns','feeds','backup','cosmetics','page-fixes','fixes','background']) vm.runInContext(fs.readFileSync('extension/'+name+'.js','utf8'),context);
     await send('info');
   }
   // Goes to each alarm in turn, as the browser would.

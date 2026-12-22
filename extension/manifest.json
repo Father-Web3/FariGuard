@@ -40,11 +40,14 @@
       "engine.js",
       "syntax.js",
       "layout.js",
+      "scriptlets.js",
       "rules.js",
       "feeds.js",
       "backup.js",
       "dns.js",
       "cosmetics.js",
+      "page-fixes.js",
+      "fixes.js",
       "background.js"
     ],
     "persistent": true

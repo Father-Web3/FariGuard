@@ -1,0 +1,178 @@
+'use strict';
+// Scriptlets in both builds: which filters are read, and what each function
+// does. tests/browser/scriptlets.py has them on real pages.
+const test=require('node:test'), assert=require('node:assert/strict'), fs=require('node:fs'), vm=require('node:vm');
+const root=folder=>require('node:path').join(__dirname,'..',folder)+'/';
+const folders=['extension','chromium/src'], file=(folder,name)=>fs.readFileSync(root(folder)+name,'utf8');
+
+test('both builds have the same functions and read the same filters',()=>{
+  for(const name of ['scriptlets.js','page-fixes.js']) assert.equal(file(folders[0],name),file(folders[1],name));
+  assert.ok(!/\beval\b\s*\(|new Function|\bimport\(|new RegExp|insertAdjacent|innerHTML|document\.write\(/.test(file(folders[0],'page-fixes.js')),'nothing in it runs text');
+  assert.ok(!/new RegExp|\beval\(|new Function/.test(file(folders[0],'scriptlets.js')));
+});
+
+for(const folder of folders) {
+  const load=name=>require(root(folder)+name);
+  global.FilterSyntax=load('syntax.js');global.FariLayout=load('layout.js');
+  FilterSyntax.installSuffixes(file(folder,'public_suffix_list.dat'));
+  const Filters=load('rules.js'), Scriptlets=load('scriptlets.js');
+  const read=text=>Scriptlets.parse('+js('+text+')',{valid:s=>!/[{}]/.test(s)});
+  const of=(lists,site='news.test')=>Filters.compile(typeof lists==='string'?{Personal:lists}:lists).scripts(site);
+
+  test(folder+': values that fit',()=>{
+    for(const [text,job] of [
+      ['set-cookie, cookie_consent, rejected',['cookie','cookie_consent','rejected',{}]],
+      ['set-cookie.js, a, 1, , reload, 1',['cookie','a','1',{reload:true}]],
+      ['set-cookie, a, 1, /, .news.test',['cookie','a','1',{domain:'news.test'}]],
+      ['set-cookie, page_language, 1',['cookie','page_language','1',{}]],['set-cookie, cookie_terms_accepted, 1',['cookie','cookie_terms_accepted','1',{}]],
+      ['set-cookie-reload, a, true, none',['cookie','a','true',{here:true,reload:true}]],
+      ['set-local-storage-item, a:b, emptyObj',['note','local','a:b','{}']],
+      ['set-local-storage-item, a,',['note','local','a','']],
+      ['set-session-storage-item, a, 12',['note','session','a','12']],
+      ['set, window.a.b, noopFunc',['set',['a','b'],['f']]],
+      ["set-constant, a, ''",['set',['a'],['v','']]],
+      ['acis, $, adblock',['stopScript',['$'],{any:[[false,false,['adblock'],[]]]}]],
+      ['aopr, Object.prototype.adv',['stopUse','read',['Object','prototype','adv']]],
+      ['nostif, , 3000',['stopTimer','setTimeout',null,[3000,false]]],
+      ['nostif, !own, !100',['stopTimer','setTimeout',{not:true,any:[[false,false,['own'],[]]]},[100,true]]],
+      ['nano-sib, tick, *, 0.02',['fastTimer','setInterval',{any:[[false,false,['tick'],[]]]},null,0.02]],
+      ['aeld, /^(?:click|copy)$/',['stopListener',['click','copy'],null]],
+      ['aeld, , a\\,b',['stopListener',[],{any:[[false,false,['a,b'],[]]]}]],
+      ['prevent-fetch, ads.test method:HEAD mode:no-cors, , opaque',['answer','fetch',{url:{any:[[false,false,['ads.test'],[]]]},method:'HEAD',mode:'no-cors'},'','opaque']],
+      ['no-xhr-if, /^https:\\/\\/a\\.test.*x|two$/i',['answer','xhr',{url:{fold:true,any:[[true,false,['https://a.test','x'],[false]],[false,true,['two'],[]]]}},'','']],
+      ['nowoif',['stopWindow',null,false]],['nowoif, !own, 10',['stopWindow',{not:true,any:[[false,false,['own'],[]]]},true]],
+      ['json-prune, ads.[].url *.x, ads',['prune',[['ads','[]','url'],['*','x']],[['ads']]]],
+      ['rmnt, script, adblock',['clearText','script',{any:[[false,false,['adblock'],[]]]}]]
+    ]) assert.deepEqual(read(text)?.job,job,text);
+    assert.deepEqual(read('rc, a|b, body, stay').task,{mutation:'class',key:'a|b',selector:'body'});
+    assert.deepEqual(read('ra, onclick').task,{mutation:'attr',key:'onclick',selector:'[onclick]'});
+  });
+
+  test(folder+': everything else is refused',()=>{
+    for(const text of ['','eval, alert(1)','trusted-set-cookie, a, b','constructor, a','noeval','href-sanitizer, a, ?url','set-attr, a, href, x',
+      'set-cookie','set-cookie, a','set-cookie, a, hello','set-cookie, a, 12345','set-cookie, a, x; domain=b','set-cookie, a b, 1','set-cookie, a=b, 1','set-cookie, a;b, 1',
+      'set-cookie, session_id, 1','set-cookie, XSRF-TOKEN, 1','set-cookie, __Host-a, 1','set-cookie, sid, 1','set-cookie, over18, 1','set-cookie, ageVerified, true','set-cookie, age_gate, 1','set-cookie, _ageVerified, 1','set-local-storage-item, isAnAdult, true','set-cookie, terms-accepted, 1','set-local-storage-item, c_tos, 1','set-cookie, a, 1, /own','set-cookie, a, 1, , domain, b/c','set-cookie, a, 1, , reload','set-cookie, a, 1, , other, 1',
+      'set-local-storage-item, a, $remove$','set-local-storage-item, authToken, true','set-local-storage-item, /a/, true','set-local-storage-item, a, <b>','set-local-storage-item, a, 1, x',
+      'set, a, hello','set, a','set, a.__proto__.b, true','set, a.constructor, true','set, Object.prototype.a, true','set, navigator.webdriver, false','set, document.cookie, true','set, document.domain, 1','set, location, 1',
+      'set, crypto.subtle, undefined','set, fetch, noopFunc','set, DOMPurify.isSupported, false','set, app.csrfToken, 1','set, a[0], 1','set, a(), 1','set, a, 1, 2','set, trustedTypes, undefined',
+      'acs, a b, x','acs, document.write','acs, a, /(b/','acs, a, /[ab]{3}cde/','acs, a, x, y, z','aopr','aopr, a, b','aopr, crypto.subtle','aost, a','nostif','nostif, a, b','nostif, , ','nano-stb, , 100','nano-stb, tick, *, 50','nano-stb, tick, *, 0',
+      'aeld','aeld, a b','prevent-fetch','prevent-fetch, a','prevent-fetch, *','prevent-fetch, /.*/','prevent-fetch, method:POST','prevent-fetch, ads.test, <script>','prevent-fetch, body:x','no-xhr-if, ads.test, , other',
+      'nowoif, 0','nowoif, a, https://b.test','nowoif, own, 10, blank','json-prune','json-prune, *','json-prune, $.a[?(@.b)]','rmnt, script','rmnt, div, abc','rmnt, script, ab',
+      'ra, integrity, script','ra, sandbox, iframe','ra, nonce','ra, action, form','ra, value, input','rc','rc, a b','rc, a, div{}','ra, onclick, a, x']) assert.equal(read(text),undefined,text);
+    assert.equal(Scriptlets.parse('+js(set-cookie, a, 1) x'),undefined);
+    assert.equal(Scriptlets.parse('+js()'),undefined);
+  });
+
+  test(folder+': only for named sites, and never from a list added by link',()=>{
+    const line='##+js(set-cookie, a, 1)';
+    assert.equal(of(line),null);assert.equal(of('~other.test'+line),null);assert.equal(of('test'+line),null);
+    assert.deepEqual(of('news.test'+line),{site:[['cookie','a','1',{}]],page:[],tasks:[]});
+    assert.ok(of('news.test'+line,'www.news.test'));assert.equal(of('www.news.test'+line),null);
+    assert.ok(of('news.test,~old.news.test'+line));assert.equal(of('news.test,~old.news.test'+line,'old.news.test'),null);
+    assert.ok(of('news.*'+line,'news.com'));assert.equal(of('news.*'+line,'news.unknown'),null);
+    assert.ok(of({AdGuardCookies:'news.test'+line}));assert.equal(of({Link1:'news.test'+line}),null);
+    const {stats}=Filters.compile({Link1:'news.test'+line,Personal:'news.test'+line+'\nnews.test##+js(other, 1)\n'+line});
+    assert.equal(stats.Link1.skipped,1);assert.equal(stats.Personal.cosmetic,1);assert.equal(stats.Personal.skipped,2);assert.equal(stats.Personal.network,0);assert.equal(stats.Personal.networkSkipped,0);
+    // It is neither a hiding filter nor a request filter.
+    const index=Filters.compile({Personal:'news.test'+line});
+    assert.deepEqual(index.styles('news.test').hide,[]);assert.equal(index.styles('news.test').tasks,undefined);
+  });
+
+  test(folder+': exceptions',()=>{
+    const two='news.test##+js(set-cookie, a, 1)\nnews.test##+js(acs, $, adblock)\nnews.test##+js(rc, x, body)\n';
+    const left=(more,site)=>{const s=of(two+more,site);return s && [s.site.length,s.page.length,s.tasks.length].join('');};
+    assert.equal(left(''),'111');
+    assert.equal(left('news.test#@#+js(set-cookie, a, 1)'),'011');
+    assert.equal(left('news.test#@#+js(set-cookie.js,a,1)'),'011','spaces and .js make no difference');
+    assert.equal(left('news.test#@#+js(abort-current-inline-script, $, adblock)'),'101','another name of the same function');
+    assert.equal(left('news.test#@#+js(set-cookie, a, 0)'),'111');
+    assert.equal(left('news.test#@#+js()'),null);assert.equal(left('#@#+js()'),null);assert.equal(left('#@#+js(rc, x, body)'),'110');
+    assert.equal(left('www.news.test#@#+js()'),'111');assert.equal(left('www.news.test#@#+js()','www.news.test'),null);
+    assert.equal(left('@@||news.test^$generichide\n#@#+js()'),null);
+    // These are about hiding.
+    for(const kind of ['elemhide','specifichide','generichide']) assert.equal(left('@@||news.test^$'+kind),'111',kind);
+    assert.equal(of({AdGuardBase:two,Link1:'news.test#@#+js()'}),null);
+  });
+
+  test(folder+': limits for one site, in one list and in all',()=>{
+    const many=n=>Array.from({length:n},(_,i)=>'news.test##+js(set-cookie, a'+i+'x, 1)').join('\n');
+    assert.equal(of(many(100)).site.length,40);
+    const {stats}=Filters.compile({Personal:many(100)});
+    assert.equal(stats.Personal.limited,60);
+    assert.equal(of({A:many(40),B:many(80).split('\n').slice(40).join('\n')}).site.length,60);
+    assert.ok(Filters.compile({Personal:many(100)+'\nnews.test##.ad'}).styles('news.test').hide.includes('.ad'),'hiding filters have their own limit');
+  });
+
+  test(folder+': the prepared lists give the same',()=>{
+    const lists={Personal:'news.test##+js(set-cookie, a, 1)\nnews.*#@#+js(acs, $, adblock)',AdGuardBase:'news.test,b.test##+js(acs, $, adblock)\nb.test##+js(rc, x)'};
+    const now=Filters.compile(lists), then=Filters.load(Filters.prepare(lists),now.stats);
+    for(const site of ['news.test','b.test','c.test']) assert.deepEqual(then.scripts(site),now.scripts(site));
+    assert.deepEqual(then.styles('b.test'),now.styles('b.test'));
+  });
+}
+
+// What the functions do that a page can't show easily.
+const PageFixes=require('../extension/page-fixes.js');
+function world(extra={}) {
+  const cookies=new Map(), context=vm.createContext({console,URL,Event,EventTarget,setTimeout,clearTimeout,setInterval,clearInterval,Response,Request,Headers,...extra});
+  vm.runInContext(`globalThis.window=globalThis;globalThis.location={hostname:'news.test',protocol:'https:'};
+    globalThis.addEventListener=()=>{};globalThis.document={currentScript:null,addEventListener() {}};`,context);
+  Object.defineProperty(context.document,'cookie',{get:()=>[...cookies].map(([k,v])=>k+'='+v).join('; '),set:v=>{const [,k,x]=/^([^=]+)=([^;]*)/.exec(v);cookies.set(k,x);context.last=v;}});
+  const run=(part,...jobs)=>vm.runInContext('('+PageFixes[part]+')',context)('news.test',jobs);
+  return {context,cookies,run,js:code=>vm.runInContext(code,context)};
+}
+
+test('a cookie is an answer for this browser session, and never replaces what the site saved',()=>{
+  const {context,cookies,run}=world();
+  run('site',['cookie','a','1',{}]);assert.equal(context.last,'a=1; path=/; SameSite=Lax; Secure');
+  cookies.set('b','true');run('site',['cookie','b','false',{}]);assert.equal(cookies.get('b'),'false');
+  cookies.set('c','eyJhbGciOi.own.value');run('site',['cookie','c','1',{}]);assert.equal(cookies.get('c'),'eyJhbGciOi.own.value');
+  run('site',['cookie','d','1',{domain:'other.test'}]);assert.ok(!cookies.has('d'));
+});
+test('a page is loaded again only for a cookie that is new and was taken',()=>{
+  const sent=[], {cookies,run}=world({chrome:{runtime:{sendMessage:async m=>{sent.push(m.action);}}}});
+  run('site',['cookie','a','1',{reload:true}]);assert.deepEqual(sent,['again']);
+  run('site',['cookie','a','1',{reload:true}]);assert.equal(sent.length,1);
+  cookies.set=()=>{};run('site',['cookie','b','1',{reload:true}]);assert.equal(sent.length,1);
+});
+test('a note in the site’s storage replaces only another such word',()=>{
+  const kept=new Map([['long','{"theme":"dark"}'],['word','unset']]);
+  const {run}=world({localStorage:{getItem:k=>kept.get(k)??null,setItem:(k,v)=>kept.set(k,v)}});
+  for(const name of ['long','word','new']) run('site',['note','local',name,'true']);
+  assert.deepEqual([...kept],[['long','{"theme":"dark"}'],['word','true'],['new','true']]);
+});
+test('nothing happens on another site, and one function that fails stops no other',()=>{
+  const {run,js,context}=world();
+  js("location.hostname='other.test'");run('page',['set',['a'],['v',1]]);assert.equal(js('typeof a'),'undefined');
+  js("location.hostname='news.test'");
+  run('page',['unknown',1],['set',null,null],['stopUse','read',[]],['set',['a'],['v',1]]);assert.equal(js('a'),1);assert.ok(context);
+});
+test('constants wait for their owner and stay',()=>{
+  const {run,js}=world();
+  run('page',['set',['app','ads','on'],['v',false]],['set',['app','user'],['v',null]],['set',['wall'],['f',false]],['set',['list'],['a']]);
+  assert.equal(js('app={ads:{on:true,other:1}};[app.ads.on,app.ads.other,app.user].join()'),'false,1,');
+  assert.equal(js('app.ads.on=true;app.ads={on:true};app.ads.on'),false);
+  assert.equal(js('wall=()=>1;wall()'),false);assert.equal(js('list===list && Array.isArray(list)'),true);
+  // What the browser provides stays.
+  run('page',['set',['Math'],['v',null]],['set',['encodeURI'],['f']],['set',['Promise','prototype','then'],['f']]);assert.equal(js('Math.max(1,2)+encodeURI("a")+typeof Promise.resolve().then(()=>1)'),'2aobject');
+});
+test('a stopped script stops where it uses the name, and others go on',()=>{
+  const {run,js,context}=world();
+  run('page',['stopScript',['spy'],{any:[[false,false,['adwall'],[]]]}],['stopUse','read',['trap','x']]);
+  context.document.currentScript={textContent:'has adwall inside'};assert.throws(()=>js('spy'),/ReferenceError|Error/);
+  context.document.currentScript={textContent:'fine'};assert.equal(js('spy=3;spy'),3);
+  assert.throws(()=>js('trap={x:1};trap.x'));assert.equal(js('trap.y=2;trap.y'),2);
+});
+test('text conditions: order, line ends, start, end, case and not',()=>{
+  const Scriptlets=require('../extension/scriptlets.js');
+  const stops=(text,source)=>{
+    const seen=[], w=world({setTimeout:f=>{seen.push(String(f));return 1;}});
+    w.run('page',Scriptlets.parse('+js(nostif, '+text+')').job);
+    w.context.source=source;w.js('setTimeout({toString:()=>1} && source)');
+    return seen[0]!==source;
+  };
+  assert.ok(stops('ab','xaby'));assert.ok(!stops('ab','xaBy'));assert.ok(stops('/AB/i','xaby'));
+  assert.ok(stops('/a.*b/','a--b'));assert.ok(!stops('/a.*b/','a\nb'));assert.ok(stops('/a[\\s\\S]*b/','a\nb'));assert.ok(stops('/a.*b/','a\na-b'));
+  assert.ok(!stops('/a.*b/','b-a'));assert.ok(stops('/^ab/','abc'));assert.ok(!stops('/^bc/','abc'));assert.ok(stops('/bc$/','abcbc'));assert.ok(!stops('/ab$/','abc'));
+  assert.ok(stops('!zz','ab'));assert.ok(!stops('!ab','ab'));
+});
