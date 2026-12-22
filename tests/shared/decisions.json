@@ -106,6 +106,28 @@
   {"url": "https://cdn.plain.test/two/three/x", "type": "xmlhttprequest", "expect": "block"},
   {"url": "https://cdn.plain.test/two-three/x", "type": "xmlhttprequest", "expect": "allow"}
 ]},
+{"name": "addresses that end in ? or #", "filters": ["||lone.test/asks.js?", "||lone.test/ends.js|", "||lone.test/both.js?|", "||lone.test/apart^|", "||lone.test/hash.js#", "/bare-asks.js?", "/bare-ends.js|",
+  "||lone.test/ok/", "@@||lone.test/ok/asks.js?", "@@||lone.test/ok/ends.js|"], "requests": [
+  {"url": "https://cdn.lone.test/asks.js", "type": "script", "expect": "allow"},
+  {"url": "https://cdn.lone.test/asks.js?v=1", "type": "script", "expect": "block"},
+  {"url": "https://cdn.lone.test/asks.js?", "type": "script", "expect": "block"},
+  {"url": "https://cdn.lone.test/asks.js??", "type": "script", "expect": "block"},
+  {"url": "https://cdn.lone.test/asks.js?#top", "type": "script", "expect": "block"},
+  {"url": "https://cdn.lone.test/ends.js", "type": "script", "expect": "block"},
+  {"url": "https://cdn.lone.test/ends.js?v=1", "type": "script", "expect": "allow"},
+  {"url": "https://cdn.lone.test/ends.js?", "type": "script", "expect": "allow"},
+  {"url": "https://cdn.lone.test/ends.js#", "type": "script", "expect": "allow"},
+  {"url": "https://cdn.lone.test/ends.js#top", "type": "script", "expect": "allow"},
+  {"url": "https://cdn.lone.test/both.js?", "type": "script", "expect": "block"},
+  {"url": "https://cdn.lone.test/both.js??", "type": "script", "expect": "allow"},
+  {"url": "https://cdn.lone.test/apart", "type": "image", "expect": "block"},
+  {"url": "https://cdn.lone.test/apart?", "type": "image", "expect": "block"},
+  {"url": "https://cdn.lone.test/hash.js#top", "type": "script", "expect": "block"},
+  {"url": "https://cdn.plain.test/bare-asks.js?", "type": "script", "expect": "block"},
+  {"url": "https://cdn.plain.test/bare-ends.js?", "type": "script", "expect": "allow"},
+  {"url": "https://cdn.lone.test/ok/asks.js?", "type": "script", "expect": "allow"},
+  {"url": "https://cdn.lone.test/ok/ends.js?", "type": "script", "expect": "block"}
+]},
 {"name": "types and sites", "filters": ["||types.test^$script,image", "||nottypes.test^$~stylesheet", "||frames.test^$subdocument", "||sockets.test^$websocket", "||pings.test^$ping",
   "||pop.test^$popup", "||everything.test^$all", "||scoped.test^$domain=news.test|~sub.news.test", "||away.test^$domain=~news.test", "||ending.test^$domain=news.*",
   "||ads.*.glob.test^", "-ad-place/$to=place.test", "*$script,domain=only.test,denyallow=ok.test"], "requests": [
