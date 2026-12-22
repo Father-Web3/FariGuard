@@ -64,7 +64,7 @@ def anyway(fox, host):
 
 with Fox(PAGES) as fox:
     print('Firefox', fox.version)
-    fox.open('settings.html', active=False)
+    fox.open('settings.html#lists', active=False)
     fox.pages[LISTS['Georgian'][1]] = copy(fox.package, 'Georgian', 'today') + ''.join(f'||{h}^$document\n' for h in BROAD)
     print('Settings says:', update(fox))
     opened = {host: visit(fox, host) for host in [*BROAD.values(), 'gov.ge']}

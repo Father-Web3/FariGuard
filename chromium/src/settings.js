@@ -14,7 +14,8 @@ const note=text=>{
 const panes=[...document.querySelectorAll('.pane')];
 const links=[...document.querySelectorAll('.sidebar nav a')];
 // What takes time or comes late in a section is drawn when that section is
-// open: the filter lists, the rules in use, the saved sites, private windows. Until then the newest drawing waits here.
+// open: the filter lists, the rules in use, the saved sites, private windows. Until
+// then the newest drawing waits here.
 const undrawn={};
 let section;
 function draw(name,work) {

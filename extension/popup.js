@@ -97,7 +97,7 @@ async function change(action,extra) {
 // Fix this site is drawn when it is opened. causes.js loads after this file,
 // because nothing before that needs it.
 let fix;
-const parsed=document.readyState==='loading'?new Promise(done=>document.addEventListener('DOMContentLoaded',done,{once:true})):Promise.resolve();
+const parsed=new Promise(done=>document.addEventListener('DOMContentLoaded',done,{once:true}));
 function view(repair) {
   if(repair) {parsed.then(fix).catch(e=>message(Lang.said(e.message)));fix=undefined;}
   $('protect').setAttribute('aria-pressed',String(!repair));$('repair').setAttribute('aria-pressed',String(repair));

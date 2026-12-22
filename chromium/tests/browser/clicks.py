@@ -53,7 +53,10 @@ with Chrome(pages, change=change, storage=storage) as chrome:
         page = chrome.tab(f'http://{site}.test/')
         page.wait_for_timeout(300)
         shown = chrome.popup(f'http://{site}.test/')
-        shown.wait_for_function(f"!document.getElementById('sitePanel').hidden && !!({button})")
+        shown.wait_for_selector('#sitePanel')
+        if 'saved' in button:
+            shown.click('#repair')
+        chrome.until(lambda: shown.evaluate(f'!!({button})'))
         page.bring_to_front()  # the popup only changes the page in front
         twice(shown, button)
         page.wait_for_timeout(1500)
