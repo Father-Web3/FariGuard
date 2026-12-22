@@ -21,7 +21,11 @@ CASES = [
     ('news.test', 'd1x7.cloudfront.net/v2/sp.js', False),
     ('news.test', 'd1x7.cloudfront.net/lib/v2/trk.js?x=1', False),
     ('news.test', 'd1x7.cloudfront.net/v2/sp.js?x=1', True),
-    ('news.test', 'd1x7.cloudfront.net/v2/app.js', True)]
+    ('news.test', 'd1x7.cloudfront.net/v2/app.js', True),
+    # ||umami.*/script.js| and ||minero-proxy-*.sh^, other places for the *.
+    ('news.test', 'umami.shop.test/stats/script.js', False),
+    ('news.test', 'myumami.shop.test/stats/script.js', True),
+    ('news.test', 'minero-proxy-01.now.sh/x.js', False)]
 POPUPS = {'casinobet.com/land/?a=1&click_id=5': False, 'casinobet.com/land/?a=1': True}
 LOAD = '''address=>new Promise(done=>{const s=document.createElement('script');
   s.onload=()=>done(true);s.onerror=()=>done(false);s.src='https://'+address;document.head.append(s);})'''

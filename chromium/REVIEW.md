@@ -68,7 +68,7 @@ The service worker handles what rules can't: element hiding (`scripting.insertCS
 ## Where to look hardest
 
 1. **`sync()` in `background.js`.** Slot bookkeeping, the budget check, falling back to packaged EasyList or EasyPrivacy when downloads don't fit, reconciling with Chrome's live rules, and the order of the rule-set switch-over. `save()` and `commit()` bring back the previous settings and rules when Chrome refuses them or they can't be saved. `sync()` records what it is about to change as unknown before it touches Chrome's rules, and trusts a recorded list only while Chrome holds as many of its rules as were put in.
-2. **Rule conversion in `dnr.js` (`fromFilter`).** urlFilter is the filter's own pattern, with `||*` and `|*` trimmed. Plain `||domain^` filters merge into one rule per option set. Skipped: `.*` entity domains, other wildcards in a host (`||host*/path` goes to Chrome as it is), pop-up-only filters (the worker handles those). `$all` becomes one subresource rule plus one page rule.
+2. **Rule conversion in `dnr.js` (`fromFilter`).** urlFilter is the filter's own pattern, with `||*` and `|*` trimmed. Plain `||domain^` filters merge into one rule per option set. A `*` in a host goes to Chrome as it is written. Skipped: sites under any ending (`domain=name.*`), pop-up-only filters (the worker handles those). `$all` becomes one subresource rule plus one page rule.
 3. **Lists added by link (`feeds.js`: `linkAddress`, `readLink`, `edit` → `addLink`).** HTTPS only, no credentials in the URL, the address after any redirects must still be HTTPS, 8 MB cap, up to 10 lists. A download must look like an Adblock-style list (`[Adblock` header or `! Title:` style lines), or be at least 90% hosts or domain lines. Those become `||domain^`. A web page or loose text is refused, because single words would otherwise become match-anywhere URL patterns. The lists are data only: scriptlets and JavaScript are never run.
 4. **`compat.js`.** Listener wrapping, `this` binding, and errors returned as `{error}`.
 5. **Permissions.** `declarativeNetRequest`, `storage`, `unlimitedStorage`, `alarms`, `webNavigation`, `webRequest` (observe only), `scripting`, host access to all sites. No `tabs` (host access covers `tab.url`), no `declarativeNetRequestFeedback`. Justifications are in `chromium/STORE.md`.
@@ -82,7 +82,7 @@ Differences in what happens to a request are listed in [`tests/shared/decisions.
 - In a private window a known malware site stops at the browser's own error page. With `incognito: spanning`, Chromium doesn't show extension pages there.
 - HaGeZi and the built-in ad domains also block first-party requests from the same host. Firefox exempts a page's own exact host.
 - Inside a frame, `domain=` and first or third party mean the frame. On Firefox they mean the page in the address bar.
-- A filter for sites or hosts under any ending (`domain=name.*`, `||ads.*.host^`) is skipped, because Chrome has no condition for it.
+- A filter for sites under any ending (`domain=name.*`) is skipped, because Chrome has no condition for it.
 - When a filter that blocks and one that asks for an empty copy (`redirect=noopjs`) both match, Chrome uses the copy. Firefox uses whichever comes first.
 - The known tag scripts are swapped for local stand-ins even when the list that blocks them is off. Firefox then lets them load.
 - Fix this site shows a best match, because Chrome doesn't say which filter it used. Firefox shows the filter that decided. See [Changes in 0.5.0](#changes-in-050).
@@ -141,7 +141,7 @@ Every finding from the pre-release review was reproduced in Chrome 158 first, th
 | P2 12 | A blank pop-up can navigate before a waking worker records it. | The check runs after startup, behind the handler that records it. |
 | P2 13 | A list link redirecting to http sends one plain-http request. | A session rule upgrades the extension's own `http://` requests to HTTPS before they leave. Pages are untouched. Check: the extension's own fetch of an http address never uses http. |
 | P2 14 | EasyList and EasyPrivacy share rules in the build. | Each packaged list compiles on its own. |
-| P2 15 | `\|\|mykadri.*/preroll/` is skipped. | `\|\|name.*/path` filters become a small regular expression for any top-level domain. That covers 81 rules in EasyList and EasyPrivacy as well as the Georgian one. Check: the preroll script is blocked. |
+| P2 15 | `\|\|mykadri.*/preroll/` is skipped. | `\|\|name.*/path` filters become a small regular expression for any top-level domain. That covers 81 rules in EasyList and EasyPrivacy as well as the Georgian one. Check: the preroll script is blocked. Later replaced: Chrome gets the filter as it is written. |
 | P2 16 | Messages and small errors. | The limit message names what went over. The initial limit is 28,500. The docstring is fixed. |
 | Speed | Cold wake re-reads everything. | The build writes the element-hiding and pop-up lines of the packaged lists to `cosmetic/`, and the worker reads the packaged HaGeZi list with a plain split, which the build checks against the full parser. The worker no longer injects the stylesheet twice when the page asks first. |
 
@@ -159,7 +159,7 @@ Each finding was reproduced first: 15 of the new checks in `chrome.py` fail on t
 | P2. Unreadable storage counts as a fresh install. | Nothing is saved, scheduled, downloaded or synced until a read works. Retries at startup, on every message and by alarm. | `worker.test.js`. |
 | P2. A filter that couldn't be saved stays active. | Saving is part of the rollback. | A failure at every single write, once and lasting, then a restart. |
 | P2. Private windows show an error instead of the warning. | Documented in Settings and the privacy policy. The visit is still stopped. | |
-| P2. Case, host wildcards and excluded entity domains. | `matchCase` reaches the rule, `\|\|ad*.example.com` becomes a small regular expression, and a filter with an exclusion Chrome can't express is skipped. | `dnr.test.js` compares rules with addresses. |
+| P2. Case, host wildcards and excluded entity domains. | `matchCase` reaches the rule, `\|\|ad*.example.com` becomes a small regular expression (later replaced: Chrome gets it as it is written), and a filter with an exclusion Chrome can't express is skipped. | `dnr.test.js` compares rules with addresses. |
 | P2. `! Title:` changes what a host list means. | A bare host name in a linked list becomes `\|\|host^`, unless the list declares Adblock syntax. | `dnr.test.js`. |
 | P2. The popup shows another window's site. | Only Android looks at other windows. | A popup window in `chrome.py`. |
 | P2. Rule count and list counts go stale. Every unexplained block is called a filter list. | Counts follow each reply and drop removed lists. The reason reads "Filter list, or another extension". | `chrome.py`, `worker.test.js`. |

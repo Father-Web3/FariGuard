@@ -80,7 +80,8 @@ def site(tmp):
 <script src="https://cdn.linked-list.test/linked.js"></script>
 <script src="https://cdn.fresh-easylist.test/fresh.js"></script>
 <script src="https://www.mykadri.tv/preroll/ad.js"></script>
-<script src="https://mykadri.unrelated.test/preroll/unrelated.js"></script>
+<script src="https://mykadri.elsewhere.test/v2/preroll/deeper.js"></script>
+<script src="https://notmykadri.test/preroll/unrelated.js"></script>
 <script src="https://star-entity.test/custompath/foo.js"></script>
 <a id="pop" href="https://allpopup.test/" target="_blank">open</a>''')
     (www / 'service.html').write_text('''<!doctype html><title>Service</title>
@@ -107,6 +108,8 @@ add(0,30);</script>''')
     (www / 'prebid.js').write_text('window.prebidLoaded=1;')
     (www / 'preroll').mkdir()
     (www / 'preroll' / 'ad.js').write_text('window.prerollLoaded=1;')
+    (www / 'v2' / 'preroll').mkdir(parents=True)
+    (www / 'v2' / 'preroll' / 'deeper.js').write_text('window.deeperPrerollLoaded=1;')
     (www / 'preroll' / 'unrelated.js').write_text('window.unrelatedPrerollLoaded=1;')
     (www / 'custompath').mkdir()
     (www / 'custompath' / 'foo.js').write_text('window.starEntityLoaded=1;')
@@ -640,7 +643,8 @@ def main():
         check(not loaded('adLoaded'), 'ad script blocked (doubleclick)')
         check(not loaded('trackerLoaded'), 'tracker blocked (google-analytics)')
         check(not loaded('prerollLoaded'), 'a ||name.*/path filter blocks (Georgian preroll rule)')
-        check(loaded('unrelatedPrerollLoaded'), 'a ||name.*/path filter does not match an unrelated parent domain')
+        check(not loaded('deeperPrerollLoaded'), 'a ||name.*/path filter covers more of the host name and deeper folders')
+        check(loaded('unrelatedPrerollLoaded'), 'a ||name.*/path filter does not match a name that only ends alike')
         check(page.evaluate('getComputedStyle(document.getElementById("banner")).display') == 'none', 'ad container hidden')
         check(page.evaluate('getComputedStyle(document.getElementById("text")).display') != 'none', 'page text stays visible')
         tid = tab_id('https://news.test/')
