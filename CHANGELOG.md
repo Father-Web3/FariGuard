@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.3 · Unreleased
+## 0.4.3 · December 22, 2026
 
 - **Faster start.** Firefox holds the first pages until Fari Guard is ready, and compiling every filter list took most of that time. The compiled lists are now prepared in the background and saved after each change, so the next start reads them back. The first start after an install or update still compiles them.
 - **Add a filter list by link.** Settings → Filter lists takes an HTTPS link to an Adblock-style list, a hosts file or a domain list, up to 10 of them, as the Chrome and Edge build already did. Added lists update with the daily check. If a link redirects, every step stays on HTTPS.
