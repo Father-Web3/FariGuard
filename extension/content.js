@@ -215,12 +215,14 @@
       observer.observe(document,{childList:true,subtree:true,characterData:!!textRules.length,
         attributes:true,attributeFilter:[...attributes]});
     }
-    window.addEventListener('pagehide',()=>{
+    // The browser's own events only, not ones the page makes.
+    window.addEventListener('pagehide',event=>{
+      if(!event.isTrusted) return;
       clearTimeout(timer);clearTimeout(rest);
       timer=rest=undefined;
       observer.disconnect();
     });
-    window.addEventListener('pageshow',event=>{if(event.persisted) start();});
+    window.addEventListener('pageshow',event=>{if(event.isTrusted && event.persisted) start();});
     start();
   }
   // In a new tab that Fari Guard follows, for a moment, in case it goes on to
@@ -331,7 +333,6 @@
       } catch(e) {tell('Something went wrong: '+e.message);}
     };
     const click=e=>{
-      if(!e.isTrusted) return;
       if(touch && e.target===host) {
         e.preventDefault();e.stopImmediatePropagation();
         const on=e.detail?root.elementFromPoint(e.clientX,e.clientY):root.activeElement;
@@ -348,7 +349,9 @@
     };
     const scroll=()=>{if(chosen) show(chosen);};
     const key=e=>{if(e.key==='Escape'){e.preventDefault();stop();}};
-    const handlers=[['mousemove',move],['click',click],['keydown',key],['pagehide',stop],['scroll',scroll]];
+    // What the person or the browser does, not events the page makes.
+    const handlers=[['mousemove',move],['click',click],['keydown',key],['pagehide',stop],['scroll',scroll]]
+      .map(([type,fn])=>[type,e=>{if(e.isTrusted) fn(e);}]);
     for(const [type,fn] of handlers) window.addEventListener(type,fn,true);
   }
   browser.runtime.onMessage.addListener(m=>{

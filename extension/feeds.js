@@ -232,12 +232,17 @@ const Feeds=(()=>{
   // Neither Fari List nor the malware list can put the warning page on them, or
   // on a public suffix such as com.ge. A line for one address below them, such
   // as fake.sites.google.com, still counts. The same in both builds.
+  // The last two rows are where people sign in to them, when that is an address
+  // of its own.
   const wellKnown=['google.com','google.ge','youtube.com','facebook.com','instagram.com','whatsapp.com','x.com','tiktok.com','linkedin.com',
     'microsoft.com','live.com','apple.com','icloud.com','amazon.com','paypal.com','yahoo.com','wikipedia.org','github.com','mozilla.org','telegram.org',
-    'gov.ge','gpost.ge','bankofgeorgia.ge','tbcbank.ge','libertybank.ge'];
+    'gov.ge','gpost.ge','bankofgeorgia.ge','tbcbank.ge','libertybank.ge',
+    'accounts.google.com','accounts.youtube.com','login.live.com','login.microsoftonline.com','account.apple.com','appleid.apple.com','idmsa.apple.com',
+    'login.yahoo.com','web.whatsapp.com','web.telegram.org','ibank.bog.ge','account.bog.ge','tbconline.ge'];
   const suffixed=h=>typeof FilterSyntax!=='undefined' && (FilterSyntax.known(h) ||
     FilterSyntax.known('*.'+h.slice(h.indexOf('.')+1)) && !FilterSyntax.known('!'+h));
-  const tooBroad=h=>suffixed(h) || wellKnown.some(k=>k===h || k.endsWith('.'+h));
+  // www. and m. are the same site.
+  const tooBroad=h=>suffixed(h) || wellKnown.some(k=>k===h.replace(/^(?:www|m)\./,'') || k.endsWith('.'+h));
   function readMalware(text) {
     const head=String(text).slice(0,2000);
     const updated=/^# Updated:\s*(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)\s*$/m.exec(head)?.[1];
