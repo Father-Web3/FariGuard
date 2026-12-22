@@ -14,7 +14,7 @@ Text and answers to paste when submitting `FariGuard-chromium.zip`. The same ZIP
 
 **Description:**
 
-> Fari (ფარი) means shield in Georgian. Fari Guard blocks ads, trackers, pop-ups and known malware sites with its own filtering engine. Everything happens on your computer. There's no account, no analytics and no ads.
+> Fari (ფარი) means shield in Georgian. Fari Guard blocks ads, trackers, pop-ups and known malware sites. Everything happens on your computer. There's no account, no analytics and no ads.
 >
 > • Protects from the first page. EasyList, EasyPrivacy, HaGeZi's list of ad and tracker domains and a malware list are built in.
 > • A profile for every site: Balanced, Streaming, Strict, Maximum or Custom, or turn protection off for just that site or a whole domain.

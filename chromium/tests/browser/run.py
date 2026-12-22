@@ -1,8 +1,8 @@
 """Runs the Chrome tests in this folder, a few side by side, each in its own browser.
 
-    python python chromium/tests/browser/run.py                       every test
-    python python chromium/tests/browser/run.py popups lists          only these
-    python python chromium/tests/browser/run.py --package old/unpacked   against another build
+    python chromium/tests/browser/run.py                       every test
+    python chromium/tests/browser/run.py popups lists          only these
+    python chromium/tests/browser/run.py --package old/unpacked   against another build
 
 Each test is a script that prints PASS and FAIL lines and ends with finish().
 Run node chromium/build.js first.

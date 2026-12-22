@@ -62,7 +62,7 @@ Click the shield, then the profile you want. **Apply & reload** turns green when
 | **Custom** | Balanced, plus the request types you tick. |
 | **Off** | Nothing on this site. |
 
-A profile can cover the whole domain, such as every `example.com` site, or just the one you're on. Turning a site **Off** starts with just that site, and asks before covering a whole domain.
+A profile can cover the whole domain, such as every `example.com` site, or just the one you're on. Turning a site **Off** starts with just that site, and covers the whole domain only if you tick that.
 
 ### Fix a page that broke
 
@@ -96,7 +96,7 @@ Fari Guard starts in English. Open **Settings** and pick a language from the men
 
 ## Updates and privacy
 
-- **Lists update once a day.** Fari Guard downloads them from the publishers' own sites: easylist.to, GitHub (HaGeZi and AdGuard's lists), malware-filter.gitlab.io and secure.fanboy.co.nz. A list you add by link downloads from that link. The requests carry no cookies and no page addresses. To contact no one, turn off **Check daily for list updates** under **Settings → Protection**. Every list then stays at the copy it has.
+- **Lists update once a day.** Fari Guard downloads them from the publishers' own sites: easylist.to, GitHub (HaGeZi, Fari List and AdGuard's lists), malware-filter.gitlab.io and secure.fanboy.co.nz. A list you add by link downloads from that link. The requests carry no cookies and no page addresses. To contact no one, turn off **Check daily for list updates** under **Settings → Protection**. Every list then stays at the copy it has.
 - **Nothing leaves your computer.** Fari Guard has no account, analytics or ads, and never sends your browsing history anywhere.
 - **Lists can't run code.** Fari Guard reads filter lists with its own engine. Rules that would run code on a page are skipped.
 

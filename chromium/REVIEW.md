@@ -13,11 +13,11 @@ cd FariGuard
 node chromium/build.js     # Node 18+, no dependencies
 ```
 
-The build writes `chromium/dist/unpacked/`. To install it, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and pick that folder. The build is deterministic. With 0.6.0, the store package `chromium/dist/FariGuard-chromium.zip` has SHA-256 `c5e538272a37180a0fe22329d5577406f5943e1a35a5e1addd75c5241847c3d0`. The source files check out with LF line endings on every system, so a Windows checkout gives the same bytes.
+The build writes `chromium/dist/unpacked/`. To install it, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and pick that folder. The build is deterministic. It writes the SHA-256 of the store package, `chromium/dist/FariGuard-chromium.zip`, to `chromium/dist/SHA256SUMS`. At a release tag, that is the one published with the release. The source files check out with LF line endings on every system, so a Windows checkout gives the same bytes.
 
 ## Scope
 
-The Chromium build is separate from the Firefox build. Everything is in `chromium/`, plus its workflows and the test cases it shares with Firefox (`tests/shared/decisions.json`). Nothing in `extension/`, `build.py`, `update_lists.py` or the Firefox workflows changes. The Chromium source began as a copy of `extension/`. To see every line that differs from the Firefox files, about 1,800 lines, most of them the service worker, run this from the repository root:
+The Chromium build is separate from the Firefox build. Everything is in `chromium/`, plus its workflow and what it shares with Firefox: the test cases (`tests/shared/`), the release workflow, and `update_lists.py`, which writes the same built-in lists to both builds. The Chromium source began as a copy of `extension/`. To see every line that differs from the Firefox files, most of them in the service worker, run this from the repository root:
 
 ```sh
 for f in background.js blocked.html blocked.js engine.js feeds.js manifest.json popup.html popup.js rules.js settings.html settings.js stand-ins.js syntax.js; do
@@ -27,14 +27,14 @@ done
 
 | File in `chromium/src/` | Compared with Firefox |
 | --- | --- |
-| `background.js` | Rewritten as a service worker (about 1,300 lines). Start here. |
+| `background.js` | Rewritten as a service worker. Start here. |
 | `dnr.js` | New. Turns filters and settings into declarativeNetRequest rules. |
 | `compat.js` | New. `browser.*` from `chrome.*`, including promise replies from `runtime.onMessage`. |
 | `explain.js` | New. Finds the filter behind a blocked request, for Fix this site. |
-| `feeds.js` | +32 −25. A compiler hook, what the worker keeps about a list instead of its text, a few exports. |
+| `feeds.js` | A compiler hook, what the worker keeps about a list instead of its text, a few exports. |
 | `settings.html`, `settings.js` | The rule-budget line, Chrome wording. DNS-alias and redirect switches removed. |
-| `rules.js` | +109 −62. An `onRule` callback in `compile`, one index over several parts (`join`), a check of one filter alone (`fits`). |
-| `stand-ins.js` | +11 −1. `source(key)` writes each stand-in as a file. |
+| `rules.js` | An `onRule` callback in `compile`, one index over several parts (`join`), a check of one filter alone (`fits`). |
+| `stand-ins.js` | `source(key)` writes each stand-in as a file. |
 | `popup.*` | Best matches, inherited profiles, the shim script tag. |
 | `engine.js`, `syntax.js`, `blocked.*` | Small changes: an export, `env_chromium`, prepared suffixes, how the warning page reads the address. |
 | `manifest.json` | Manifest V3. |
@@ -44,7 +44,7 @@ done
 
 Chromium extensions can't cancel requests from JavaScript. Chrome blocks from rules in three layers:
 
-1. **Packaged rule sets** (`build.js` → `rules/*.json`), 13,117 rules on by default: `core` (Fari Guard's built-in ad domains, ad-path regex, 6 stand-in redirects), `easylist` 3,742, `easyprivacy` 9,328, `georgian` (Fari List) 37, `hagezi` (one rule, 91,545 domains), `malware` (one rule, 2,434 hosts). `easylist-documents`, `easyprivacy-documents` and `georgian-documents` hold `$document` rules and are off unless page-visit blocking is on.
+1. **Packaged rule sets** (`build.js` → `rules/*.json`), about 13,000 rules on by default (the build prints the exact numbers): `core` (Fari Guard's built-in ad domains, ad-path regex, 6 stand-in redirects), `easylist`, `easyprivacy`, `georgian` (Fari List), `hagezi` (one rule for all its domains), `malware` (one rule for all its hosts). `easylist-documents`, `easyprivacy-documents` and `georgian-documents` hold `$document` rules and are off unless page-visit blocking is on.
 2. **Dynamic rules**, written by `sync()` in `background.js`. Slot 0 holds the rules made from settings (`Dnr.settings`). Every list that runs as dynamic rules gets its own slot of 100,000 IDs: My filters, optional lists, lists added by link, and newer downloads of EasyList, EasyPrivacy, HaGeZi and the malware list. Each list compiles on its own, with the `$badfilter` lines of the others, so no list's rules depend on which lists come before it. A newer download replaces its packaged set, and new rules go in before the old set turns off. In a full check, removals come from the rules Chrome actually holds (`getDynamicRules`), and every regular expression is checked with `isRegexSupported` before it is added. The budget is 28,500 rules (Chrome allows 30,000; 1,500 stay free), 5,000 redirects and 1,000 regexes.
 3. **Session rules** for one tab: Fix this site trials and Continue anyway on the malware page. One more session rule upgrades Fari Guard's own `http://` requests to HTTPS, so a list link that redirects through plain http never sends anything in the clear.
 
@@ -94,11 +94,11 @@ Differences in what happens to a request are listed in [`tests/shared/decisions.
 ## Build and test
 
 ```sh
-node --test chromium/tests/*.test.js          # 78 unit tests
+node --test chromium/tests/*.test.js          # unit tests
 node chromium/build.js                         # chromium/dist/unpacked/, ZIP, SHA256SUMS
 python3 -m venv .venv && .venv/bin/pip install playwright==1.66.1
 .venv/bin/python -m playwright install chromium
-.venv/bin/python chromium/tests/chrome.py      # 101 checks in a real Chromium
+.venv/bin/python chromium/tests/chrome.py      # checks in a real Chromium
 ```
 
 `chrome.py` checks:
@@ -115,9 +115,9 @@ python3 -m venv .venv && .venv/bin/pip install playwright==1.66.1
 - the worker being stopped and woken, also right after a filter was saved;
 - text filters on a page that keeps loading;
 - two Settings tabs, a save that fails, profiles inherited by subdomains, exact-host exceptions, page visits, the age notice, and the popup in a window without a website;
-- the filter behind each block against the rule Chrome names, the popup with the most likely cause first, and the 181 cases shared with Firefox.
+- the filter behind each block against the rule Chrome names, the popup with the most likely cause first, and the cases shared with Firefox.
 
-All 101 pass in Chrome 145 and in Chromium 159 and 161. The Chromium workflow runs them in Playwright's current Chromium and in Chrome 145, the oldest version the manifest allows.
+It prints a line for each check. The Chromium workflow runs them in Playwright's current Chromium and in Chrome 145, the oldest version the manifest allows, together with the smaller tests in `chromium/tests/browser/`.
 
 To try it by hand, load `chromium/dist/unpacked/` as above. The worker's console is under **Inspect views: service worker** on the extension's card.
 
@@ -163,7 +163,7 @@ Each finding was reproduced first: 15 of the new checks in `chrome.py` fail on t
 | P2. `! Title:` changes what a host list means. | A bare host name in a linked list becomes `\|\|host^`, unless the list declares Adblock syntax. | `dnr.test.js`. |
 | P2. The popup shows another window's site. | Only Android looks at other windows. | A popup window in `chrome.py`. |
 | P2. Rule count and list counts go stale. Every unexplained block is called a filter list. | Counts follow each reply and drop removed lists. The reason reads "Filter list, or another extension". | `chrome.py`, `worker.test.js`. |
-| Release. | `.github/publish-release.sh` tells a missing release or tag (404) from an API error, resolves annotated tags, and checks the tag after publishing. The build checks the malware list with the extension's own reader. | |
+| Release. | `.github/publish-release.sh` tells a missing release or tag (404) from an API error, resolves annotated tags, and checks the tag before publishing, while the release is still a draft, and again after. The build checks the malware list with the extension's own reader. | |
 
 The review's speed ideas are in 0.4.3, below.
 

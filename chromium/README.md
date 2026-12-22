@@ -28,6 +28,7 @@ Use one ad blocker at a time.
 | `tests/dnr.test.js` | Unit tests for the rules and for lists added by link. |
 | `tests/worker.test.js` | The service worker against a stand-in for Chrome: inherited profiles, a save failing at every step, unreadable settings, the filter behind each block. |
 | `tests/shared.test.js` | The [cases both builds must decide the same way](../tests/shared/decisions.json), with the known differences. `tests/model.js` reads rules as Chrome does. |
+| `tests/browser/` | Smaller tests in a real browser. `kit.py` says how to write one, and `run.py` runs them. |
 | `REVIEW.md` | A guide for reviewing this build. |
 | `tests/chrome.py` | Loads the package in a real Chromium and checks blocking, hiding, Fix this site, Off, the malware page, stand-ins, lists by link and the shared cases. |
 
@@ -38,11 +39,12 @@ node --test chromium/tests/*.test.js
 node chromium/build.js
 python3 -m venv .venv && .venv/bin/pip install playwright==1.66.1 && .venv/bin/python -m playwright install chromium
 .venv/bin/python chromium/tests/chrome.py
+.venv/bin/python chromium/tests/browser/run.py
 ```
 
-`chrome.py` serves its made-up sites on free ports of 127.0.0.1. Branded Chrome 137 and later ignores `--load-extension`, so the test uses Playwright's Chromium, or Chrome for Testing with `FARI_CHROME=/path/to/chrome`. The workflows run it twice: in Playwright's current Chromium, and in Chrome 145, the oldest version the manifest allows. When you raise `minimum_chrome_version`, raise `CHROME_OLDEST` in `chromium.yml` and `release.yml` too.
+`chrome.py` serves its made-up sites on free ports of 127.0.0.1. Branded Chrome 137 and later ignores `--load-extension`, so the test uses Playwright's Chromium, or Chrome for Testing with `FARI_CHROME=/path/to/chrome`. `chromium/tests/browser/run.py` runs the smaller tests in that folder, each in its own browser. The workflows run `chrome.py` twice: in Playwright's current Chromium, and in Chrome 145, the oldest version the manifest allows. When you raise `minimum_chrome_version`, raise `CHROME_OLDEST` in `chromium.yml` and `release.yml` too.
 
-[Chromium checks](../.github/workflows/chromium.yml) runs all of this on every pull request that touches `chromium/` or the shared cases.
+[Chromium checks](../.github/workflows/chromium.yml) runs all of this on every pull request.
 
 ## Release
 
