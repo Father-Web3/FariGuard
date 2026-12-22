@@ -15,6 +15,9 @@ const packaged={'light.txt':'# Title: HaGeZi\'s Multi LIGHT\n# Version: 2026.121
   'malware.txt':'# Title: Online Malicious Domains Blocklist\n# Updated: 2026-12-20T00:00:00Z\n# Source: https://urlhaus.abuse.ch/api/\n'+
     ['malware-site.test',...Array.from({length:120},(_,i)=>'m'+i+'.test')].join('\n')+'\n'};
 
+// Chrome's storage returns the keys of every object in alphabetical order.
+const stored=v=>Array.isArray(v)?v.map(stored):v && typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,stored(v[k])])):v;
+
 // One browser profile. start() runs a worker on it; starting again is what
 // happens after Chrome stops an idle worker. quit() closes the browser, which
 // clears storage.session and the session rules.
@@ -40,9 +43,9 @@ function profile() {
           p.reads.push(...[].concat(keys));
           return structuredClone(Object.fromEntries(Object.entries(p.db).filter(([k])=>[].concat(keys).includes(k))));
         },
-        set:async o=>{const keys=Object.keys(o).join();p.writes.push(keys);if(p.hold?.(keys)) return new Promise(()=>{});if(p.failWrite(keys,p.writes.length)) throw Error('disk full');Object.assign(p.db,structuredClone(o));},
+        set:async o=>{const keys=Object.keys(o).join();p.writes.push(keys);if(p.hold?.(keys)) return new Promise(()=>{});if(p.failWrite(keys,p.writes.length)) throw Error('disk full');Object.assign(p.db,stored(structuredClone(o)));},
         remove:async keys=>{for(const k of [].concat(keys)) delete p.db[k];}},
-        session:{get:async()=>structuredClone(p.kept),set:async o=>{Object.assign(p.kept,structuredClone(o));},
+        session:{get:async()=>structuredClone(p.kept),set:async o=>{Object.assign(p.kept,stored(structuredClone(o)));},
           remove:async k=>{delete p.kept[k];}}},
       declarativeNetRequest:{updateDynamicRules:async change=>{p.calls.push('dynamic');await p.slow?.();if(p.refuse?.()) throw Error('refused');return update(p.dynamic)(change);},
         updateSessionRules:update(p.session),
@@ -327,4 +330,23 @@ test('a change cut short in Chrome or in storage is checked by the next worker',
   const again=p.start();await again.send('info');await again.settled();
   assert.equal(snapshot(p),before,'rules follow the saved settings again');
   assert.ok(p.kept.settled);
+});
+
+test('the check at each browser start finds nothing to repair, and never refuses a change',async()=>{
+  const p=profile();p.db.filters=downloaded('||mine.test^');
+  let w=p.start();await w.send('info');await w.settled();
+  await w.send('rules',{custom:'||mine.test^\n||two.test^'});await w.settled();
+  p.quit();p.writes.length=0;
+  w=p.start();await w.send('info');await w.settled();await w.settled();
+  assert.ok(p.files.includes('easylist.txt'),'the saved lists were checked');
+  assert.deepEqual(p.writes.filter(k=>/wake|prepared|filters/.test(k)),[],'and not made again');
+  // When there is something to repair, a change made meanwhile waits.
+  p.quit();p.db.filters={...p.db.filters,custom:'||older-version.test^'};
+  w=p.start();await w.send('info');
+  for(let i=0;i<12;i++) {
+    const r=await w.send('rules',{custom:'||after-'+i+'.test^'});
+    assert.equal(r.error,undefined);assert.equal(r.custom,'||after-'+i+'.test^');
+  }
+  await w.settled();
+  assert.ok(blocksPersonal(p,'after-11.test') && !blocksPersonal(p,'after-10.test'));
 });

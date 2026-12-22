@@ -13,7 +13,7 @@ cd FariGuard
 node chromium/build.js     # Node 18+, no dependencies
 ```
 
-The build writes `chromium/dist/unpacked/`. To install it, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and pick that folder. The build is deterministic. With 0.4.3, the store package `chromium/dist/FariGuard-chromium.zip` has SHA-256 `d87519420370e8dd61c9372792454b0e93dcd6c2e6aa1055af14a20fcd7cbc7c`. The source files check out with LF line endings on every system, so a Windows checkout gives the same bytes.
+The build writes `chromium/dist/unpacked/`. To install it, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and pick that folder. The build is deterministic. With 0.4.3, the store package `chromium/dist/FariGuard-chromium.zip` has SHA-256 `1b142c955edd2c7a9e2a1ff8c462ec63ede50cc024c46ddee031db633fd3551c`. The source files check out with LF line endings on every system, so a Windows checkout gives the same bytes.
 
 ## Scope
 
@@ -87,7 +87,7 @@ The service worker handles what rules can't: element hiding (`scripting.insertCS
 ## Build and test
 
 ```sh
-node --test chromium/tests/*.test.js          # 46 unit tests
+node --test chromium/tests/*.test.js          # 47 unit tests
 node chromium/build.js                         # chromium/dist/unpacked/, ZIP, SHA256SUMS
 python3 -m venv .venv && .venv/bin/pip install playwright==1.66.1
 .venv/bin/python -m playwright install chromium

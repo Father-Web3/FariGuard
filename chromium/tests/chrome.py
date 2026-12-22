@@ -230,7 +230,10 @@ def settings_and_scope(ctx, settings, page, send, ext_id):
         load('https://page.test/service.html')
         check('disk full' in str(r.get('error')) and loaded('svcLoaded'), 'a filter that couldn’t be saved doesn’t block')
 
-    # One service, by its exact host.
+    # One service, by its exact host. What the browser reports, in case a row is missing.
+    ask('''()=>{window.events=[];const short=d=>[d.url.slice(0,48),d.documentId?.slice(0,6),d.frameId,d.parentFrameId,d.documentLifecycle,Math.round(d.timeStamp)%100000];
+      chrome.webRequest.onErrorOccurred.addListener(d=>window.events.push(['blocked',...short(d)]),{urls:['https://*.svc-fix.test/*']});
+      chrome.webNavigation.onCommitted.addListener(d=>window.events.push(['commit',...short(d)]));}''')
     r = send({'action': 'rules', 'custom': '||svc-fix.test^'})
     check('error' not in r, 'the same filter saves afterwards')
     load('https://page.test/service.html')
@@ -242,7 +245,8 @@ def settings_and_scope(ctx, settings, page, send, ext_id):
     if not ok:
         print('  test reply:', r, 'svc', loaded('svcLoaded'), 'subsvc', loaded('subsvcLoaded'),
               '\n  rows:', act('read', 'https://page.test/service.html').get('rows'),
-              '\n  session rules:', ask('()=>chrome.declarativeNetRequest.getSessionRules()'))
+              '\n  session rules:', ask('()=>chrome.declarativeNetRequest.getSessionRules()'),
+              '\n  events:', ask('()=>window.events'))
     act('keep', 'https://page.test/service.html')
     load('https://page.test/service.html')
     check(loaded('svcLoaded') and not loaded('subsvcLoaded'), 'a kept exception lets only that exact host through')
@@ -609,9 +613,9 @@ def main():
                 break
             time.sleep(0.2)
         check(rule_ids('Dynamic') and not rule_ids('Session'), 'the next worker moves it to the lasting rules')
-        send({'action': 'rules', 'custom': '||allpopup.test^$all'})
+        r = send({'action': 'rules', 'custom': '||allpopup.test^$all'})
         load('https://news.test/')
-        check(loaded('mineLoaded') and not loaded('freshLoaded'), 'removing it lets the service load, and the downloaded list still blocks')
+        check('error' not in r and loaded('mineLoaded') and not loaded('freshLoaded'), 'removing it lets the service load, and the downloaded list still blocks')
 
         # The worker stops after idling. Rules, counts and element hiding survive.
         cdp.send('ServiceWorker.stopAllWorkers')

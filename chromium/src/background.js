@@ -327,7 +327,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   // this version, or something it needs is missing.
   async function recall({wake,prepared}) {
     if(wake?.format!==WAKE || wake.version!==VERSION) return false;
-    if(first && (await kit().catch(()=>null))?.id!==wake.packaged) return false;
+    if(first && ((await kit().catch(()=>null))?.id||'')!==wake.packaged) return false;
     try {
       const {key,ready:packaged}=wake;
       if(!packaged && prepared?.key!==key) return false;
@@ -395,6 +395,13 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     }
     saved=next;facts=found;failures=failed;base=index;
   }
+  // Chrome's storage returns the keys of an object in its own order.
+  const equal=(a,b)=>{
+    const sorted=(_,v)=>v && typeof v==='object' && !Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([x],[y])=>x<y?-1:1)):v;
+    return JSON.stringify(a,sorted)===JSON.stringify(b,sorted);
+  };
+  // Set while the record is made again. A change waits for it.
+  let repairing=null;
   // The record must describe the saved filters. It can only fall behind when
   // an older version of Fari Guard ran in between.
   async function verify() {
@@ -402,17 +409,17 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     const was=saved, {filters,wake}=await db.get(['filters','wake']);
     const next=current(filters,wake), full=await whole(next);
     if(writing || saved!==was) return;
-    const plain=({custom,ge,dates,off,links})=>JSON.stringify([custom,ge,dates,off,links]);
+    const plain=({custom,ge,dates,off,links})=>[custom,ge,dates,off,links];
     const found=Feeds.facts(full,describe);
-    if(plain(next)===plain(saved) && JSON.stringify(found)===JSON.stringify(facts)) return;
-    writing=true;
-    try {
+    if(equal(plain(next),plain(saved)) && equal(found,facts)) return;
+    repairing=(async()=>{
       await adopt(next,found);compile();
       filed=filters?Dnr.hashText(filters.custom||''):undefined;
       await unsettle();await remember();await sync();
       for(const page of pages.values()) delete page.injection;
       announce('filters');
-    } finally {writing=false;}
+    })();
+    try {await repairing;} finally {repairing=null;}
   }
   let recovering;
   function recover() {
@@ -630,7 +637,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       const rewrite=remove.length || checked.length;
       // The record can change on its own: a filter that hides an element adds
       // no rule for Chrome.
-      const renewed=rewrite || !exact || JSON.stringify(slots)!==JSON.stringify(state.slots);
+      const renewed=rewrite || !exact || !equal(slots,state.slots);
       if(renewed) await unsettle();
       if(rewrite) {
         const unknown={...state,slots:Object.fromEntries(Object.entries(slots).filter(([name])=>!planned.get(name).list))};
@@ -985,6 +992,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   }
   async function changeLists(m) {
     writable();
+    if(repairing) await repairing.catch(()=>{});
     if(writing) throw Error('Another filter update is running');
     // My filters is one text. If another Settings page saved it since this
     // one loaded, neither text may silently replace the other.
@@ -1009,6 +1017,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   }
   async function refreshLists(scheduled=false) {
     writable();
+    if(repairing) await repairing.catch(()=>{});
     if(writing) throw Error('Another filter update is running');
     writing=true;
     try {
