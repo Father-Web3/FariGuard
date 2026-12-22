@@ -31,7 +31,7 @@ for(const folder of ['extension','chromium/src']) {
     assert.equal(stats.Personal.network,1);assert.ok(hits({match},'a/mine/'));
     assert.equal(stats.EasyList.limited,3700);assert.equal(stats.Link1.limited,3700);
   });
-  const mixed=[...lines(700,weak),...lines(500,i=>`https://*^q${i}^$popup`),...lines(1500,i=>`||shop.com^r${i}^$image`),
+  const mixed=[...lines(700,weak),...lines(500,i=>`https://*^q${i}^$popup`),...lines(2500,i=>`||shop.com^r${i}^$image`),
     ...lines(60,i=>`##[data-a${i}] ~ .b`),...lines(300,i=>`news.com##.c${i}:has(> .d)`),...lines(1400,i=>`news.com##.e${i}`),
     ...lines(1700,i=>`##[data-f${i}]`),...lines(1700,i=>`~x${i}.com##.g${i}`),'news.com##.d ~ .h:has(.i)','##.plain'];
   check('the same filters are left out alone, beside other lists and after a restart',()=>{
@@ -40,7 +40,7 @@ for(const folder of ['extension','chromium/src']) {
     assert.equal(a.stats.Link1.limited,b.stats.Link1.limited);
     assert.equal(a.stats.Link1.limited,b.stats.Link2.limited);
     const read=reload(alone,a);
-    for(let i=0;i<1500;i+=7) for(const [path,type] of [['p'+i+'/','image'],['q'+i+'/','popup'],['r'+i+'/','image']]) {
+    for(let i=0;i<2500;i+=7) for(const [path,type] of [['p'+i+'/','image'],['q'+i+'/','popup'],['r'+i+'/','image']]) {
       const url=type==='image' && path[0]==='r'?path:'x/'+path;
       assert.equal(hits(read,url,type),hits(a,url,type),url);
     }

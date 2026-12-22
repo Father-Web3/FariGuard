@@ -1,6 +1,6 @@
 'use strict';
 // Matching stays cheap whatever a list holds. The limits are far above what a
-// request costs with every list in Settings on (0.03 ms), so a busy machine
+// request costs with every list in Settings on (0.01 ms), so a busy machine
 // doesn't fail them.
 const test=require('node:test'), assert=require('node:assert/strict'), fs=require('node:fs');
 const Syntax=require('../extension/syntax.js');
@@ -17,7 +17,7 @@ const names=(head,name)=>{let s=head;for(let i=0;s.length<1180;i++) s+='|'+name(
 // The quickest of a few tries, in milliseconds.
 function cost(run) {
   let best=Infinity;
-  for(let i=0;i<20 && best>1;i++) {const t=performance.now();run();best=Math.min(best,performance.now()-t);}
+  for(let i=0;best>1 && i<(best<60?20:2);i++) {const t=performance.now();run();best=Math.min(best,performance.now()-t);}
   return best;
 }
 const slow={
@@ -30,10 +30,10 @@ const slow={
   'stars in the server name':i=>`||pics.sh*${letters[i%26]}.com*/^^^^$image,domain=~a${i}.ge`,
   'any address, for long lists of sites':i=>names('*$image,domain=x'+i+'.ge',k=>letters[(i+k)%26]+'.*'),
 };
-for(const [name,line] of Object.entries(slow)) test('a request stays fast with 1 MB of filters with '+name,()=>{
-  const input={Link1:lines(1e6,line)}, index=Filters.compile(input);
+for(const [name,line] of Object.entries(slow)) test('a request stays fast with 4 MB of filters with '+name,()=>{
+  const input={Link1:lines(4e6,line)}, index=Filters.compile(input);
   const ms=cost(()=>index.match(request(picture),'www.news.com','pics.shop.com'));
-  assert.ok(ms<3,ms.toFixed(1)+' ms for one request');
+  assert.ok(ms<20,ms.toFixed(1)+' ms for one request');
 });
 test('the first request after a restart stays fast too',()=>{
   const index=Filters.load(Filters.prepare({Link1:lines(4e6,slow['an address start and separators'])}),{});

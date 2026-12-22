@@ -123,7 +123,7 @@ add(0,30);</script>''')
     packaged = (ROOT / 'src' / 'easylist.txt').read_text()
     newer = re.sub(r'^! Version: \d{12}', '! Version: 209912310000', packaged, count=1, flags=re.M)
     (www / 'easylist' / 'easylist.txt').write_text(newer + '\n||fresh-easylist.test^\n')
-    (www / 'huge.txt').write_text('! Title: Too big\n' + '\n'.join(f'||big-list.test/path-{i}^' for i in range(30000)) + '\n')
+    (www / 'huge.txt').write_text('! Title: Too big\n' + '\n'.join(f'||big-list-{i}.test/path^' for i in range(30000)) + '\n')
     (www / 'fresh.js').write_text('window.freshLoaded=1;')
     key, cert = tmp / 'key.pem', tmp / 'cert.pem'
     subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', str(key), '-out', str(cert),
