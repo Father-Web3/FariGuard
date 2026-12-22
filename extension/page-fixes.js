@@ -181,6 +181,7 @@ const PageFixes=(()=>{
     }
     const isNative=v=>{
       if(typeof v==='function') return /\{\s*\[native code\]\s*\}\s*$/.test(text(v));
+      if(isObject(v) && getOwnPropertyDescriptor(v,Symbol.toStringTag)) return true;
       const maker=isObject(v) && ownValue(v,'constructor')?.value;
       return typeof maker==='function' && maker!==Object && maker!==Array && /\{\s*\[native code\]\s*\}\s*$/.test(text(maker));
     };
@@ -199,7 +200,8 @@ const PageFixes=(()=>{
 
     const work={
       set(names,[kind,value]) {
-        const constant=makers[kind](value);
+        const constant=makers[kind](value), root=ownValue(window,names[0]);
+        if(names.length>1 && names[0]!=='document' && root && isNative('value' in root?root.value:root.get)) return;
         const put=()=>reach(window,names,(owner,name)=>{
           const about=ownValue(owner,name);
           // Handlers such as oncontextmenu are the browser's, and take a value.

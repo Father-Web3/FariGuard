@@ -138,7 +138,7 @@ const Scriptlets=(()=>{
     if(rest.length || !what || !answers.has(body) || body==='true' && kind==='xhr' || !['','opaque'].includes(type)) return;
     for(const part of what.split(/\s+/)) {
       const [,key,value]=/^(method|mode|url):(.+)$/.exec(part)||[,'url',part];
-      if(wanted[key]) return;
+      if(wanted[key] || /^(?:body|cache|credentials|destination|headers|integrity|keepalive|priority|redirect|referrer\w*|signal):/.test(value)) return;
       if(key==='method') {
         if(!/^(?:GET|HEAD)$/i.test(value)) return;
         wanted.method=value.toUpperCase();
