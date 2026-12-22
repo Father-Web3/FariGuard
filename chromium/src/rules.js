@@ -292,8 +292,14 @@ const Filters = (() => {
       return {sites,targets,party,yes,no,allow,compiled,matchCase,token:compiled.literal,
         priority:(important?2:0)+(allow?1:0)};
     }
-    let mask=pattern,host='',start=false,end=false,wildcard,glob;
-    if(mask.startsWith('||')) {
+    let mask=pattern,host='',stem='',start=false,end=false,wildcard,glob;
+    // ||site.com*/file: * right after a host stands for anything, a port and
+    // folders included, and for more of the host name too.
+    const open=/^\|\|([a-z\d][a-z\d.-]*)\*/i.exec(mask), name=open?.[1].toLowerCase();
+    if(open && name.includes('.') && validDomain(name) && !leadingHost(mask.slice(open[0].length))?.includes('.')) {
+      if(documentRule || all) return;
+      stem=name;mask=mask.slice(open[0].length);
+    } else if(mask.startsWith('||')) {
       const anchor=leadingHost(mask.slice(2))?.toLowerCase();
       if(!anchor || !anchor.includes('.') || anchor.includes('**')) return;
       mask=mask.slice(2+anchor.length);
@@ -334,11 +340,11 @@ const Filters = (() => {
     if(mask.endsWith('*')) end=false;
     if(!matchCase) mask=mask.toLowerCase();
     const parts=mask==='^'?separator:mask.split('*').filter(Boolean);
-    const literal=longestLiteral(matchCase ? mask.toLowerCase() : mask);
+    const literal=longestLiteral(stem+'*'+(matchCase ? mask.toLowerCase() : mask));
     if(!host && literal.length<3 && !(pattern==='*' && (yes.length || sites?.yes.length || targets?.yes.length))) return;
     // Only fixed strings and single separators are matched within each segment.
     // '*' is handled without concatenating user input into regular expressions.
-    return {host,wildcard,glob,all,substitute,sites,targets,party,yes:yes.length?yes:empty,no:no.length?no:empty,
+    return {host,stem,wildcard,glob,all,substitute,sites,targets,party,yes:yes.length?yes:empty,no:no.length?no:empty,
       start,end,matchCase,parts,allow,
       priority:(important?2:0)+(allow?1:0),token:glob?glob.literal:host?'':literal};
   }
@@ -396,6 +402,13 @@ const Filters = (() => {
     }
     return false;
   }
+  // Where a name first stands at the start of a label, or -1. What follows a *
+  // may be anywhere after it, so a later place can't match more.
+  function labelStart(host,name) {
+    let i=host.indexOf(name);
+    while(i>0 && host.charCodeAt(i-1)!==46) i=host.indexOf(name,i+1);
+    return i;
+  }
   // What follows the host name, as it was asked for: a port, the path, and a
   // lone ? or # that URL would drop. Browsers give addresses in standard form.
   function afterHost(url) {
@@ -430,11 +443,18 @@ const Filters = (() => {
     if(rule.host && !rule.parts.length) return !rule.end;
     // Canonical HTTP and WS URLs always have a separator after the hostname.
     if(rule.host && !rule.end && rule.parts.length===1 && rule.parts[0]==='^') return true;
-    if(rule.host && ctx.tail===undefined) {
+    let from=0;
+    if(rule.stem) {
+      from=labelStart(ctx.host,rule.stem);
+      if(from<0) return false;
+      from+=rule.stem.length;
+    }
+    if((rule.host || rule.stem) && ctx.tail===undefined) {
       ctx.tail=afterHost(ctx.url);
       ctx.tailLower=ctx.tail.toLowerCase();
     }
-    const url=rule.host?(rule.matchCase?ctx.tail:ctx.tailLower):(rule.matchCase?ctx.url:ctx.lower);
+    const tail=rule.matchCase?ctx.tail:ctx.tailLower;
+    const url=rule.stem?ctx.host.slice(from)+tail:rule.host?tail:rule.matchCase?ctx.url:ctx.lower;
     let offset=0;
     for(let i=0;i<rule.parts.length;i++) {
       offset=findPart(url,rule.parts[i],offset,i===0 && rule.start,i===rule.parts.length-1 && rule.end);
