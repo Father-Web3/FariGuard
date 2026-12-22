@@ -1,5 +1,6 @@
 """On a phone 360 px wide, and on one of 320 px, no text is cut off or runs out
-of its box: in Settings, the popup and the warning page, in every language."""
+of its box: in Settings, the popup and the warning page, in every language. The
+popup shows the profiles in two columns."""
 from kit import Fox, check, finish
 
 CODES = ['en', 'de', 'es', 'fr', 'ka', 'pl', 'pt-BR', 'ru', 'tr', 'uk', 'zh-CN', 'zh-TW']
@@ -14,6 +15,8 @@ for(const e of doc.querySelectorAll('input[placeholder]')) if(shown(e)) {
   const room=e.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight), need=pen.measureText(e.placeholder).width;
   if(need>room+1) found.add(`“${name(e.placeholder)}” needs ${Math.round(need)} px of ${Math.round(room)}`);
 }
+const modes=doc.getElementById('modes');
+if(modes && box(modes).width && style(modes).gridTemplateColumns.split(' ').length!==2) found.add('the profiles are not in two columns');
 const walk=doc.createTreeWalker(doc.body,4);
 while(walk.nextNode()) {
   const node=walk.currentNode, near=node.parentElement;
