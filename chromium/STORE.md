@@ -32,7 +32,7 @@ Text and answers to paste when submitting `FariGuard-chromium.zip`. The same ZIP
 **Support:** https://github.com/Father-Web3/FariGuard/issues
 **Privacy policy:** https://github.com/Father-Web3/FariGuard/blob/main/chromium/PRIVACY.md
 
-**Screenshots** (1280×800 or 640×400): the popup on a news site, Fix this site, and Settings → Filter lists. Take them from the unpacked build in Chrome.
+**Screenshots** (1280×800 or 640×400): the popup on a news site, Fix this site, and Settings → Filter lists. `python tests/screenshots.py store` takes them in Chromium, on a made-up news page, and puts them in `dist/store/`.
 
 ## Privacy practices (Chrome Web Store)
 
