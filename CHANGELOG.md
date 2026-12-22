@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.7.0 · December 23, 2026
+
+- **Scriptlets, the small page fixes in filter lists.** 21 fixed functions that are part of Fari Guard. A line in a built-in list, a list from Settings or My filters can pick one by name for one site and give it a few checked values. A list still can't run code of its own. They get past many walls against ad blockers. `#@#+js(...)` turns one off for a site.
+- **Cookie notices are answered on many sites.** AdGuard Cookie Notices and Fanboy's Annoyances do that by saving a cookie or a note on the site. About a third of these answers refuse or allow only what is needed, about half say that you saw the notice, and some accept. Settings says so next to the lists. Fari Guard never confirms your age or agrees to terms for you.
+- **Ads inside frames are hidden too**, by the filters for the frame's own site. On a page with more than 20 frames, 20 at a time get the general hiding filters.
+- **More pop-ups close.** Also those that first open a page of the same site and then go to an ad site. A tab you clicked, typed in or pinned stays open.
+- **Full backup.** Export settings saves everything you set: switches, domain lists, saved sites with their exceptions and hidden items, My filters, the lists that are on and the language. Loading a file shows every change before it is saved.
+- **Bring back hidden items one by one**, in Settings under Saved sites.
+- **Go back to the last copy of a list**, with a button at each list after its next update.
+- **Your language.** A new install asks once whether to use the browser's language. Nothing switches by itself.
+- **Report a problem** writes a GitHub report with the version, the browser, the lists in use and what was blocked. You see all of it first, and the site isn't named unless you tick the box.
+- **Frames that stay as they are.** Firefox lets no extension into frames from `data:` and `blob:` addresses, or into sandboxed ones without an address.
+- **Tested in Firefox 140 too**, the oldest version Fari Guard supports, with every change and release.
+
 ## 0.6.1 · December 22, 2026
 
 - **Lists follow their publisher again.** A copy with a date in the future, or one that was far too long, no longer keeps the right copies after it out. If a publisher goes back to an earlier version, Fari Guard follows about a day later.

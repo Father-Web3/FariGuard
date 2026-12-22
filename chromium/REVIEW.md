@@ -1,4 +1,4 @@
-# Fari Guard for Chromium 0.6.1: review guide
+# Fari Guard for Chromium 0.7.0: review guide
 
 The Chromium (Manifest V3) build of Fari Guard, for Chrome, Edge, Brave, Opera and Vivaldi 145+.
 
