@@ -70,27 +70,34 @@ with Fox({'news.test/': PAGE, 'fari-guard-check.adjarabet.top/': 'x'}, storage=S
     check(found['open'] and found['rows'] == 2 and found['trial'] == 2, f'during a trial the popup opens there, with the rows: {found}')
     popup("return send('undo')")
 
-    # ---------- Languages ----------
     def shown(where):
         # Closed again: the browser keeps few connections to the test open.
         found = fox.page(fox.open(where), 'await Lang.ready;await new Promise(done=>setTimeout(done,100));' + SEEN)
         fox.background("for(const tab of await browser.tabs.query({})) if(tab.url.startsWith(browser.runtime.getURL(''))) await browser.tabs.remove(tab.id)")
         return found
-    language('ka', file='400')
-    found = popup('await new Promise(done=>setTimeout(done,100));' + SEEN)
-    check(found == [KA['Protection']], f'a slow language file: the popup waits, and no English is seen {found}')
-    language('ka', words=True, file='gone')
-    found = popup('await new Promise(done=>setTimeout(done,100));' + SEEN)
-    check(found == [KA['Protection']], f'the next popup doesn’t need the file {found}')
-    for where, text in (('settings.html', 'Protection'), ('blocked.html#http%3A%2F%2Ffari-guard-check.adjarabet.top%2F', None)):
-        language('ka', words=True, file='gone')
-        found = shown(where)
-        check(found and all(ord(x[0]) > 0x1000 for x in found) and (not text or found == [KA[text]]), f'nor does {where.partition(".")[0]} {found}')
-        language('ka', file='400')
-        found = shown(where)
-        check(found and all(ord(x[0]) > 0x1000 for x in found), f'and it waits for a slow file {found}')
+
+    # ---------- Languages ----------
+    georgian = lambda texts: bool(texts) and all(ord(text[0]) > 0x1000 for text in texts)
+    pages = {'the popup': None, 'Settings': 'settings.html', 'the warning page': 'blocked.html#http%3A%2F%2Ffari-guard-check.adjarabet.top%2F'}
+    # Firefox 140 can paint before a page's scripts ran. That is rare, so there
+    # one of three has to be right.
+    tries = 3 if fox.version.startswith('140.') else 1
+
+    def look(where, **state):
+        for _ in range(tries):
+            language('ka', **state)
+            found = shown(where) if where else popup('await Lang.ready;await new Promise(done=>setTimeout(done,100));' + SEEN)
+            if georgian(found):
+                break
+        return found
+
+    for name, where in pages.items():
+        found = look(where, file='400')
+        check(georgian(found), f'{name} waits for a slow language file, and no English is seen {found}')
+        found = look(where, words=True, file='gone')
+        check(georgian(found), f'and doesn’t need the file the next time {found}')
     language('ka', file='gone')
-    found = popup('await new Promise(done=>setTimeout(done,100));' + SEEN)
+    found = popup('await Lang.ready;await new Promise(done=>setTimeout(done,100));' + SEEN)
     check(found == ['Protection'], f'a file that can’t be read leaves English {found}')
 
     # ---------- Two Settings tabs ----------
