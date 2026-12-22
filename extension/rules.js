@@ -48,13 +48,6 @@ const Filters = (() => {
     }
     return best;
   }
-  const within=(h,base)=>{
-    if(base.charCodeAt(base.length-1)===42) {
-      if(!h.includes(base.slice(0,-1))) return false;
-      h=syntax.entity(h);
-    }
-    return h===base || h.endsWith('.'+base);
-  };
   function normalize(host) {
     if(validDomain(host)) return host;
     if(host.endsWith('.*') && syntax.ready && validDomain(host.slice(0,-2)) &&
@@ -65,8 +58,23 @@ const Filters = (() => {
       if(validDomain(ascii)) return ascii;
     } catch {}
   }
-  const applies=(site,scope)=>!scope || ((!scope.yes.length || scope.yes.some(d=>within(site,d))) &&
-    !scope.no.some(d=>within(site,d)));
+  // The names a filter can use for a host: the host, every name above it, and
+  // the same with name.* for any ending.
+  function namesOf(host) {
+    const out=[];
+    for(const name of [host,syntax.entity(host)])
+      for(let h=name;h;h=h.includes('.')?h.slice(h.indexOf('.')+1):'') out.push(h);
+    return out;
+  }
+  // Long lists of sites are looked up instead of read through.
+  const sets=new WeakMap();
+  function lists(sites,names) {
+    if(sites.length<9) return sites.some(d=>names.includes(d));
+    let set=sets.get(sites);
+    if(!set) sets.set(sites,set=new Set(sites));
+    return names.some(d=>set.has(d));
+  }
+  const applies=(names,scope)=>!scope || ((!scope.yes.length || lists(scope.yes,names)) && !lists(scope.no,names));
   function scope(raw,sep) {
     const yes=[],no=[];
     for(const v of raw.toLowerCase().split(sep)) {
@@ -328,29 +336,49 @@ const Filters = (() => {
       start,end,matchCase,parts,allow,
       priority:(important?2:0)+(allow?1:0),token:host?'':literal};
   }
-  function findPart(url,part,offset,start,end) {
-    const sep=part.indexOf('^');
-    if(sep===-1) {
-      const i=end ? url.length-part.length : url.indexOf(part,offset);
-      return i>=offset && (!start || i===offset) && (!end || url.endsWith(part)) ? i+part.length : -1;
+  // A text to search, and a copy in which ^ stands for every separator, plus
+  // one at the end: ^ also matches the end of an address.
+  const other=/[^a-z0-9_.%-]/gi;
+  function searchable(ctx,kind,lower) {
+    if(!kind) return {text:lower?ctx.lower:ctx.url};
+    const tail=ctx.tail??=afterHost(ctx.url);
+    return {text:(kind===4?ctx.host:'')+(lower?tail.toLowerCase():tail)};
+  }
+  const plain=t=>t.plain??=t.text.replace(other,'^')+'^';
+  // A piece of a pattern the same way, and where it asks for one certain
+  // separator, such as / or ?.
+  const pieces=new Map();
+  function piece(part) {
+    let p=pieces.get(part);
+    if(p) return p;
+    p={plain:part.replace(other,'^'),exact:[]};
+    for(let i=0;i<part.length;i++) if(p.plain[i]==='^' && part[i]!=='^') p.exact.push(i);
+    if(pieces.size>=20000) pieces.clear();
+    pieces.set(part,p);
+    return p;
+  }
+  // Where a piece ends in the text when it first stands at offset or after it,
+  // or -1. start: only at offset. end: only where the text ends.
+  function findPart(target,part,offset,start,end) {
+    const {text}=target, length=part.length;
+    if(!part.includes('^')) {
+      if(end) return text.length-length>=offset && (!start || text.length-length===offset) && text.endsWith(part)?text.length:-1;
+      if(start) return text.startsWith(part,offset)?offset+length:-1;
+      const i=text.indexOf(part,offset);
+      return i<0?-1:i+length;
     }
-    const prefix=part.slice(0,sep);
-    for(let i=offset;i<=url.length;i++) {
-      if(prefix) {
-        i=url.indexOf(prefix,i);
-        if(i===-1 || (start && i!==offset)) return -1;
-      }
-      let j=0,k=i;
-      for(;j<part.length;j++) {
-        if(part[j]==='^') {
-          if(k===url.length && j===part.length-1) continue;
-          if(k===url.length || /[a-z0-9_.%-]/i.test(url[k])) break;
-        } else if(url[k]!==part[j]) break;
-        k++;
-      }
-      if(j===part.length && (!end || k===url.length)) return k;
-      if(start) break;
+    const all=plain(target), {plain:wanted,exact}=piece(part);
+    const stands=i=>all.startsWith(wanted,i) && exact.every(n=>text[i+n]===part[n]);
+    const stop=i=>Math.min(i+length,text.length);
+    if(end) {
+      // The last ^ may stand for the end itself.
+      for(const i of [text.length-length,text.length-length+1])
+        if(i>=offset && (!start || i===offset) && stands(i)) return text.length;
+      return -1;
     }
+    if(start) return stands(offset)?stop(offset):-1;
+    for(let i=all.indexOf(wanted,offset);i>=0;i=all.indexOf(wanted,i+1))
+      if(!exact.length || exact.every(n=>text[i+n]===part[n])) return stop(i);
     return -1;
   }
   // A plain host match only depends on the suffix lookup and the party.
@@ -388,13 +416,18 @@ const Filters = (() => {
     const path=url[end]==='/'?url.slice(end):'/'+url.slice(end);
     return port<0 || port>=end?path:url.slice(port,end)+path;
   }
+  // A request as matches() reads it. What several filters need is worked out
+  // once, when the first one asks.
+  const asked=({url,type,thirdParty},site,host)=>({site,host,url,lower:url.toLowerCase(),
+    type:type==='beacon'?'ping':type,third:thirdParty,texts:[]});
   function matches(rule,ctx) {
     if(ctx.type==='main_frame' && !rule.all && (rule.simple || !rule.yes.includes('main_frame'))) return false;
     if(rule.simple) return ctx.type!=='popup' && (rule.party===undefined || rule.party===ctx.third);
     if(ctx.type==='popup' && !rule.all && !rule.yes.includes('popup')) return false;
     if(rule.party!==undefined && rule.party!==ctx.third) return false;
     if((rule.yes.length && !rule.yes.includes(ctx.type)) || rule.no.includes(ctx.type)) return false;
-    if(!applies(ctx.site,rule.sites) || !applies(ctx.host,rule.targets)) return false;
+    if(rule.sites && !applies(ctx.sites??=namesOf(ctx.site),rule.sites) ||
+       rule.targets && !applies(ctx.hosts??=namesOf(ctx.host),rule.targets)) return false;
     if(rule.compiled) return ctx.lower.includes(rule.compiled.literal) && rule.compiled.test(ctx.url);
     if(rule.host && !rule.parts.length) return !rule.end;
     // Canonical HTTP and WS URLs always have a separator after the hostname.
@@ -405,15 +438,12 @@ const Filters = (() => {
       if(from<0) return false;
       from+=rule.stem.length;
     }
-    if((rule.host || rule.stem) && ctx.tail===undefined) {
-      ctx.tail=afterHost(ctx.url);
-      ctx.tailLower=ctx.tail.toLowerCase();
-    }
-    const tail=rule.matchCase?ctx.tail:ctx.tailLower;
-    const url=rule.stem?ctx.host.slice(from)+tail:rule.host?tail:rule.matchCase?ctx.url:ctx.lower;
-    let offset=0;
+    // The whole address, what follows the host, or the host and what follows.
+    const kind=rule.stem?4:rule.host?2:0;
+    const target=ctx.texts[rule.matchCase?kind:kind+1]??=searchable(ctx,kind,!rule.matchCase);
+    let offset=from;
     for(let i=0;i<rule.parts.length;i++) {
-      offset=findPart(url,rule.parts[i],offset,i===0 && rule.start,i===rule.parts.length-1 && rule.end);
+      offset=findPart(target,rule.parts[i],offset,i===0 && rule.start,i===rule.parts.length-1 && rule.end);
       if(offset===-1) return false;
     }
     return true;
@@ -616,8 +646,7 @@ const Filters = (() => {
   function view({hosts,tokens,cosmetics,generic,genericExceptions,specificExceptions,stats}) {
     function match(d,site,host) {
       if(!hosts.size && !tokens.size) return null;
-      const url=d.url;
-      const ctx={site,host,type:d.type==='beacon'?'ping':d.type,third:d.thirdParty,url,lower:url.toLowerCase()};
+      const ctx=asked(d,site,host);
       let result=null;
       const consider=rule=>{
         if((result && result.priority>=rule.priority) || !matches(rule,ctx)) return false;
@@ -656,7 +685,7 @@ const Filters = (() => {
       return result;
     }
     function styles(site) {
-      const hide=new Set(),show=new Set();
+      const hide=new Set(),show=new Set(),names=namesOf(site);
       const domains=[...suffixes(site)];
       const skipGeneric=domains.some(domain=>genericExceptions.has(domain));
       const skipSpecific=domains.some(domain=>specificExceptions.has(domain));
@@ -666,7 +695,7 @@ const Filters = (() => {
       for(const domain of domains) {
         for(const r of cosmetics.get(domain)||[]) {
           // Keep scoped exceptions even when site-specific hiding is off.
-          if((domain && skipSpecific && !r.allow) || !applies(site,r.sites)) continue;
+          if((domain && skipSpecific && !r.allow) || !applies(names,r.sites)) continue;
           if(r.task) {
             const key=r.kind+r.selector;
             if(r.allow) except.add(key);

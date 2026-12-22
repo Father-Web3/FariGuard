@@ -25,7 +25,7 @@ for(const [name,start] of [['filters',''],['exceptions','@@']]) test('naming the
   const files=Dnr.resourceFiles(Filters.substitutes), found=[];
   const body=Explain.pick(list(25000,i=>`${start}https://*^^^^*$image,domain=~a${i}.ge`)+'\n||shop.com^*photo-1.gif$image',requests);
   Filters.compile({Link1:body},undefined,(_,line,rule)=>{if(Dnr.fromFilter(line,rule,files,{}).length) found.push(rule);});
-  const index=Explain.index(found,Filters.fits);
+  const index=Explain.index(found,Filters);
   let hit;
   const ms=cost(()=>{hit=index.match(requests[0],'www.news.com',requests[0].host);});
   assert.equal(hit?.line,'||shop.com^*photo-1.gif$image');

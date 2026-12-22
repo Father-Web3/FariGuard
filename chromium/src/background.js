@@ -332,7 +332,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     const requests=rows.flatMap(row=>(used.get(row).length?used.get(row):[{}]).map(({url,method='GET',from,replaced=row.by[0]?.kind==='substitute'})=>
       ({row,host:row.host,type:row.type,method,replaced,known:!!url,url:url||'https://'+row.host+'/',from:from||p.site})));
     const [filters]=await Promise.all([candidates(requests),names()]);
-    const lists=Explain.index(filters,Filters.fits), judge=Engine.compile(config,pack.set,lists,profile,danger.set,facts.scams,exceptions()), found=new Map();
+    const lists=Explain.index(filters,Filters), judge=Engine.compile(config,pack.set,lists,profile,danger.set,facts.scams,exceptions()), found=new Map();
     for(const {row,host,...request} of requests) {
       const d={...request,thirdParty:party(host)!==party(request.from)};
       const hit=judge(d,p.site,mode(p.site),host,!!passes.get(id)?.has(host));
