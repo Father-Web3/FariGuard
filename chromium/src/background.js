@@ -155,7 +155,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   // CODE is this file's own version, the same as in manifest.json. When the files
   // of an unpacked copy are replaced while the browser is closed, it goes on
   // running the scripts it has, and the manifest already names the new version.
-  const CODE='0.6.0', WAKE=1, VERSION=CODE+'/'+(api.runtime.getManifest?.().version||'');
+  const CODE='0.6.1', WAKE=1, VERSION=CODE+'/'+(api.runtime.getManifest?.().version||'');
   // The fingerprint of the My filters text inside the saved filters. When
   // downloaded lists are saved there too, a change to My filters goes only
   // into the record, instead of writing megabytes of lists again. The

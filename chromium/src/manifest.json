@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Fari Guard",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Filter ads and trackers, clean shared links and control individual services on each website.",
   "minimum_chrome_version": "145",
   "icons": {
