@@ -40,11 +40,6 @@ const Feeds=(()=>{
     Chinese:list('regions','Chinese · AdGuard','AdGuard Chinese filter',adguard+'224.txt')
   });
   const escape=t=>t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-  // How list text becomes filters. The Chromium build swaps this to also
-  // collect network rules for declarativeNetRequest, or to compile only the
-  // element-hiding part when its service worker wakes.
-  let compiler=input=>Filters.compile(input);
-  const useCompiler=fn=>{compiler=fn || (input=>Filters.compile(input));};
   // EasyList, EasyPrivacy and Fari List (Georgian websites, by Fari Guard's
   // author) ship inside the package and are on by default.
   // The packaged copy is used until the user downloads a newer one, and
@@ -217,19 +212,19 @@ const Feeds=(()=>{
     return input;
   }
   function build(saved) {
-    return compiler(sources(saved));
+    return Filters.compile(sources(saved));
   }
   // An older build may have stored syntax that is no longer accepted.
   // Keep the source text for repair, and isolate errors only during startup.
   function restore(saved) {
     const input=sources(saved);
-    try {return compiler(input);}
+    try {return Filters.compile(input);}
     catch {
       const active={},failures={};
-      let index=compiler({});
+      let index=Filters.compile({});
       for(const [name,body] of Object.entries(input)) {
         try {
-          const candidate=compiler({...active,[name]:body});
+          const candidate=Filters.compile({...active,[name]:body});
           active[name]=body;
           index=candidate;
         } catch(error) {failures[name]=error.message;}
@@ -313,7 +308,7 @@ const Feeds=(()=>{
     else delete failures[m.name];
     const input=sources(next);
     for(const name of Object.keys(failures)) delete input[name];
-    const index=compiler(input);
+    const index=Filters.compile(input);
     index.failures=failures;
     if(m.action==='fetchList' || m.action==='addLink') {
       const s=index.stats[m.name], least=fewest(next,m.name);
@@ -348,7 +343,7 @@ const Feeds=(()=>{
       if(Object.hasOwn(saved.lists,name)) {next.lists[name]=saved.lists[name];next.dates[name]=saved.dates[name];}
       else {delete next.lists[name];delete next.dates[name];}
     };
-    const build=()=>{const input=sources(next);for(const name of Object.keys(failures)) delete input[name];return compiler(input);};
+    const build=()=>{const input=sources(next);for(const name of Object.keys(failures)) delete input[name];return Filters.compile(input);};
     let fresh=[...downloads.keys()], index;
     for(const name of fresh) apply(name);
     try {index=build();}
@@ -373,6 +368,6 @@ const Feeds=(()=>{
     return {index,next,errors,updated};
   }
   return {build,restore,facts,about,checkPersonal,report,edit,refresh,readBase,install,active,readMalware,downloadMalware,upgrade,
-    sources,current,useCompiler,followRedirects,readLink,linkAddress,bundled:Object.freeze({...bundled}),MAX_LINKS};
+    sources,current,followRedirects,readLink,linkAddress,bundled:Object.freeze({...bundled}),MAX_LINKS};
 })();
 if(typeof module!=='undefined') module.exports=Feeds;
