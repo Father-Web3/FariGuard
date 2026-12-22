@@ -89,7 +89,6 @@ Differences in what happens to a request are listed in [`tests/shared/decisions.
 - Link cleaning removes a fixed list of parameters, every common `utm_` name included. Firefox matches any `utm_` parameter.
 - `$badfilter` in My filters cancels rules in downloaded and linked lists, not in the packaged rule sets. Use an `@@` exception for those.
 - Under Strict, Maximum, Streaming and Custom, a blocked tag script isn't swapped for its stand-in. Firefox swaps it. The stand-ins sit below `@@` exceptions so that a user's exception always wins.
-- Chrome 130 can report the first blocked request of a page a few milliseconds before the page commits, with the ID of the page before it. The request is blocked, but its row and count are missing until the page is refreshed. Not seen in Chromium 159 or 161. 0.4.2 handles these events the same way.
 - Continue anyway allows every request to that host in that tab. On Firefox, filters still apply to that host's own requests.
 
 ## Build and test
@@ -119,7 +118,7 @@ sudo sysctl -w net.ipv4.ip_unprivileged_port_start=0   # the test serves on 80 a
 - two Settings tabs, a save that fails, profiles inherited by subdomains, exact-host exceptions, page visits, the age notice, and the popup in a window without a website;
 - the filter behind each block against the rule Chrome names, the popup with the most likely cause first, and the 181 cases shared with Firefox.
 
-All 101 pass in Chromium 159. The Chromium workflow runs them in Playwright's current Chromium and in Chrome 145, the oldest version the manifest allows.
+All 101 pass in Chrome 145 and in Chromium 159 and 161. The Chromium workflow runs them in Playwright's current Chromium and in Chrome 145, the oldest version the manifest allows.
 
 To try it by hand, load `chromium/dist/unpacked/` as above. The worker's console is under **Inspect views: service worker** on the extension's card.
 
@@ -211,7 +210,7 @@ Not the same on purpose: in a linked list without an `[Adblock …]` line, `name
 
 **Most likely cause** (`causes.js`). A score from the request type, the kind of list or setting, how much the filter covers, words in the host name, whether the host belongs to the site, and what was already tried. It runs in the popup only. The cases under `causes` in `tests/shared/decisions.json` say what must come first.
 
-**Chrome 145.** `supportsTop()`, the `top` option in `Dnr.settings` and `Dnr.trial`, and the `initiatorDomains` fallback are gone. `topDomains` is always used, as 0.4.3 already did on 145 and later.
+**Chrome 145.** Chrome 130 could report the first blocked request of a page just before the page itself, so its row was missing until a refresh. Chrome 145 didn't in the checks. `supportsTop()`, the `top` option in `Dnr.settings` and `Dnr.trial`, and the `initiatorDomains` fallback are gone. `topDomains` is always used, as 0.4.3 already did on 145 and later.
 
 **Where to look hardest.** `possible()` in `explain.js`: it must never drop a line that could match. `record()` and `explain()`: which addresses are held and when they go. `rowsOf()` and `persist()`: what leaves the worker.
 
