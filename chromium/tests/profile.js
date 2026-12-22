@@ -33,8 +33,8 @@ module.exports=async function start({now,files,db={}}) {
     alarms:{clear:async name=>alarms.delete(name),onAlarm:event('alarm'),create:(name,{when,delayInMinutes=0,periodInMinutes=0})=>{
       alarms.set(name,{when:when??clock()+delayInMinutes*60000,period:periodInMinutes*60000});}},
     action:{setBadgeText:async()=>{},setBadgeBackgroundColor:async()=>{}},
-    webRequest:{onErrorOccurred:event('error'),onBeforeRedirect:event('redirect')},
-    webNavigation:{onCommitted:event('commit'),onCreatedNavigationTarget:event('new'),onBeforeNavigate:event('before')},
+    webRequest:{onErrorOccurred:event('error'),onBeforeRedirect:event('redirect'),onBeforeRequest:event('request')},
+    webNavigation:{onCommitted:event('commit'),onCreatedNavigationTarget:event('new')},
     tabs:{onCreated:event('created'),onRemoved:event('closed'),get:async id=>({id,active:true,url:'https://news.test/'})},
     scripting:{insertCSS:async()=>{}}
   };

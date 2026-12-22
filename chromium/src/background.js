@@ -193,6 +193,14 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     if(seenDocs.size>=500) seenDocs.delete(seenDocs.values().next().value);
     seenDocs.add(docId);
   }
+  // Pop-ups that are still blank. Written at once and on their own: Chrome may
+  // stop the worker before the pop-up goes anywhere, and a write that waits
+  // could bring back one that was used.
+  function keepTargets() {
+    const now=Date.now();
+    for(const [id,t] of targets) if(t.until<=now) targets.delete(id);
+    session.set({targets:[...targets].map(([id,t])=>[id,{id:t.id,docId:t.page.docId,until:t.until}])}).catch(()=>{});
+  }
   let saving;
   function persist() {
     if(saving) return;
@@ -206,7 +214,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   }
   // Also returns what an earlier worker of this browser session settled.
   async function restoreTabs() {
-    const s=await session.get(['tabs','tests','passes','markers','privacy','settled','tried']).catch(()=>({}));
+    const s=await session.get(['tabs','tests','passes','markers','privacy','settled','tried','targets']).catch(()=>({}));
     const each=(list,put)=>{if(Array.isArray(list)) for(const x of list) try {put(x);} catch {}};
     each(s.tabs,([id,p])=>{pages.set(id,{...p,docId:p.docId||'',rows:new Map(p.rows.map(r=>[r.key,{by:[],...r}]))});rememberDoc(p.docId);});
     each(s.tests,([id,t])=>{if(plain(t)) tests.set(id,t);});
@@ -214,6 +222,11 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     each(s.markers,([id,m])=>{if(typeof m==='string') markers.set(id,m);});
     each(s.privacy,([id,v])=>tabPrivacy.set(id,v));
     each(s.tried,([id,t])=>tried.set(id,{site:t.site,keys:new Set(t.keys)}));
+    // Only for the page that opened it, while it is still there.
+    each(s.targets,([id,{id:from,docId,until}])=>{
+      const page=pages.get(from);
+      if(Number.isInteger(id) && page?.docId===docId && until>Date.now()) targets.set(id,{id:from,page,until});
+    });
     const {info,use}=plain(s.settled)?s.settled:{};
     return plain(info) && plain(info.lists) && Array.isArray(info.fallback) && Number.isFinite(info.used) && (use===null || plain(use) && plain(use.total) && plain(use.personal))?s.settled:undefined;
   }
@@ -905,9 +918,12 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     });
   },{urls:['http://*/*','https://*/*']});
   api.tabs.onRemoved.addListener(id=>{
-    cleaned.delete(id);targets.delete(id);
-    for(const [key,t] of targets) if(t.id===id) targets.delete(key);
+    cleaned.delete(id);
     whenReady(()=>{
+      const blank=targets.size;
+      targets.delete(id);
+      for(const [key,t] of targets) if(t.id===id) targets.delete(key);
+      if(targets.size!==blank) keepTargets();
       dropTrial(id);dropPasses(id);
       pages.delete(id);tests.delete(id);tried.delete(id);markers.delete(id);tabPrivacy.delete(id);clearTimeout(timers.get(id));timers.delete(id);
       persist();
@@ -938,6 +954,9 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   }
   api.webNavigation.onCommitted.addListener(d=>{
     if(d.frameId!==0 || d.tabId<0) return;
+    // A site whose own service worker answers makes no request, so a blank
+    // pop-up that went there is found here.
+    leavesBlank(d,['link','form_submit'].includes(d.transitionType) && !d.transitionQualifiers?.includes('from_address_bar'));
     whenReady(()=>{
       const s=Engine.host(d.url), id=d.tabId, docId=d.documentId||'';
       // A trial ends when the tab leaves the web. On another site it only
@@ -955,13 +974,14 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       cleaned.delete(id);
     });
   });
+  const isBlank=url=>!url || /^about:blank(?:[?#]|$)/.test(url);
   // Close new tabs Chrome reports with a known source and a blocked destination.
   api.webNavigation.onCreatedNavigationTarget.addListener(d=>whenReady(async()=>{
     if(!config.popups || d.tabId===d.sourceTabId) return;
     const p=pages.get(d.sourceTabId), h=Engine.host(d.url);
     if(!p || mode(p.site)==='off') return;
-    if(!h && (!d.url || d.url==='about:blank')) {
-      targets.set(d.tabId,{id:d.sourceTabId,page:p,until:Date.now()+2500});return;
+    if(isBlank(d.url)) {
+      targets.set(d.tabId,{id:d.sourceTabId,page:p,until:Date.now()+2500});keepTargets();return;
     }
     if(!h || h===p.site || mode(h)==='off') return;
     await popup(d.tabId,d.sourceTabId,p,h,d.url);
@@ -974,27 +994,30 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       const tab=await api.tabs.get(tabId);
       if(!config.popups || p!==pages.get(sourceId) || mode(p.site)==='off' ||
          mode(h)==='off' || currentTest(sourceId,p.site)?.key===h+'|popup') return;
-      if(tab.pinned || (tab.url && tab.url!=='about:blank' && Engine.host(tab.url)!==h && Engine.host(tab.pendingUrl)!==h)) return;
+      // For a site on the warning list, the tab may be at the warning page by now.
+      const there=u=>Engine.host(u)===h || u===api.runtime.getURL('blocked.html')+'#'+url;
+      if(tab.pinned || (!isBlank(tab.url) && !there(tab.url) && !there(tab.pendingUrl))) return;
       await api.tabs.remove(tabId);
       // Fari Guard closed this one itself, so it knows why.
       const by={...cause(hit,h),reason:hit.reason};delete by.best;
       record(sourceId,p,h,'popup',by);
     } catch {}
   }
-  // A pop-up that opened blank and then navigates.
-  // Checked after startup: a waking worker adds the target in its own
+  // The first address a blank pop-up goes to. A tab the person sent there
+  // stays. Checked after startup: a waking worker adds the target in its own
   // queued handler, which runs first.
-  api.webNavigation.onBeforeNavigate.addListener(d=>{
-    if(d.frameId!==0) return;
-    whenReady(async()=>{
-      if(!targets.has(d.tabId)) return;
-      const opener=targets.get(d.tabId);targets.delete(d.tabId);
-      const h=Engine.host(d.url);
-      if(!config.popups || !h || opener.until<Date.now() || opener.page!==pages.get(opener.id) ||
-         mode(opener.page.site)==='off' || h===opener.page.site || mode(h)==='off') return;
-      await popup(d.tabId,opener.id,opener.page,h,d.url);
-    });
+  const leavesBlank=(d,byPage)=>whenReady(async()=>{
+    const opener=targets.get(d.tabId);
+    if(!opener || isBlank(d.url)) return;
+    targets.delete(d.tabId);keepTargets();
+    const h=Engine.host(d.url);
+    if(!byPage || !config.popups || !h || opener.until<Date.now() || opener.page!==pages.get(opener.id) ||
+       mode(opener.page.site)==='off' || h===opener.page.site || mode(h)==='off') return;
+    await popup(d.tabId,opener.id,opener.page,h,d.url);
   });
+  // Only a request a page made names an initiator, not one from the address bar.
+  api.webRequest.onBeforeRequest.addListener(d=>{if(d.frameId===0) leavesBlank(d,!!d.initiator);},
+    {urls:['http://*/*','https://*/*'],types:['main_frame']});
 
   // ---------- Fix this site trials and malware passes ----------
   let nextSession;

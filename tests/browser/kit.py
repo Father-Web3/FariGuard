@@ -152,7 +152,7 @@ class Fox:
                 body = self.rfile.read(int(self.headers.get('Content-Length') or 0))
                 if self.path.startswith('/') and not self.tunnel:
                     return self.control(body)
-                url = self.path if '://' in self.path else 'https://' + self.tunnel + self.path
+                url = 'https://' + self.tunnel + self.path if self.tunnel else self.path
                 request = Request(self.command, url, self.headers, body)
                 fox.hits.append(url)
                 found = fox.answer(request)
