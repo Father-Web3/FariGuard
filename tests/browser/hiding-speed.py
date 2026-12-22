@@ -82,14 +82,10 @@ with Fox(pages, prefs={'privacy.reduceTimerPrecision': False, 'dom.max_script_ru
     use(filters(1000, lambda i: f'news.test##[data-n{i}] ~ div'))
     quick('1,000 ~ filters for this site: the page opens', 'boxes', show)
 
-    # Firefox 140 on macOS 27 runs no add-on's scripts in pages, and a check that
-    # passes because of that would say nothing.
     use('news.test##.offer:has-text(offer)\n' + filters(23, lambda i: f'news.test##div:has(div:contains(word{i}))'))
     driver.get('https://news.test/boxes')
-    if fox.until(lambda: driver.execute_script("return !document.querySelector('.offer').getClientRects().length"), 10):
-        quick('23 text filters: small changes in a long article', 'article', later)
-    else:
-        print('SKIP 23 text filters: this Firefox does not run them')
+    check(fox.until(lambda: driver.execute_script("return !document.querySelector('.offer').getClientRects().length"), 10), 'Text filters work')
+    quick('23 text filters: small changes in a long article', 'article', later)
 
     # What must stay: ordinary filters in such a list, and more of them than all
     # the lists in Settings have together.
