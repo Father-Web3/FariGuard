@@ -203,8 +203,8 @@ class Fox:
         target = Path(self.folder) / f'copy-{self.number}.xpi'
         self.number += 1
         with zipfile.ZipFile(self.package) as src, zipfile.ZipFile(target, 'w') as out:
-            for name in src.namelist():
-                data = self.files.get(name, None)
+            for name in dict.fromkeys([*src.namelist(), *self.files]):
+                data = self.files.get(name)
                 data = src.read(name) if data is None else data.encode() if isinstance(data, str) else data
                 if name == 'manifest.json':
                     manifest = json.loads(data)
