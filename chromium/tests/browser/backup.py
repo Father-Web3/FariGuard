@@ -13,7 +13,7 @@ BREAK = "const area=chrome.storage.local;globalThis.realSet??=area.set.bind(area
 for test in (judge, judge_bad):
     with Chrome({}) as chrome:
         page = chrome.open('settings.html#domains')
-        page.wait_for_function(READY)
+        chrome.until(lambda: page.evaluate(READY))
         rest = [lambda on: chrome.worker(BREAK % ("async()=>{throw Error('disk full');}" if on else 'realSet')), chrome.sleep_worker] if test is judge else []
         test(check, lambda js: page.evaluate('async()=>{%s}' % js), lambda: chrome.ask('return await chrome.storage.local.get()'), chrome.pages, chrome.hits, *rest)
 finish()
