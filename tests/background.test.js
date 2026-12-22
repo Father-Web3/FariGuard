@@ -172,6 +172,61 @@ test('a pending popup decision cannot close a tab after its opener navigates',as
   } finally {browser.tabs.get=old;delete browser.tabs.remove;}
 });
 
+// Firefox reports a new tab before it asks about the tab's first request, and
+// says which page a request comes from. tab: what Firefox tells about it.
+const newTab=async(tab,work)=>{
+  await settings({});await startPage();
+  const get=browser.tabs.get, removed=[];
+  browser.tabs.get=async id=>id===1?get(id):tab;
+  browser.tabs.remove=async id=>{removed.push(id);};
+  const visit=(tabId,url,originUrl='https://news.test/')=>request({type:'main_frame',tabId,url,originUrl,thirdParty:false,method:'GET'});
+  try {await work({removed,visit,open:(tabId,url)=>listeners.new({tabId,sourceTabId:1,url})});}
+  finally {browser.tabs.get=get;delete browser.tabs.remove;}
+};
+const quiet=()=>new Promise(done=>setTimeout(done,5));
+test('a blank popup that is stopped leaves no empty tab',()=>newTab({url:'about:blank'},async({removed,visit,open})=>{
+  await open(31,'about:blank');
+  assert.ok(visit(31,'https://doubleclick.net/').cancel);
+  await quiet();
+  assert.deepEqual(removed,[31]);
+  assert.equal((await msg('read')).popups,1);
+}));
+test('a popup that goes straight to an ad site is stopped before the site is asked',()=>newTab({url:'about:blank'},async({removed,visit,open})=>{
+  const closing=open(32,'https://doubleclick.net/');
+  const answer=visit(32,'https://doubleclick.net/');
+  assert.ok(answer.cancel,'the request goes out while the tab closes');
+  await closing;await quiet();
+  assert.deepEqual([...new Set(removed)],[32]);
+  assert.equal((await msg('read')).popups,1);
+}));
+test('a popup closes when Firefox doesn’t tell its address',()=>newTab({},async({removed,open})=>{
+  await open(33,'https://doubleclick.net/');await quiet();
+  assert.deepEqual(removed,[33]);
+}));
+test('ordinary new tabs are never held up or closed',()=>newTab({url:'about:blank'},async({removed,visit,open})=>{
+  open(34,'https://shop.test/');open(35,'about:blank');open(36,'about:blank');
+  // An answer that isn't a promise: Firefox goes on at once.
+  for(const [id,url,from] of [[34,'https://shop.test/'],[35,'https://shop.test/'],[37,'https://doubleclick.net/',''],[38,'https://doubleclick.net/','https://other.test/']]) {
+    const answer=visit(id,url,from);
+    assert.equal(typeof answer.then,'undefined',url);assert.equal(answer.cancel,undefined,url);
+  }
+  // A blank popup that went to a normal site first is an ordinary tab.
+  assert.equal(visit(35,'https://doubleclick.net/').cancel,undefined);
+  await quiet();
+  assert.deepEqual(removed,[]);
+}));
+test('a popup stays with the switch off, on a site set to Off, and for a site in Allow',()=>newTab({url:'about:blank'},async({removed,visit,open})=>{
+  const both=async()=>{
+    await open(39,'https://doubleclick.net/');await open(40,'about:blank');
+    assert.equal(visit(39,'https://doubleclick.net/').cancel,undefined);assert.equal(visit(40,'https://doubleclick.net/').cancel,undefined);
+    await quiet();assert.deepEqual(removed,[]);
+  };
+  await settings({popups:false});await both();
+  await settings({allow:'doubleclick.net'});await both();
+  await settings({});await msg('profile',{mode:'off',types:[]});await both();
+  await msg('forget');
+}));
+
 test('pending navigation retains old profile, counters and trial until commit', async()=>{
   await msg('forget');await settings({});await startPage();
   const get=browser.tabs.get;
