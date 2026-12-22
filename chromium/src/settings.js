@@ -56,6 +56,22 @@ function fillDomains(config,keepEdits) {
 }
 // The banner says that settings couldn't be loaded or read.
 let trouble=false;
+// Only an unpacked copy can have its files replaced behind the browser's back.
+// Then the worker still runs the scripts from before. Restarting is up to the
+// person: some browsers turn off an unpacked copy that restarts while developer
+// mode is off.
+let replaced=false;
+async function restart() {
+  const r=await browser.runtime.sendMessage({action:'idle'}).catch(()=>{});
+  // A worker from before this version doesn't know the question.
+  if(r?.error==='Another filter update is running') return note(Lang.said(r.error));
+  chrome.runtime.reload();
+}
+async function compare(code) {
+  const {version}=chrome.runtime.getManifest();
+  replaced=code!==version && (await chrome.management?.getSelf().catch(()=>null))?.installType==='development';
+  if(replaced && !trouble) banner(t('The files of Fari Guard were replaced, but the browser still runs part of the old version. Restart Fari Guard to finish. This page will close.'),[[t('Restart Fari Guard'),restart,true]]);
+}
 function banner(text,actions=[]) {
   $('banner').hidden=!text;$('bannerText').textContent=text||'';
   $('bannerActions').replaceChildren(...actions.map(([label,fn,primary])=>{
@@ -83,8 +99,9 @@ function apply(r,action) {
   for(const c of writers()) c.disabled=!loaded;
   if(r.recovery) banner(t('Fari Guard can’t read its saved settings right now. The built-in lists still protect you. Nothing can be changed until the settings can be read again, so none of them are lost.'),
     [[t('Try again'),()=>run('info'),true]]);
-  else if(fresh || trouble) banner('');
+  else if((fresh || trouble) && !replaced) banner('');
   trouble=!!r.recovery;
+  compare(r.code);
 }
 async function run(action,extras={}) {
   const key=action==='flag'?extras.key:null;

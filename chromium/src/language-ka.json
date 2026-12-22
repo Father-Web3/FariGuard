@@ -367,5 +367,7 @@
 "The browser can’t allow this service on its own": "ბრაუზერს მხოლოდ ამ სერვისის დაშვება არ შეუძლია",
 "Fari Guard doesn’t warn about this site": "ამ საიტზე Fari Guard არ აფრთხილებს",
 "A filter list": "ფილტრების სია",
-"Filter list, or another extension": "ფილტრების სია ან სხვა გაფართოება"
+"Filter list, or another extension": "ფილტრების სია ან სხვა გაფართოება",
+"The files of Fari Guard were replaced, but the browser still runs part of the old version. Restart Fari Guard to finish. This page will close.": "Fari Guard-ის ფაილები შეიცვალა, მაგრამ ბრაუზერში ნაწილობრივ ისევ ძველი ვერსია მუშაობს. დასასრულებლად გადატვირთეთ Fari Guard. ეს გვერდი დაიხურება.",
+"Restart Fari Guard": "Fari Guard-ის გადატვირთვა"
 }

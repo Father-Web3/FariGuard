@@ -127,6 +127,25 @@ const Feeds=(()=>{
     const {ge,geDefault,...rest}=saved;
     return ge===false && geDefault?{...rest,off:{...rest.off,Georgian:true}}:rest;
   }
+  // Saved lists as they were read. A part that is damaged is left out, and
+  // everything else stays in use. A list added by link that lost its entry keeps
+  // protecting, under the title in its text. custom: My filters as the record of
+  // the lists in use has it, for when the saved text is the damaged part.
+  const plain=x=>!!x && typeof x==='object' && !Array.isArray(x);
+  const only=(map,fits)=>Object.fromEntries(Object.entries(plain(map)?map:{}).filter(([,x])=>fits(x)));
+  const numbers=map=>only(map,Number.isFinite);
+  function tidy(saved,custom) {
+    const text=x=>typeof x==='string' && !!x;
+    if(!plain(saved)) return text(custom)?tidy({},custom):undefined;
+    const lists=only(saved.lists,text), before=plain(saved.links)?saved.links:{}, links={};
+    for(const name of new Set([...Object.keys(before),...Object.keys(lists)])) {
+      const l=before[name], url=text(l?.url)?l.url:'';
+      if(/^Link\d{1,4}$/.test(name) && (url || lists[name])) links[name]={url,title:text(l?.title)?l.title:
+        /^[!#]\s*Title:\s*(.+)$/im.exec((lists[name]||'').slice(0,4000))?.[1].trim().slice(0,80) || url.replace('https://','').slice(-80) || name};
+    }
+    return {...saved,lists,links,custom:typeof saved.custom==='string'?saved.custom:text(custom)?custom:'',
+      dates:numbers(saved.dates),off:only(saved.off,x=>x===true),...('over' in saved?{over:numbers(saved.over)}:{})};
+  }
   function install(texts) {
     for(const [name,body] of Object.entries(texts))
       if(Object.hasOwn(bundled,name) && typeof body==='string' && titled(name,body.slice(0,4000))) packaged[name]=body;
@@ -268,6 +287,7 @@ const Feeds=(()=>{
     return {title,body:out.join('\n')+'\n'};
   }
   async function download(name,saved) {
+    if(saved && linked(saved,name)) linkAddress(saved.links[name].url);
     if(saved && linked(saved,name)) return readLink((await readText(saved.links[name].url,8000000,true)).body,saved.links[name].url).body;
     if(!Object.hasOwn(catalog,name)) throw Error('Unknown list');
     const {body,total}=await readText(catalog[name].url,8000000);
@@ -452,7 +472,7 @@ const Feeds=(()=>{
     const updated=fresh.filter(n=>!weak.includes(n));
     return {index,next,errors,failed,updated};
   }
-  return {build,restore,facts,about,report,edit,refresh,readBase,install,active,readMalware,downloadMalware,upgrade,takes,keeps,surpassed,wellKnown,
+  return {build,restore,facts,about,report,edit,refresh,readBase,install,active,readMalware,downloadMalware,upgrade,tidy,numbers,takes,keeps,surpassed,wellKnown,
     sources,followRedirects,following:()=>following>0,readLink,linkAddress,MAX_LINKS};
 })();
 if(typeof module!=='undefined') module.exports=Feeds;
