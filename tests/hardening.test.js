@@ -15,7 +15,7 @@ function warningPage({framed,scams=[]}) {
   const nodes=Object.fromEntries(ids.map(id=>[id,element(id)]));
   const sent=[];
   let cleared=false;
-  const window={};
+  const window={addEventListener() {}};
   window.top=framed?{}:window;
   const context=vm.createContext({window,URL,Intl,localStorage:{getItem:()=>null},
     location:{hash:'#'+encodeURIComponent('https://malware-site.test/get.exe')},

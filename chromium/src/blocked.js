@@ -32,15 +32,22 @@ if(!framed) Lang.ready.then(async()=>{
     {n:Lang.number(m.count),date:Lang.date(m.updated)});
 }).catch(()=>{});
 if(!framed) {
+  // A double click leaves the page once. It can come back from the browser's
+  // own history, and then the buttons work again.
+  let leaving=false;
+  window.addEventListener('pageshow',()=>{leaving=false;});
   $('back').onclick=()=>{
-    if(history.length>1) history.back();
+    if(leaving) return;
+    if(history.length>1) {leaving=true;history.back();}
     else say(t('There is no previous page in this tab. You can close it.'));
   };
   $('continue').onclick=async()=>{
+    if(leaving) return;
+    leaving=true;
     try {
       const r=await browser.runtime.sendMessage({action:'pass',url:target.href});
       if(r?.error) throw Error(r.error);
       location.replace(target.href);
-    } catch(e) {say(Lang.said(e.message));}
+    } catch(e) {leaving=false;say(Lang.said(e.message));}
   };
 }

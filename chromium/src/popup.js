@@ -16,7 +16,12 @@ const types={script:'Scripts',sub_frame:'Frames',image:'Images',media:'Media',fo
 // Blocked rows can also show page visits, popups and redirects.
 const labels={...types,main_frame:'Page visits',popup:'Popups',stylesheet:'Stylesheets',csp_report:'Error reports',webtransport:'WebTransport',webbundle:'Bundles',other:'Other requests'};
 // The hide tool runs in the page, which has no access to translations.
-const picker=['Tap what you want to hide','Click to hide on this site','Esc to cancel','Hide','Larger','Cancel','Hide this? Tap again to choose another'];
+const picker=['Tap what you want to hide','Click to hide on this site','Esc to cancel','Hide','Larger','Cancel','Hide this? Tap again to choose another',
+  // What it says when an item couldn't be hidden.
+  'This item can’t be hidden','100 hidden items reached','Tab changed','Open a regular website and try again',
+  'Changes can’t be saved from a private window. Open this site in a normal window to change its settings',
+  'Fari Guard can’t read its saved settings right now, so nothing was changed. Protection stays on',
+  'The browser couldn’t save this: {why}','Something went wrong: {why}'];
 const typed=key=>{const [host,type]=key.split('|');return host+' · '+t(labels[type]||type);};
 let id,site,saved={};
 // Site profiles are a radio group of buttons.
@@ -47,9 +52,13 @@ async function send(action,extra={}) {
   if(x?.error) throw Error(x.error);
   return x;
 }
+// One change at a time: a double click asks once. The popup closes after it.
+let changing=false;
 async function change(action,extra) {
+  if(changing) return;
+  changing=true;
   try {await send(action,extra);await api.tabs.reload(id);window.close();}
-  catch(e){message(Lang.said(e.message));}
+  catch(e){changing=false;message(Lang.said(e.message));}
 }
 function view(repair) {
   $('protect').setAttribute('aria-pressed',String(!repair));$('repair').setAttribute('aria-pressed',String(repair));

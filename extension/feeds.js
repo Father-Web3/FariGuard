@@ -188,22 +188,26 @@ const Feeds=(()=>{
     catch(e) {e.download=true;throw e;}
     finally {if(follow) following--;}
   }
+  // The browser's own words for a failed download are technical and in English.
+  const failed=(e,text)=>{throw Error(e.name==='TimeoutError'?'The list’s site took too long to answer. Try again later':text);};
   async function readBody(url,limit,follow) {
     const r=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',
-      redirect:follow && redirects?'follow':'error',cache:'no-store',signal:AbortSignal.timeout(30000)});
+      redirect:follow && redirects?'follow':'error',cache:'no-store',signal:AbortSignal.timeout(30000)}).catch(e=>failed(e,'Couldn’t reach the list’s site. Check your connection and try again'));
     if(follow && r.url && !/^https:\/\//i.test(r.url)) throw Error('The link redirected away from HTTPS');
     if(!r.ok || !r.body || Number(r.headers.get('content-length'))>limit) throw Error('List download failed');
     const reader=r.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
+    const unreadable=e=>failed(e,'The download was damaged, or it isn’t text');
+    const text=(...part)=>{try {return decoder.decode(...part);} catch(e) {return unreadable(e);}};
     let total=0,body='';
     try {
       for(;;) {
-        const {done,value}=await reader.read();
+        const {done,value}=await reader.read().catch(unreadable);
         if(done) break;
         total+=value.byteLength;
         if(total>limit) throw Error('List exceeds '+(limit/1000000)+' MB');
-        body+=decoder.decode(value,{stream:true});
+        body+=text(value,{stream:true});
       }
-      body+=decoder.decode();
+      body+=text();
     } finally {await reader.cancel().catch(()=>{});}
     return {body,total};
   }
@@ -289,7 +293,7 @@ const Feeds=(()=>{
   async function download(name,saved) {
     if(saved && linked(saved,name)) linkAddress(saved.links[name].url);
     if(saved && linked(saved,name)) return readLink((await readText(saved.links[name].url,8000000,true)).body,saved.links[name].url).body;
-    if(!Object.hasOwn(catalog,name)) throw Error('Unknown list');
+    if(!Object.hasOwn(catalog,name)) throw Error('That list is no longer in Fari Guard');
     const {body,total}=await readText(catalog[name].url,8000000);
     const header=body.slice(0,2000);
     // The first lines must name the expected list exactly.
@@ -372,13 +376,13 @@ const Feeds=(()=>{
       m={...m,name:'Link'+n};
       next.links[m.name]={url,title};next.lists[m.name]=body;next.dates[m.name]=Date.now();
     } else if(m.action==='removeLink') {
-      if(!linked(saved,m.name)) throw Error('Unknown list');
+      if(!linked(saved,m.name)) throw Error('That list is no longer in Fari Guard');
       delete next.links[m.name];delete next.lists[m.name];delete next.dates[m.name];delete refused[m.name];
     } else if(m.action==='rules') {
       if(typeof m.custom!=='string' || m.custom.length>200000) throw Error('Personal filters exceed 200,000 characters');
       next.custom=m.custom;
     } else {
-      if(!known(saved,m.name) || (linked(saved,m.name) && m.action!=='fetchList')) throw Error('Unknown list');
+      if(!known(saved,m.name) || (linked(saved,m.name) && m.action!=='fetchList')) throw Error('That list is no longer in Fari Guard');
       if(m.action==='drop') {
         delete next.lists[m.name];delete next.dates[m.name];delete refused[m.name];
         if(next.over) {next.over={...next.over};delete next.over[m.name];}
