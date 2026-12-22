@@ -394,5 +394,11 @@
 "An !#endif line has no !#if before it": "Uma linha !#endif não tem um !#if antes",
 "Fari Guard can’t read !#elif lines. Use !#else and another !#if": "O Fari Guard não lê linhas !#elif. Use !#else e outro !#if",
 "An !#if line has no !#endif after it": "Uma linha !#if não tem um !#endif depois",
-"The malware list wasn’t updated: {why}.": "A lista de malware não foi atualizada: {why}."
+"The malware list wasn’t updated: {why}.": "A lista de malware não foi atualizada: {why}.",
+"This file changes nothing.": "Este arquivo não muda nada.",
+"Turns on: {name}": "Será ativado: {name}",
+"Turns off: {name}": "Será desativado: {name}",
+"Opens without a warning ({n}): {names}": "Abre sem aviso ({n}): {names}",
+"{list}: {added} added, {removed} removed": "{list}: {added} adicionados, {removed} removidos",
+"Not taken from the file: {names}": "Não aproveitado do arquivo: {names}"
 }

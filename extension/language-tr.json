@@ -382,5 +382,11 @@
 "An !#endif line has no !#if before it": "Bir !#endif satırından önce !#if yok",
 "Fari Guard can’t read !#elif lines. Use !#else and another !#if": "Fari Guard !#elif satırlarını okuyamaz. !#else ve bir !#if daha kullanın",
 "An !#if line has no !#endif after it": "Bir !#if satırından sonra !#endif yok",
-"The malware list wasn’t updated: {why}.": "Kötü amaçlı site listesi güncellenmedi: {why}."
+"The malware list wasn’t updated: {why}.": "Kötü amaçlı site listesi güncellenmedi: {why}.",
+"This file changes nothing.": "Bu dosya hiçbir şeyi değiştirmiyor.",
+"Turns on: {name}": "Açılacak: {name}",
+"Turns off: {name}": "Kapatılacak: {name}",
+"Opens without a warning ({n}): {names}": "Uyarısız açılacak ({n}): {names}",
+"{list}: {added} added, {removed} removed": "{list}: {added} eklenecek, {removed} kaldırılacak",
+"Not taken from the file: {names}": "Dosyadan alınmayan: {names}"
 }

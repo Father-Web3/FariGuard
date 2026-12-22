@@ -382,5 +382,11 @@
 "An !#endif line has no !#if before it": "!#endif 行前面没有 !#if",
 "Fari Guard can’t read !#elif lines. Use !#else and another !#if": "Fari Guard 无法读取 !#elif 行。请使用 !#else 和另一个 !#if",
 "An !#if line has no !#endif after it": "!#if 行后面没有 !#endif",
-"The malware list wasn’t updated: {why}.": "恶意网站列表未更新：{why}。"
+"The malware list wasn’t updated: {why}.": "恶意网站列表未更新：{why}。",
+"This file changes nothing.": "此文件不会更改任何内容。",
+"Turns on: {name}": "将开启：{name}",
+"Turns off: {name}": "将关闭：{name}",
+"Opens without a warning ({n}): {names}": "打开时不再警告（{n}）：{names}",
+"{list}: {added} added, {removed} removed": "{list}：添加 {added} 个，移除 {removed} 个",
+"Not taken from the file: {names}": "未从文件中采用：{names}"
 }

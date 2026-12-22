@@ -382,5 +382,11 @@
 "An !#endif line has no !#if before it": "ხაზს !#endif წინ არ უძღვის !#if",
 "Fari Guard can’t read !#elif lines. Use !#else and another !#if": "Fari Guard ვერ კითხულობს !#elif ხაზებს. გამოიყენეთ !#else და კიდევ ერთი !#if",
 "An !#if line has no !#endif after it": "ხაზს !#if არ მოსდევს !#endif",
-"The malware list wasn’t updated: {why}.": "მავნე საიტების სია არ განახლდა: {why}."
+"The malware list wasn’t updated: {why}.": "მავნე საიტების სია არ განახლდა: {why}.",
+"This file changes nothing.": "ეს ფაილი არაფერს ცვლის.",
+"Turns on: {name}": "ჩაირთვება: {name}",
+"Turns off: {name}": "გამოირთვება: {name}",
+"Opens without a warning ({n}): {names}": "გაფრთხილების გარეშე გაიხსნება ({n}): {names}",
+"{list}: {added} added, {removed} removed": "{list}: დაემატება {added}, წაიშლება {removed}",
+"Not taken from the file: {names}": "ფაილიდან არ აიღება: {names}"
 }

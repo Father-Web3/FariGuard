@@ -56,8 +56,12 @@ function fillDomains(config,keepEdits) {
 }
 // The banner says that settings couldn't be loaded or read.
 let trouble=false;
-function banner(text,actions=[]) {
+function banner(text,actions=[],lines=[]) {
   $('banner').hidden=!text;$('bannerText').textContent=text||'';
+  $('bannerList').hidden=!lines.length;
+  $('bannerList').replaceChildren(...lines.map(([line,first])=>{
+    const item=document.createElement('li');item.textContent=line;if(first) item.className='first';return item;
+  }));
   $('bannerActions').replaceChildren(...actions.map(([label,fn,primary])=>{
     const b=document.createElement('button');b.textContent=label;b.onclick=fn;if(primary) b.className='primary';return b;
   }));
@@ -74,7 +78,7 @@ function apply(r,action) {
   showBudget(r.rules);
   sites(r.config);
   const fresh=['info','import'].includes(action);
-  if(fresh) preview=null;
+  if(fresh) preview=file=null;
   if(!preview) {
     for(const k of flags) if(!waiting[k]) $(k).checked=r.config[k];
     fillDomains(r.config,!fresh && action!=='domains');
@@ -83,6 +87,7 @@ function apply(r,action) {
   for(const c of writers()) c.disabled=!loaded;
   if(r.recovery) banner(t('Fari Guard can’t read its saved settings right now. The built-in lists still protect you. Nothing can be changed until the settings can be read again, so none of them are lost.'),
     [[t('Try again'),()=>run('info'),true]]);
+  else if(file) review();
   else if(fresh || trouble) banner('');
   trouble=!!r.recovery;
 }
@@ -143,7 +148,7 @@ function sites(config) {
 for(const c of writers()) c.disabled=true;
 for(const k of flags) {
   $(k).onchange=()=>{
-    if(preview) {preview.add(k);return;}
+    if(preview) {preview.add(k);review();return;}
     if(loaded) run('flag',{key:k,value:$(k).checked});
   };
 }
@@ -163,6 +168,26 @@ $('export').onclick=()=>{
   a.download='FariGuard-settings.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 };
 $('import').onclick=()=>$('file').click();
+// What the settings file changes, each switch by its own name. What stops a
+// warning comes first. file: what the review needs to know about it.
+const title=k=>$(k).closest('.setting').querySelector('b').textContent;
+const some=names=>names.slice(0,5).join(', ')+(names.length>5?'…':'');
+let file=null;
+function review() {
+  const first=[], rest=[];
+  for(const k of flags) if(preview.has(k) && $(k).checked!==saved[k])
+    (k==='malware' && !$(k).checked?first:rest).push(t($(k).checked?'Turns on: {name}':'Turns off: {name}',{name:title(k)}));
+  if(file.warned.length && (saved.malware || $('malware').checked)) first.push(t('Opens without a warning ({n}): {names}',{n:Lang.number(file.warned.length),names:some(file.warned)}));
+  for(const [k,label] of [['block','Block'],['allow','Allow']]) {
+    const {added,removed}=file[k];
+    if(added || removed) rest.push(t('{list}: {added} added, {removed} removed',{list:t(label),added:Lang.number(added),removed:Lang.number(removed)}));
+  }
+  if(!first.length && !rest.length) rest.push(t('This file changes nothing.'));
+  if(file.ignored.length) rest.push(t('Not taken from the file: {names}',{names:some(file.ignored.map(k=>flags.includes(k)?title(k):k))}));
+  banner(t('These imported settings are shown but not saved. Switches won’t save one by one until you decide.'),
+    [[t('Save settings'),()=>$('save').click(),true],[t('Discard'),()=>run('info')]],
+    [...first.map(line=>[line,true]),...rest.map(line=>[line])]);
+}
 $('file').onchange=async()=>{
   try{
     const f=$('file').files[0];
@@ -172,13 +197,17 @@ $('file').onchange=async()=>{
     // without a local choice. Switches it doesn't name keep their value.
     const named=flags.filter(k=>k in data && !['auto','documents'].includes(k));
     if(!named.every(k=>typeof data[k]==='boolean') || !editors.every(k=>typeof data[k]==='string')) throw Error();
+    const found=await browser.runtime.sendMessage({action:'review',block:data.block,allow:data.allow});
+    if(found.error) {note(Lang.said(found.error));return;}
+    // Named in the review: what the file has and Settings doesn't take from it.
+    const ignored=Object.keys(data).filter(k=>!named.includes(k) && !editors.includes(k) && data[k]!==saved[k]);
+    file={...found,ignored};
     preview=new Set(named);
     for(const k of named) $(k).checked=data[k];
     for(const k of editors) $(k).value=data[k];
-    banner(t('These imported settings are shown but not saved. Switches won’t save one by one until you decide.'),
-      [[t('Save settings'),()=>$('save').click(),true],[t('Discard'),()=>run('info')]]);
+    review();window.scrollTo(0,0);
   }catch{note(t('Invalid settings file.'));}
-  $('file').value='';
+  finally {$('file').value='';}
 };
 
 // ---------- Filter lists ----------

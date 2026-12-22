@@ -402,5 +402,11 @@
 "An !#endif line has no !#if before it": "Перед рядком !#endif немає !#if",
 "Fari Guard can’t read !#elif lines. Use !#else and another !#if": "Fari Guard не читає рядки !#elif. Використайте !#else і ще одне !#if",
 "An !#if line has no !#endif after it": "Після рядка !#if немає !#endif",
-"The malware list wasn’t updated: {why}.": "Список шкідливих сайтів не оновлено: {why}."
+"The malware list wasn’t updated: {why}.": "Список шкідливих сайтів не оновлено: {why}.",
+"This file changes nothing.": "Цей файл нічого не змінює.",
+"Turns on: {name}": "Увімкнеться: {name}",
+"Turns off: {name}": "Вимкнеться: {name}",
+"Opens without a warning ({n}): {names}": "Відкриються без попередження ({n}): {names}",
+"{list}: {added} added, {removed} removed": "{list}: додасться {added}, видалиться {removed}",
+"Not taken from the file: {names}": "Не береться з файлу: {names}"
 }

@@ -1231,6 +1231,20 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     if(typeof s!=='string' || s.length>200000) throw Error('Rule list too long');
     return [...Engine.list(s,false).set];
   }
+  // What a settings file would change in the domain lists. warned: the domains
+  // it allows whose sites, or sites below them, get the warning page today.
+  async function review({block,allow}) {
+    const change=(now,text)=>{
+      const next=domains(text), before=new Set(now), after=new Set(next);
+      return {added:next.filter(d=>!before.has(d)),removed:now.filter(d=>!after.has(d)).length};
+    };
+    const blocked=change(config.block,block), allowed=change(config.allow,allow);
+    const listed=new Set([...(await dangerInFull()).set,...facts?.scams||[]]), fresh=new Set(allowed.added);
+    const warned=new Set(allowed.added.filter(d=>Engine.suffix(d,listed)));
+    if(fresh.size) for(const h of listed) {const d=Engine.suffix(h,fresh);if(d) warned.add(d);}
+    const count=({added,removed})=>({added:added.length,removed});
+    return {block:count(blocked),allow:count(allowed),warned:[...warned]};
+  }
   // Applies one editor's changes to a saved domain list: what was added and
   // removed there since it loaded (was). Changes saved elsewhere stay.
   function merged(current,text,was) {
@@ -1293,6 +1307,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
       }
       // A settings file, reviewed by the person. Switches it doesn't name keep
       // their saved value.
+      if(m.action==='review') return review(m);
       if(m.action==='import') {
         for(const key of flagKeys) if(typeof m.flags?.[key]==='boolean') next[key]=m.flags[key];
         setDomains(next,domains(m.block),domains(m.allow));
