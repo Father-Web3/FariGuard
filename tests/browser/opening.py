@@ -28,6 +28,13 @@ def change(name, text):
     return text.replace("fetch('language-'", "(async file=>{const how=localStorage.getItem('file');if(how==='gone') throw Error('gone');if(how) await new Promise(done=>setTimeout(done,+how));return fetch(file);})('language-'") if name == 'lang.js' else text
 
 
+class Allowed(Fox):
+    """May run in private windows, which a person turns on in about:addons."""
+    def add(self):
+        self.driver.execute('INSTALL_ADDON', {'path': str(self.copy()), 'temporary': True, 'allowPrivateBrowsing': True})
+        self.background('return true')
+
+
 with Fox({'news.test/': PAGE, 'fari-guard-check.adjarabet.top/': 'x'}, storage=STORAGE, change=change, files={'watch.js': WATCH},
          prefs={'extensions.openPopupWithoutUserGesture.enabled': True, 'dom.min_background_timeout_value': 10, 'dom.min_background_timeout_value_without_budget_throttling': 10}) as fox:
     def popup(js):
@@ -110,4 +117,16 @@ with Fox({'news.test/': PAGE, 'fari-guard-check.adjarabet.top/': 'x'}, storage=S
     check(found == ['||mine.test^', 'mine.test', False, False], f'text that isn’t saved yet stays, and the rest follows the other tab {found}')
     check(not fox.page(two, group % ('sites', '#sites button')), 'a section opened later shows what is saved now')
 
+
+# ---------- A private window ----------
+# It can't reach the background page itself, so it asks with messages.
+with Allowed({'news.test/': PAGE}, storage=STORAGE) as fox:
+    fox.background("const w=await browser.windows.create({incognito:true,url:'http://news.test/'});globalThis.privateWindow=w.id;for(let i=0;i<60 && (await browser.tabs.query({windowId:w.id}))[0].status!=='complete';i++) await new Promise(done=>setTimeout(done,50))")
+    for page, look in (('popup.html', "return !document.getElementById('sitePanel').hidden && [document.getElementById('domain').textContent,document.getElementById('privateNote').hidden,browser.extension.getBackgroundPage()]"),
+                       ('settings.html#lists', "return !document.getElementById('save').disabled && last && [document.querySelectorAll('#sources .list').length>5,false,browser.extension.getBackgroundPage()]")):
+        before = len(fox.known)
+        fox.background(f"await browser.tabs.create({{windowId:privateWindow,active:false,url:browser.runtime.getURL('{page}')}})")
+        fox.until(lambda: len(fox.known) > before)
+        found = fox.until(lambda: fox.page(fox.known[-1], look))
+        check(bool(found) and found[0] in ('news.test', True) and found[1:] == [False, None], f'{page.partition(".")[0]} works in a private window {found}')
 finish()
