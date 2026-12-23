@@ -168,6 +168,7 @@ const PageFixes=(()=>{
     // One watched place for each owner and name, whatever number of filters
     // look at it. An owner that isn't there yet is waited for.
     const places=new WeakMap(), again=[];
+    let settled=false;
     const ownValue=(owner,name)=>{
       let holder=owner, about;
       while(holder && !(about=getOwnPropertyDescriptor(holder,name))) holder=getPrototypeOf(holder);
@@ -206,6 +207,13 @@ const PageFixes=(()=>{
       const [name,...rest]=names;
       if(!rest.length) return use(owner,name);
       const next=v=>{if(isObject(v)) try {reach(v,rest,use);} catch {}};
+      // Another filter waits here already, for another name below it.
+      const held=places.get(owner)?.get(name);
+      if(held) {
+        next(held.fixed?held.fixed():held.value);
+        if(!settled) held.changed.push(next);
+        return;
+      }
       const about=ownValue(owner,name), value=about && ('value' in about?about.value:owner[name]);
       if(isObject(value)) next(value);
       // What the browser provides is never replaced.
@@ -297,7 +305,7 @@ const PageFixes=(()=>{
     for(const [kind,...values] of jobs) try {work[kind]?.(...values);} catch {}
     // Once the page's scripts have run, and at the end.
     if(again.length) {
-      const all=()=>{for(const f of again) try {f();} catch {}};
+      const all=()=>{settled=true;for(const f of again) try {f();} catch {}settled=false;};
       document.addEventListener('readystatechange',all,true);
     }
 

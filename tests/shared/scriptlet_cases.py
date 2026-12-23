@@ -12,6 +12,7 @@ CASES = {
     'note': ('set-local-storage-item, noticeSeen, true', "out=localStorage.getItem('noticeSeen')", 'true', None),
     'session-note': ('set-session-storage-item, noticeSeen, 1', "out=sessionStorage.getItem('noticeSeen')", '1', None),
     'constant': ('set-constant, config.ads.found, false', "var config={ads:{}};config.ads.found=true;out=config.ads.found", False, True),
+    'constants': ('set, late.a, 1)\nconstants.case.test##+js(set, late.b, 2', "var late={own:3};out=[late.a,late.b,late.own].join()", '1,2,3', ',,3'),
     'constant-function': ('set, blockerFound, noopFunc', "window.blockerFound=()=>'wall';out=typeof blockerFound()", 'undefined', 'string'),
     'script': ('acs, document.createElement, adWall', "/* adWall */ out='ran up to here';document.createElement('b');out='all'", 'ran up to here', 'all'),
     'script-other': ('acs, document.createElement, adWall' + 'x', "/* adWall */ document.createElement('b');out='all'", 'all', 'all'),

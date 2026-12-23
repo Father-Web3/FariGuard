@@ -165,6 +165,13 @@ test('constants wait for their owner and stay',()=>{
   // What the browser provides stays.
   run('page',['set',['Math'],['v',null]],['set',['encodeURI'],['f']],['set',['Promise','prototype','then'],['f']]);assert.equal(js('Math.max(1,2)+encodeURI("a")+typeof Promise.resolve().then(()=>1)'),'2aobject');
 });
+test('several filters for one object that isn’t there yet all count',()=>{
+  const {run,js}=world();
+  run('page',['set',['late','a'],['v',1]],['set',['late','deep','b'],['v',2]],['set',['late','deep','c'],['v',3]],['stopUse','read',['late','d']]);
+  js('late={a:0,deep:{b:0,c:0,own:4}}');
+  assert.equal(js('[late.a,late.deep.b,late.deep.c,late.deep.own].join()'),'1,2,3,4');assert.throws(()=>js('late.d'));
+  js('late.deep={}');assert.equal(js('[late.deep.b,late.deep.c].join()'),'2,3');
+});
 test('a stopped script stops where it uses the name, and others go on',()=>{
   const {run,js,context}=world();
   run('page',['stopScript',['spy'],{any:[[false,false,['adwall'],[]]]}],['stopUse','read',['trap','x']]);
