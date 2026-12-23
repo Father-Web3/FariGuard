@@ -2,7 +2,7 @@
 
 <p align="center"><b>An ad and tracker blocker for Firefox, Chrome and Edge, with a profile for every site and a Fix this site button for pages that break.</b></p>
 
-<p align="center"><a href="https://github.com/Father-Web3/FariGuard/releases/latest/download/FariGuard-firefox.zip">Download for Firefox</a> · <a href="#chrome-and-edge">Get it for Chrome and Edge</a> · <a href="#install">How to install</a> · <a href="CHANGELOG.md">What's new</a> · <a href="PRIVACY.md">Privacy</a></p>
+<p align="center"><a href="https://addons.mozilla.org/firefox/addon/fari-guard/">Add to Firefox</a> · <a href="https://chromewebstore.google.com/detail/fari-guard/dhigjpnlbjaneajhlljolphkpphgnemp">Add to Chrome</a> · <a href="#install">How to install</a> · <a href="CHANGELOG.md">What's new</a> · <a href="PRIVACY.md">Privacy</a></p>
 
 Fari (ფარი) means shield in Georgian. Fari Guard blocks ads, trackers and pop-ups in Firefox, Chrome and Edge. In Firefox it filters with its own engine, written from scratch. In Chrome and Edge it turns the same filter lists and settings into the browser's own blocking rules. Everything happens on your computer. There's no account, no analytics and no ads.
 
@@ -25,25 +25,34 @@ Fari (ფარი) means shield in Georgian. Fari Guard blocks ads, trackers an
 
 ### Firefox
 
-Fari Guard is waiting for review on Mozilla Add-ons. Once it's published there, you'll install it from Mozilla in one click and it will update itself. Until then:
+**[Add Fari Guard from Mozilla Add-ons](https://addons.mozilla.org/firefox/addon/fari-guard/)**, on a computer or in Firefox for Android 142 or later. It updates itself from there. Then open the extensions menu (the puzzle piece) and pin **Fari Guard**. Click the shield on any site to choose its profile or fix a page.
 
-**On a computer**
+To protect private windows, open `about:addons`, choose Fari Guard and set **Run in Private Windows** to **Allow**. Use one ad blocker at a time.
+
+**On Android:** the popup opens from the Firefox menu under Extensions. To hide something by hand, tap it, then tap **Hide**, or **Larger** to pick the box around it. Firefox on iPhone doesn't support extensions.
+
+**The newest release from GitHub**
+
+Mozilla reviews each version first, so a new one can reach GitHub earlier. To use it on a computer before that:
 
 1. Download [FariGuard-firefox.zip](https://github.com/Father-Web3/FariGuard/releases/latest/download/FariGuard-firefox.zip) and keep it zipped. You can check it against [SHA256SUMS](https://github.com/Father-Web3/FariGuard/releases/latest/download/SHA256SUMS).
 2. In Firefox 140 or later, open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…** and choose the ZIP.
-3. Open the extensions menu (the puzzle piece) and pin **Fari Guard**. Click the shield on any site to choose its profile or fix a page.
 
-Firefox removes temporary add-ons when it restarts, so repeat step 2 after a restart. To protect private windows, open `about:addons`, choose Fari Guard and set **Run in Private Windows** to **Allow**. Use one ad blocker at a time.
-
-**On Android:** Fari Guard works in Firefox for Android 142 or later, and installs from the same Mozilla listing once it's published. The popup opens from the Firefox menu under Extensions. To hide something by hand, tap it, then tap **Hide**, or **Larger** to pick the box around it. Firefox on iPhone doesn't support extensions.
+Firefox removes temporary add-ons when it restarts, so repeat step 2 after a restart.
 
 ### Chrome and Edge
 
-Fari Guard has been submitted to the Chrome Web Store, and it will be on Edge Add-ons too. Once it's published, you'll install it from the store and it will update itself. Until then:
+**[Add Fari Guard from the Chrome Web Store](https://chromewebstore.google.com/detail/fari-guard/dhigjpnlbjaneajhlljolphkpphgnemp)**. It updates itself from there. Edge, Brave, Opera and Vivaldi can install it from the same page. Edge asks you to allow extensions from other stores first. Then pin **Fari Guard** from the puzzle-piece menu.
+
+To protect private windows, open its **Details** and turn on **Allow in Incognito** (in Edge, **Allow in InPrivate**).
+
+**The newest release from GitHub**
+
+The store reviews each version first, so a new one can reach GitHub earlier. To use it before that:
 
 1. Download [FariGuard-chromium.zip](https://github.com/Father-Web3/FariGuard/releases/latest/download/FariGuard-chromium.zip) and unzip it. You can check the ZIP against [SHA256SUMS](https://github.com/Father-Web3/FariGuard/releases/latest/download/SHA256SUMS).
 2. Open `chrome://extensions` (in Edge, `edge://extensions`), turn on **Developer mode** and click **Load unpacked**. Choose the unzipped folder.
-3. Pin **Fari Guard** from the puzzle-piece menu. To protect private windows, open its **Details** and turn on **Allow in Incognito** (in Edge, **Allow in InPrivate**).
+3. If you have the version from the store too, turn that one off.
 
 It works in Chrome and Edge 145 or later, and in Brave, Opera and Vivaldi. Keep the unzipped folder where it is, because the browser loads Fari Guard from it. To update, replace the files in that folder with the new ones and click the reload arrow on Fari Guard's card in `chrome://extensions`. Restarting the browser isn't enough, and your settings stay. The Chrome and Edge build has its own [changelog](chromium/CHANGELOG.md), and a few Firefox features that Chromium can't support, which the changelog lists.
 
