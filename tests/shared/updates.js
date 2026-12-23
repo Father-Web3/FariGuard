@@ -275,6 +275,14 @@ module.exports=(test,start)=>{
     });
   });
 
+  test('after days with the browser closed, every list is checked and not only the one that failed',async()=>{
+    const g=await ready();
+    g.serve[lists.EasyList.url]=503;await g.pass(DAY);
+    delete g.serve[lists.EasyList.url];g.publish(g.now()+3*DAY,'later');
+    await g.closed(3*DAY);await g.pass(HOUR);
+    for(const kind of all) assert.ok(g.has(kind,'later'),kind);
+  });
+
   test('one publisher that was down is asked again the same day',async t=>{
     for(const down of ['EasyList','HaGeZi Light']) await t.test(down,async()=>{
       const g=await ready();

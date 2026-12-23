@@ -1433,11 +1433,14 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
     if(a.name==='recover') return recover();
     if(a.name!=='list' || unreadable || !config.auto) return;
     // A check that is cut short is followed by a full one a day later.
-    const {retry}=await db.get('retry'), failed=[], names=Array.isArray(retry?.names) && retry.names.length?retry.names:undefined;
+    // A retry that comes when the daily check is due as well, because the browser
+    // was closed, is a full check.
+    const {retry}=await db.get('retry'), failed=[], last=retry?.daily>Date.now()?retry:undefined;
+    const names=Array.isArray(last?.names) && last.names.length?last.names:undefined;
     await db.set({nextUpdate:Date.now()+DAY});await db.remove(['retry']);
     await update(false,names,failed).catch(e=>console.warn('List unchanged',e.message));
     if(config.auto) await refreshLists(true,names).then(r=>failed.push(...r.failed),e=>console.warn('Lists unchanged',e.message));
-    await plan(failed,retry);
+    await plan(failed,last);
   }));
   const info=()=>({version:pack.version || 'Unavailable',count:pack.count || 0,config,platform:'chromium',code:CODE,
     malware:{count:danger.count || 0,updated:danger.updated,source:danger.source},scams:facts.scams,rules:dnrInfo,recovery:unreadable,earlier});
@@ -1677,7 +1680,11 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
       case 'block':
         if(pref.rules[m.key]!=='allow') throw Error('Select a saved exception');
         pref.rules[m.key]='block';next.sites[site]=pref;break;
-      case 'remove': delete pref.rules[m.key];next.sites[site]=pref;break;
+      case 'remove':
+        delete pref.rules[m.key];next.sites[site]=pref;
+        // Nothing is left to save for this site.
+        if(!pref.mode && !Object.keys(pref.rules).length) delete next.sites[site];
+        break;
       case 'unhide':
         next.hidden[site]?.pop();if(!next.hidden[site]?.length) delete next.hidden[site];break;
       default: throw Error('Unknown request');

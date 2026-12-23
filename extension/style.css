@@ -74,7 +74,7 @@ button.quiet{display:block;width:100%;margin-top:10px;font-weight:550;color:var(
 .m-blocked{--hue:var(--green)}.m-popups{--hue:var(--amber)}.m-cleaned{--hue:var(--blue)}
 .tabs{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;margin:8px 0;background:var(--raised);border:1px solid var(--line);border-radius:var(--radius)}
 .tabs button{border:0;background:none;border-radius:7px;padding:7px;color:var(--muted)}
-.tabs button[aria-pressed=true]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgb(0 0 0/.12)}
+.tabs button[aria-selected=true]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgb(0 0 0/.12)}
 .modes{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
 .modes button{display:flex;align-items:center;gap:5px;padding:9px 7px;font-size:12.5px;text-align:left;color:var(--ink);--hue:var(--slate)}
 .modes svg{width:20px;height:20px;flex:none;color:var(--hue)}
@@ -184,7 +184,7 @@ button.back:hover:enabled{background:none;text-decoration:underline}
 .group summary .count.some{color:var(--green)}
 .list{display:flex;align-items:center;gap:14px;padding:11px 18px;border-top:1px solid var(--line)}
 .list .switch{margin:0}
-.list .name{flex:1;min-width:0}
+.list .name{flex:1;min-width:0;overflow-wrap:anywhere}
 .list .name b{display:block;font-size:13.5px;font-weight:600}
 .list .name small{display:block;color:var(--muted);font-size:12px;margin-top:1px}
 .list .name small.bad{color:var(--red)}

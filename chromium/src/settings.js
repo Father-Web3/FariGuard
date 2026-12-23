@@ -215,6 +215,20 @@ function hiddenItems(site,list,parent) {
     else {unfolded.delete(site);box.replaceChildren(box.firstChild);}
   };
 }
+// Drawing a list again, and buttons that are off for a moment, take the
+// keyboard's place away. It goes back to the same place in the list.
+let keyAt;
+const keyStops=box=>[...box.querySelectorAll('button,input,a[href],summary')];
+document.addEventListener('focusin',e=>{
+  const box=e.target.closest('#sources,#sites');
+  keyAt=box && {box,at:keyStops(box).indexOf(e.target)};
+});
+document.addEventListener('pointerdown',()=>{keyAt=undefined;});
+function refocus() {
+  if(!keyAt || document.activeElement!==document.body) return;
+  const all=keyStops(keyAt.box);
+  (all[keyAt.at]||all.at(-1))?.focus({preventScroll:true});
+}
 function sites(config) {
   $('sites').replaceChildren();
   const names=[...new Set([...Object.keys(config.sites),...Object.keys(config.hidden)])].sort();
@@ -232,6 +246,7 @@ function sites(config) {
     el('button',t('Reset'),row).onclick=()=>{if(confirm(t('Reset settings for {site}?',{site:name}))) run('forget',{site:name,family});};
     if(!family && config.hidden[name]?.length) hiddenItems(name,config.hidden[name],row);
   }
+  refocus();
 }
 // Each switch saves only itself, and only once Settings has loaded.
 for(const c of writers()) c.disabled=true;
@@ -365,7 +380,7 @@ function drawLists(r) {
   }
   $('addLink').disabled=added.length>=(r.maxLinks||10);
   first=false;
-  search();
+  search();refocus();
 }
 function report(r) {
   $('report').replaceChildren();
@@ -452,7 +467,7 @@ async function listAction(action,extra={}) {
     if(action==='fetchList' && last?.enabled.includes(extra.name)) failed[extra.name]=e.message.replace(/\.$/,'');
     if(last) render(last);
   }
-  finally {busy(false);acting=false;}
+  finally {busy(false);acting=false;refocus();}
 }
 $('updateAll').onclick=()=>listAction('refreshLists');
 $('addLink').onclick=()=>{

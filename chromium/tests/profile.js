@@ -86,7 +86,7 @@ module.exports=async function start({now,files,db={}}) {
   await restart();
   // A newer Fari Guard with these lists takes over.
   const upgrade=next=>{files=next;lines=read();version++;return restart();};
-  Object.assign(g,{send,pass,restart,upgrade,db,serve,asked,moved:()=>moved,next:()=>Math.min(...[...alarms.values()].map(a=>a.when)),
+  Object.assign(g,{send,pass,restart,closed:ms=>{moved+=ms;return restart();},upgrade,db,serve,asked,moved:()=>moved,next:()=>Math.min(...[...alarms.values()].map(a=>a.when)),
     does,uses:host=>[...sets].some(set=>lines[set]?.has(host)) || does('https://'+host+'/x.js','script')==='block'});
   return g;
 };

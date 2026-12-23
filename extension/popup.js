@@ -100,7 +100,7 @@ let fix;
 const parsed=new Promise(done=>document.addEventListener('DOMContentLoaded',done,{once:true}));
 function view(repair) {
   if(repair) {parsed.then(fix).catch(e=>message(Lang.said(e.message)));fix=undefined;}
-  $('protect').setAttribute('aria-pressed',String(!repair));$('repair').setAttribute('aria-pressed',String(repair));
+  $('protect').setAttribute('aria-selected',String(!repair));$('repair').setAttribute('aria-selected',String(repair));
   $('protection').hidden=repair;$('troubleshoot').hidden=!repair;
 }
 function describe() {
