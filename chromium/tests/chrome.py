@@ -61,6 +61,24 @@ def check(ok, label):
         failures.append(label)
 
 
+def watch(settings, page):
+    """Keeps what the page and Chrome said about the last load. The function it
+    returns tells it, for a check that fails only now and then."""
+    said = []
+    page.on('framenavigated', lambda f: said.append(['page', f.url]) if f == page.main_frame else None)
+    page.on('response', lambda r: said.append([r.status, r.url]))
+    page.on('requestfailed', lambda r: said.append([r.failure, r.url]))
+    settings.evaluate('''()=>{window.seen=[];const add=(what,d)=>{seen.push([what,d.url.slice(0,60),d.documentId?.slice(0,6),d.frameId,d.documentLifecycle,Math.round(d.timeStamp)%100000]);seen.splice(0,seen.length-60);};
+      chrome.webRequest.onErrorOccurred.addListener(d=>add(d.error,d),{urls:['<all_urls>']});
+      chrome.webRequest.onBeforeRedirect.addListener(d=>add('to '+d.redirectUrl.slice(0,90),d),{urls:['<all_urls>']});
+      chrome.webNavigation.onCommitted.addListener(d=>add('commit',d));}''')
+
+    def tell():
+        print('  page:', page.url, page.evaluate("[document.readyState,document.scripts.length,Object.keys(window).filter(k=>k.endsWith('Loaded'))]"),
+              '\n  page said:', said[-30:], '\n  Chrome said:', settings.evaluate('window.seen'))
+    return tell
+
+
 def site(tmp):
     """Local pages, over http and https. Chrome maps every hostname to them."""
     www = tmp / 'www'
@@ -422,6 +440,7 @@ def settings_and_scope(ctx, settings, page, send, ext_id):
     send({'action': 'rules', 'custom': ''})
     settings.reload()
     settings.wait_for_function('!document.getElementById("save").disabled')
+    tell = watch(settings, page)
 
     # Two Settings tabs. The second one was open, with an unsaved edit, when
     # the first one changed things.
@@ -523,7 +542,11 @@ def settings_and_scope(ctx, settings, page, send, ext_id):
     read = act('read', 'https://child.parent.test/')
     check(not loaded('adLoaded') and read['mode'] == 'balanced', 'a subdomain with its own profile is protected again')
     load('https://parent.test/')
-    check(loaded('adLoaded') and act('read', 'https://parent.test/')['mode'] == 'off', 'its parent stays Off')
+    read = act('read', 'https://parent.test/')
+    ok = loaded('adLoaded') and read['mode'] == 'off'
+    check(ok, f"its parent stays Off ({read['mode']})")
+    if not ok:
+        tell()
     load('https://sibling.test/')
     check(not loaded('adLoaded') and act('read', 'https://sibling.test/')['mode'] == 'balanced', 'another site stays protected')
     load('http://localhost/')
@@ -621,6 +644,8 @@ def main():
         page = ctx.new_page()
         page.bring_to_front()
 
+        tell = watch(settings, page)
+
         def tab_id(url_prefix):
             tabs = sw.evaluate('u=>chrome.tabs.query({}).then(t=>t.filter(x=>(x.url||"").startsWith(u)).map(x=>x.id))', url_prefix)
             return tabs[0] if tabs else None
@@ -680,6 +705,7 @@ def main():
         if len(trial_rules) != 2:
             print('  test reply:', r, '\n  session rules:', sw.evaluate('chrome.declarativeNetRequest.getSessionRules()'),
                   '\n  rows:', [x['key'] for x in send({'action': 'read', 'id': tid, 'site': 'news.test'}).get('rows', [])])
+            tell()
         page.goto('about:blank')
         page.wait_for_timeout(500)
         check(not [r for r in sw.evaluate('chrome.declarativeNetRequest.getSessionRules()') if r['priority'] == 9000],
