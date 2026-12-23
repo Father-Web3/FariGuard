@@ -472,7 +472,9 @@ $('rulesFile').onchange=async()=>{
   if(text.length>200000) return note(t('Limit 200,000 characters.'));
   $('customRules').value=text;note(t('Review your text and select Apply filters to save it.'));
 };
-function saveRules() {if(last) listAction('rules',{custom:$('customRules').value,was:shownRules});}
+// Chrome 145 can keep Windows line ends that were pasted. Setting the text later
+// changes them, and it would look like a change made elsewhere.
+function saveRules() {if(last) listAction('rules',{custom:$('customRules').value.replace(/\r\n?/g,'\n'),was:shownRules});}
 $('saveRules').onclick=saveRules;
 
 // ---------- Language ----------

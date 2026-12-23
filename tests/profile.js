@@ -5,12 +5,13 @@ const vm=require('node:vm');
 const page='moz-extension://test/';
 
 module.exports=async function start({now,files,db={}}) {
+  const g={}, room=()=>g.stop===undefined || g.stop-->0?undefined:new Promise(()=>{});
   let moved=0, listeners, context, version=1;
   const alarms=new Map(), asked=[], serve={}, clock=()=>now+moved;
   const event=k=>({addListener:fn=>{listeners[k]=fn;}});
   const browser={
     storage:{local:{get:async keys=>structuredClone(Object.fromEntries([].concat(keys).filter(k=>k in db).map(k=>[k,db[k]]))),
-      set:async o=>{Object.assign(db,structuredClone(o));},remove:async keys=>{for(const k of [].concat(keys)) delete db[k];}}},
+      set:async o=>{await room();if(g.full?.(Object.keys(o))) throw Error('disk full');Object.assign(db,structuredClone(o));},remove:async keys=>{await room();for(const k of [].concat(keys)) delete db[k];}}},
     runtime:{getURL:p=>page+p,getManifest:()=>({version:version+'.0'}),onMessage:event('message')},
     alarms:{clear:async name=>alarms.delete(name),onAlarm:event('alarm'),create:(name,{when,delayInMinutes=0,periodInMinutes})=>{
       alarms.set(name,{when:when??clock()+delayInMinutes*60000,period:periodInMinutes*60000});}},
@@ -58,6 +59,7 @@ module.exports=async function start({now,files,db={}}) {
   await restart();
   // A newer Fari Guard with these lists takes over.
   const upgrade=next=>{files=next;version++;return restart();};
-  return {send,pass,restart,upgrade,db,serve,asked,moved:()=>moved,next:()=>Math.min(...[...alarms.values()].map(a=>a.when)),
-    does,uses:host=>does('https://'+host+'/x.js','script')==='block'};
+  Object.assign(g,{send,pass,restart,upgrade,db,serve,asked,moved:()=>moved,next:()=>Math.min(...[...alarms.values()].map(a=>a.when)),
+    does,uses:host=>does('https://'+host+'/x.js','script')==='block'});
+  return g;
 };

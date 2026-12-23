@@ -47,6 +47,7 @@ for(const [build,dir] of [['Firefox','extension'],['Chromium','chromium/src']]) 
       language:'pt-BR',lists:['EasyList','German']};
     const links=[{url:'https://lists.test/a.txt?x=1',title:'Mine'}];
     assert.deepEqual(read({format:2,...data,links,filters:'##.x\n'}),{dropped:0,...data,links,custom:'##.x\n'});
+    assert.equal(read({filters:'||a.test^\r\n##.x\r##.y\n'}).custom,'||a.test^\n##.x\n##.y\n','line ends as a text box has them');
     assert.deepEqual(read({}),{dropped:0},'a file from before 0.7.0 leaves the rest alone');
   });
   test(build+': what Fari Guard couldn’t have saved is left out and counted',()=>{

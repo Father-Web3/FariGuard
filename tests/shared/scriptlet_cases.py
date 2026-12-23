@@ -25,7 +25,9 @@ CASES = {
     'faster-interval': ('nano-sib, countdown, *, 0.02', "out=0;setInterval(()=>{out='countdown'},3000)", 'countdown', 0),
     'listener': ('aeld, click, popUnder', "out='';document.addEventListener('click',()=>{out+='popUnder '});document.addEventListener('click',()=>{out+='own'});document.dispatchEvent(new Event('click'))", 'own', 'popUnder own'),
     'fetch': ('prevent-fetch, pagead.test/x', "out='';fetch('https://pagead.test/x.js').then(async r=>{out=r.status+' '+(await r.text()).length+' '+r.url},()=>{out='failed'})", '200 0 https://pagead.test/x.js', 'failed'),
+    'xhr-again': ('no-xhr-if, /pagead', "out='';const x=new XMLHttpRequest(), go=(u,then)=>{x.onload=()=>{out+=x.status+x.responseText+';';then()};x.onerror=()=>{out+='failed;';then()};x.open('GET',u);out+=x.readyState;x.send()};go('https://pagead.test/pagead',()=>go('/page.json',()=>{}))", '1200;1200real;', '1failed;1200real;'),
     'xhr': ('no-xhr-if, /pagead', "out='';const x=new XMLHttpRequest();x.onload=()=>{out=x.status+x.responseText};x.onerror=()=>{out='failed'};x.open('GET','https://pagead.test/pagead');x.send()", '200', 'failed'),
+    'together': ('aopr, open)\ntogether.case.test##+js(nowoif, pop.test)\ntogether.case.test##+js(prevent-fetch, pagead.test/x', "out='';fetch('https://pagead.test/x.js').then(r=>{out=r.status},()=>{out='failed'})", 200, 'failed'),
     'window': ('nowoif, pop.test', "out=String(window.open('https://pop.test/'))", 'null', None),
     'prune': ('json-prune, ads.list, ads.on', "out=JSON.stringify([JSON.parse('{\"ads\":{\"on\":1,\"list\":[1]},\"a\":2}'),JSON.parse('{\"ads\":{\"list\":[1]}}')])", '[{"ads":{"on":1},"a":2},{"ads":{"list":[1]}}]', '[{"ads":{"on":1,"list":[1]},"a":2},{"ads":{"list":[1]}}]'),
     'text': ('rmnt, script, adWallScript', "out='start'</script><script nonce=a>out='adWallScript ran'", 'start', 'adWallScript ran'),
@@ -51,6 +53,7 @@ def html(code, late):
 
 def pages(late):
     found = {site(n) + '/': (lambda r, code=c[1]: html('var out;' + code, late)) for n, c in {**CASES, **UNSAFE}.items()}
+    found[site('xhr-again') + '/page.json'] = ('application/json', 'real')
     # A page that wants to know who changed it, and one that breaks what it can.
     found['curious.case.test/'] = lambda r: html(CURIOUS, late)
     found['hostile.case.test/'] = lambda r: html(HOSTILE, late)

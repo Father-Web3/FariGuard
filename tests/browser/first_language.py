@@ -59,4 +59,14 @@ for languages, name in (('en-US,ka', 'an English browser'), ('sv-SE', 'a languag
 with start('ka', {'config': {'autoDefault': True, 'fonts': True}}) as fox:
     found = fox.page(fox.open('settings.html', active=False), LOOK)
     check(not found['offer'] and found['lang'] == 'en', 'someone who has used Fari Guard before isn’t asked')
+# The popup or Settings can open in the moment of the install, before the
+# background has saved that there is a question.
+with start('ka') as fox:
+    fox.background("await browser.storage.local.remove('offer')")
+    settings = fox.open('settings.html', active=False)
+    early = fox.page(settings, "return [(await browser.storage.local.get('offer')).offer||null,localStorage.getItem('language')]")
+    fox.background("await browser.storage.local.set({offer:true})")
+    found = fox.page(settings, "for(let i=0;i<30 && !document.getElementById('offer');i++) await new Promise(done=>setTimeout(done,100));" + LOOK)
+    check(early == [None, None] and found['offer'] == KA, f'Settings that opened before anything was saved asks too: {early} {found["offer"]}')
+    check(fox.page(fox.open('settings.html', active=False), LOOK)['offer'] == KA, 'and so does the next page')
 finish()

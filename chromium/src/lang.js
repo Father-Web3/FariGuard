@@ -164,13 +164,26 @@ const Lang=(()=>{
   // The saved choice is read afterwards, and wins if the two differ.
   const saved=()=>browser.storage.local.get('language').then(({language})=>Object.hasOwn(names,language||'')?language:'en');
   const failed=e=>console.warn('Language not loaded',e.message);
+  const offered=()=>ready.then(()=>{
+    if(!document.body?.matches('.panel,.settings')) return;
+    const script=document.createElement('script');
+    script.src='welcome.js';document.body.append(script);
+  });
   async function first() {
     const {language,offer}=await browser.storage.local.get(['language','offer']);
-    if(undecided=language===undefined && offer===true) ready.then(()=>{
-      if(!document.body?.matches('.panel,.settings')) return;
-      const script=document.createElement('script');
-      script.src='welcome.js';document.body.append(script);
-    });
+    undecided=language===undefined;
+    if(undecided && offer===true) offered();
+    // In the moment of the install the background may not have saved the question
+    // yet. Until it has started, no language is remembered.
+    else if(undecided) setTimeout(async()=>{
+      try {
+        await browser.runtime.sendMessage({action:'info'});
+        const {language,offer}=await browser.storage.local.get(['language','offer']);
+        // Chosen in another page meanwhile.
+        if(language!==undefined) undecided=false;
+        else if(undecided) offer===true?offered():decide();
+      } catch(e) {failed(e);}
+    },1000);
     return Object.hasOwn(names,language||'')?language:'en';
   }
   let hint;

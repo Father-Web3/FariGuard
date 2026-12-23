@@ -22,7 +22,7 @@ function page({saved,hint,offer,dir='extension',broken,kept,version='1.0'}={}) {
     document:{documentElement:root,createTreeWalker:()=>({nextNode:()=>false}),querySelectorAll:()=>[],getElementById:()=>null,createElement:tag=>({tag}),
       body:{matches:()=>true,append:e=>scripts.push(e.src)}},
     fetch:async name=>{fetched.push(name);if(broken) throw Error('unreadable');return {text:async()=>fs.readFileSync(dir+'/'+name,'utf8')};},
-    browser:{runtime:{getManifest:()=>({version})},storage:{local:{get:async()=>store,set:async v=>{Object.assign(store,v);}}}}});
+    browser:{runtime:{getManifest:()=>({version}),sendMessage:async()=>({})},storage:{local:{get:async()=>store,set:async v=>{Object.assign(store,v);}}}}});
   vm.runInContext(fs.readFileSync(dir+'/lang.js','utf8')+';globalThis.Lang=Lang;',context);
   return {Lang:context.Lang,fetched,store,local,root,later,scripts};
 }
@@ -173,4 +173,19 @@ test('only a new install where nobody chose a language is asked for one, until t
   // No language to offer: the question is settled.
   const q=await asked({offer:true});
   q.Lang.decide();assert.equal(q.local.get('language'),'en');assert.equal(q.store.language,undefined);
+  // A page that opens before the background has saved the question looks again.
+  for(const offer of [true,undefined]) {
+    const early=await asked({});
+    assert.equal(early.local.get('language'),undefined);
+    if(offer) early.store.offer=offer;
+    for(const look of early.later.splice(0)) await look();
+    await new Promise(done=>setTimeout(done,2));
+    assert.deepEqual([early.scripts,early.local.get('language')],offer?[['welcome.js'],undefined]:[[],'en']);
+  }
+  // What another page chose meanwhile stays.
+  const late=await asked({});
+  late.store.language='de';late.local.set('language','de');
+  for(const look of late.later.splice(0)) await look();
+  await new Promise(done=>setTimeout(done,2));
+  assert.deepEqual([late.scripts,late.local.get('language')],[[],'de']);
 });

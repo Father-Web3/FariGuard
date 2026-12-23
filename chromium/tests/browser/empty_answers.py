@@ -1,8 +1,9 @@
 """What a page gets when a filter answers its request with an empty copy.
 
 $redirect filters let a page that waits for an answer go on. fetch and
-XMLHttpRequest get a successful empty answer; scripts, frames and images load
-an empty file, also on a site with a strict policy of its own."""
+XMLHttpRequest get a successful empty answer, as a data: address, so a site whose
+own policy (connect-src) allows none gets an error. Scripts, frames and images
+load an empty file, also on such a site."""
 from kit import Chrome, check, finish
 
 ASK = """async()=>{
@@ -33,6 +34,8 @@ with Chrome({'news.test/': '<!doctype html><title>News</title><body>', 'strict.t
     loaded = page.evaluate(LOAD)
     check(loaded == 'script loaded,crossorigin loaded,frame loaded,image loaded', f'scripts, frames and images load an empty file ({loaded})')
     page = chrome.tab('https://strict.test/')
+    seen = page.evaluate(ASK)
+    check(seen['fetch'] == 'TypeError' and seen['xhr'].startswith('0|'), f'a site whose policy allows no data: address gets an error for its data requests ({seen["fetch"]}, {seen["xhr"]})')
     loaded = page.evaluate(LOAD)
     check(loaded == 'script loaded,crossorigin loaded,frame loaded,image loaded', f'also under a strict policy ({loaded})')
 
