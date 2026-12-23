@@ -229,14 +229,23 @@
   // an ad site by itself. After a click or a key, also in a frame, it no longer
   // does.
   function attend() {
-    const types=['pointerdown','keydown','blur'];
+    const types=['pointerdown','keydown','blur'], end=Date.now()+20000;
+    let timer;
     function note(e) {
       if(!e.isTrusted) return;
       // The frame that took the focus is known a moment later.
-      if(e.type==='blur') setTimeout(()=>{if(document.activeElement?.localName==='iframe') tell();});
+      if(e.type==='blur') {clearTimeout(timer);timer=setTimeout(look);}
       else tell();
     }
+    // A page can put the focus in a frame by itself. A click or a key there
+    // also counts for this page, and it can come later than the focus.
+    function look() {
+      if(document.activeElement?.localName!=='iframe') return;
+      if(navigator.userActivation.hasBeenActive) tell();
+      else if(Date.now()<end) timer=setTimeout(look,50);
+    }
     function tell() {
+      clearTimeout(timer);
       for(const type of types) window.removeEventListener(type,note,true);
       send({action:'touched'}).catch(()=>{});
     }
