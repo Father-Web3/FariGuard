@@ -324,8 +324,11 @@ class Fox:
         """Starts the background page again on the same storage, as the next
         start of the browser does."""
         turn = self.turns['background']
-        self.background('setTimeout(()=>location.reload(),20)')
         with self.ready:
+            # Not run(): on a slow computer the page is gone before it can answer.
+            self.number += 1
+            self.jobs.setdefault('background', []).append({'id': self.number, 'js': 'setTimeout(()=>location.reload(),20)'})
+            self.ready.notify_all()
             if not self.ready.wait_for(lambda: self.turns['background'] > turn, 20):
                 raise TimeoutError('the background page did not start again')
 
