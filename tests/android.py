@@ -70,7 +70,8 @@ LANGUAGE = '''(async()=>{
   const menu=document.getElementById('language'), heading=document.querySelector('nav a, nav button'), box=()=>menu.getBoundingClientRect();
   await until('not-loaded',()=>menu.options.length===12 && !document.getElementById('save').disabled);
   const english=heading.textContent;
-  if(!box().width || box().left<0 || box().right>document.documentElement.clientWidth+1) return 'menu-out-of-view';
+  const seen=()=>{const {left,right}=box();return right>left && left>=0 && right<=document.documentElement.clientWidth+1;};
+  await until('no-menu',seen).catch(()=>{const {left,right}=box();throw Error(['menu-at',left,right,'of',document.documentElement.clientWidth,innerWidth,document.visibilityState].join('-'));});
   for(const code of ['ka','en']) {
     menu.value=code;menu.dispatchEvent(new Event('change',{bubbles:true}));
     await until('not-shown-'+code,()=>document.documentElement.lang===code && menu.value===code && (heading.textContent===english)===(code==='en'));
@@ -111,6 +112,8 @@ def test_copy(source, target):
   const r=await browser.runtime.sendMessage({{action:'rules',custom:{json.dumps(rules)}}});
   const ok=!r.error && r.stats && r.stats.Personal && r.stats.Personal.network===2;
   await fetch('http://{PAGE_HOST}/rules-'+(ok?'set':'failed')+'-'+info.os);
+  // In front, so that the page has a size.
+  await browser.tabs.update((await browser.tabs.getCurrent()).id,{{active:true}}).catch(()=>{{}});
   await fetch('http://{PAGE_HOST}/language-'+await {LANGUAGE});
 }})().catch(e=>fetch('http://{PAGE_HOST}/rules-error'));''')
 
