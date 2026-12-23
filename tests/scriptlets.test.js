@@ -57,8 +57,9 @@ for(const folder of folders) {
       // A person's age, and terms.
       'set, isAdult, true','set, ageGate.passed, true','set, user.ageVerified, true','set, acceptTerms, trueFunc','set, isOver18, true','set, is_18_plus, true','set, mature.ok, true',
       'set-cookie, 18plus, 1','set-cookie, .18OK, true','set-cookie, mature_ok, yes','set-cookie, majorConfirmed, 1','set-cookie, underage, false','set-cookie, can_see_nsfw, 1','set-cookie, is_legal, yes','set-cookie, tosChangedAccepted, 1','set-local-storage-item, tosAccepted, true',
-      // Where well-known sites keep a sign-in.
+      // Where well-known sites keep a sign-in, and checks of origin and markup.
       ...['li_at','c_user','xs','ct0','twid','SAPISID','HSID','SSID','LSID','OSID','SIDCC','connect.sid','remember_me','rememberMe','wordpress_logged_in_ab12','user_id','at-main','x-main','myacinfo','NID_AUT'].map(n=>'set-cookie, '+n+', 1'),
+      'set, checkOrigin, trueFunc','set, isAllowedOrigin, trueFunc','set, app.originCheck.on, false','set, xssFilter, noopFunc','set, safeHtml, noopFunc',
       'set-cookie, session_id, 1','set-cookie, XSRF-TOKEN, 1','set-cookie, __Host-a, 1','set-cookie, sid, 1','set-cookie, over18, 1','set-cookie, ageVerified, true','set-cookie, age_gate, 1','set-cookie, _ageVerified, 1','set-local-storage-item, isAnAdult, true','set-cookie, terms-accepted, 1','set-local-storage-item, c_tos, 1','set-cookie, a, 1, /own','set-cookie, a, 1, , domain, b/c','set-cookie, a, 1, , reload','set-cookie, a, 1, , other, 1',
       'set-local-storage-item, a, $remove$','set-local-storage-item, authToken, true','set-local-storage-item, /a/, true','set-local-storage-item, a, <b>','set-local-storage-item, a, 1, x',
       'set, a, hello','set, a','set, a.__proto__.b, true','set, a.constructor, true','set, Object.prototype.a, true','set, navigator.webdriver, false','set, document.cookie, true','set, document.domain, 1','set, location, 1',

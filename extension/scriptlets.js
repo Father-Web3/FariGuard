@@ -16,7 +16,7 @@ const Scriptlets=(()=>{
   const small=/^(?:-1|\d{1,4}|[01]{5,8})$/;
   const answer=v=>small.test(v) || words.has(v.toLowerCase());
   // Names that sign-in, payment, encryption or a page's own checks may rest on.
-  const guarded=/sess|token|csrf|xsrf|auth|jwt|passw|pwd|secret|credential|wallet|mnemonic|vault|private.?key|api.?key|2fa|mfa|purify|saniti|escap|signature|integrity|nonce|crypto|trusted|(?:^|[^a-z])(?:sid|otp|__host|__secure)(?:$|[^a-z])/i;
+  const guarded=/sess|token|csrf|xsrf|auth|jwt|passw|pwd|secret|credential|wallet|mnemonic|vault|private.?key|api.?key|2fa|mfa|purify|saniti|escap|xss|origin(?!al)|safe.?html|signature|integrity|nonce|crypto|trusted|(?:^|[^a-z])(?:sid|otp|__host|__secure)(?:$|[^a-z])/i;
   // Where well-known sites and frameworks keep a sign-in, beside the words above.
   // A second cookie of that name would go to the site next to its own.
   const signIn=/^(?:li_at|li_rm|c_user|xs|fr|datr|ct0|twid|kdt|user_id|userid|uid|myacinfo|nid|nid_aut|nid_ses|(?:at|x|sst|ubid)-main|(?:connect\.)?[a-z]{0,6}sid(?:cc|ts)?|remember.?me|remember_\w+|(?:wordpress|wp)_logged_in\w*)$/i;
