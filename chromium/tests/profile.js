@@ -23,11 +23,11 @@ module.exports=async function start({now,files,db={}}) {
     for(const id of removeRuleIds) map.delete(id);
     for(const r of addRules) {if(map.has(r.id)) throw Error('Rule id '+r.id+' is not unique');map.set(r.id,structuredClone(r));}
   };
-  const area=(data,full=()=>false)=>({get:async keys=>structuredClone(Object.fromEntries([].concat(keys).filter(k=>k in data).map(k=>[k,data[k]]))),
-    set:async o=>{if(full(Object.keys(o))) throw Error('disk full');Object.assign(data,stored(structuredClone(o)));},remove:async keys=>{for(const k of [].concat(keys)) delete data[k];}});
+  const area=(data,full=()=>false,room=()=>{})=>({get:async keys=>structuredClone(Object.fromEntries([].concat(keys).filter(k=>k in data).map(k=>[k,data[k]]))),
+    set:async o=>{await room();if(full(Object.keys(o))) throw Error('disk full');Object.assign(data,stored(structuredClone(o)));},remove:async keys=>{await room();for(const k of [].concat(keys)) delete data[k];}});
   const chrome={
     runtime:{id:'ext',getManifest:()=>({version:version+'.0'}),getURL:f=>page+f,onMessage:event('message'),onInstalled:event('installed'),onStartup:event('startup'),sendMessage:async()=>{}},
-    storage:{local:area(db,keys=>g.full?.(keys))},
+    storage:{local:area(db,keys=>g.full?.(keys),()=>g.stop===undefined || g.stop-->0?undefined:new Promise(()=>{}))},
     declarativeNetRequest:{updateDynamicRules:update(dynamic),updateSessionRules:update(session),getDynamicRules:async()=>[...dynamic.values()],getEnabledRulesets:async()=>[...sets],
       updateEnabledRulesets:async({enableRulesetIds,disableRulesetIds})=>{for(const x of enableRulesetIds) sets.add(x);for(const x of disableRulesetIds) sets.delete(x);},
       isRegexSupported:async()=>({isSupported:true})},

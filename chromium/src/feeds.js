@@ -564,6 +564,8 @@ const Feeds=(()=>{
   const copyKey=name=>'earlier:'+name;
   const copies=map=>Object.fromEntries(Object.entries(plain(map)?map:{}).filter(([,x])=>Number.isFinite(x?.date))
     .map(([name,{date,undo,version}])=>[name,{date,...(undo===true?{undo}:{}),...(typeof version==='string'?{version}:{})}]));
+  // What is kept about the lists (checks), without this one.
+  const without=(checks,name)=>Object.fromEntries(Object.entries(checks).map(([k,{[name]:gone,...rest}])=>[k,rest]));
   // Saves a change with the copies it replaced: write(extra) saves both in one
   // call. If that fails, there may be no room for the copies, and the change is
   // saved without them. Firefox often calls a full storage an unexpected error.
@@ -594,7 +596,7 @@ const Feeds=(()=>{
     }
     await db.remove([...names,...gone].map(copyKey)).catch(()=>{});
   }
-  return {copyKey,copies,keep,published,names:Object.keys(catalog),inCatalog,adopt,build,restore,facts,about,checkPersonal,report,edit,refresh,readBase,install,active,readMalware,downloadMalware,upgrade,tidy,numbers,takes,keeps,surpassed,wellKnown,
+  return {copyKey,copies,without,keep,published,names:Object.keys(catalog),inCatalog,adopt,build,restore,facts,about,checkPersonal,report,edit,refresh,readBase,install,active,readMalware,downloadMalware,upgrade,tidy,numbers,takes,keeps,surpassed,wellKnown,
     sources,current,followRedirects,readLink,linkAddress,bundled:Object.freeze({...bundled}),MAX_LINKS};
 })();
 if(typeof module!=='undefined') module.exports=Feeds;

@@ -726,7 +726,14 @@
     try {
       // Use built-in list restores the domain list only. The malware list
       // keeps its newer download.
-      if(reset) {await db.remove(['list',Feeds.copyKey('HaGeZi')]);pack=builtIn();for(const map of Object.values(checks)) delete map.HaGeZi;}
+      if(reset) {
+        // Emptied in the same call as what is known about them, so that a browser
+        // that stops halfway leaves no button for a copy that is gone. A full
+        // storage may still be able to remove them.
+        const copy=Feeds.copyKey('HaGeZi'), emptied=await db.set({list:null,[copy]:null,checks:Feeds.without(checks,'HaGeZi')}).then(()=>true,()=>false);
+        await db.remove(['list',copy]).catch(e=>{if(!emptied) throw e;});
+        pack=builtIn();for(const map of Object.values(checks)) delete map.HaGeZi;
+      }
       else {
         // The domain list and the malware list update independently, so one
         // failing never holds back the other. Each is downloaded once.

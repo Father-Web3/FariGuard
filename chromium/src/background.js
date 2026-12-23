@@ -1283,9 +1283,12 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
     try {
       if(reset) {
         const t=Dnr.trustedDomains(await read('light.txt'));
-        await swap('pack',{version:t.version,count:t.set.size,source:'built in',set:t.set});
-        await db.remove(['list',Feeds.copyKey('HaGeZi')]);
+        // Emptied in the same call as what is known about them, so that a worker
+        // that stops halfway leaves no button for a copy that is gone.
+        const copy=Feeds.copyKey('HaGeZi');
+        await swap('pack',{version:t.version,count:t.set.size,source:'built in',set:t.set},{list:null,[copy]:null,checks:Feeds.without(checks,'HaGeZi')});
         for(const map of Object.values(checks)) delete map.HaGeZi;
+        await db.remove(['list',copy]).catch(()=>{});
       }
       else {
         const note=name=>e=>{if(e.download) failed.push(name);throw e;};

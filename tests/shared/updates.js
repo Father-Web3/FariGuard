@@ -10,6 +10,7 @@
 //   upgrade(files)       so does a newer Fari Guard with these lists inside
 //   db                   what is in storage
 //   full                 set to a function: true for the keys that can't be saved
+//   stop                 storage takes this many changes more, as when the browser stops
 //   serve                address: text, a status number, or null for no connection
 //   asked, next()        what was downloaded, and when the next alarm is due
 const assert=require('node:assert/strict');
@@ -162,6 +163,23 @@ module.exports=(test,start)=>{
     await each(t,builtIn,kind=>assert.equal(inUse(g,kind),'packaged'));
     await g.send('update');await g.send('refreshLists');
     await t.test('and the next update that can be saved is used',()=>{for(const kind of builtIn) assert.equal(inUse(g,kind),'next',kind);});
+  });
+
+  test('Use built-in list, stopped in the middle, leaves no button for a copy that is gone',async()=>{
+    const now=Date.now(), {url,text}=lists['HaGeZi Light'];
+    for(let n=0;n<8;n++) {
+      const g=await start({now,files:packaged(now-3*DAY),db:{config:{auto:false,autoDefault:true}}});
+      for(const [i,copy] of ['one','two'].entries()) {g.serve[url]=text(now+i*60000,hostOf('HaGeZi Light',copy));await g.send('update');}
+      assert.ok((await g.send('info')).earlier.HaGeZi,'set up');
+      g.stop=n;g.send('rollback');
+      for(let i=0;i<50;i++) await new Promise(done=>setImmediate(done));
+      g.stop=undefined;await g.restart();
+      const {earlier}=await g.send('info'), {earlier:again}=await g.send('filters'), after=' after '+n+' changes';
+      assert.equal('HaGeZi' in {...earlier,...again},typeof g.db['earlier:HaGeZi']==='string','the button and its copy'+after);
+      const copy=inUse(g,'HaGeZi Light');
+      assert.ok(['two','packaged'].includes(copy),copy);
+      if(copy==='packaged') {await g.upgrade(packaged(now-3*DAY));assert.equal(inUse(g,'HaGeZi Light'),'packaged','it stays'+after);}
+    }
   });
 
   // ---------- What must stay as it is ----------
