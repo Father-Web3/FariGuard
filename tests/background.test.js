@@ -658,6 +658,7 @@ test('the manifest asks for exactly these permissions',()=>{
 test('a frame gets the filters for its own site, once, when hiding is on for the page',async()=>{
   const inserted=[], parents={7:{url:'https://player.test/',parentFrameId:0},8:{url:'about:srcdoc',parentFrameId:7}};
   browser.tabs.insertCSS=async(id,o)=>{inserted.push(o);};
+  browser.tabs.executeScript=async()=>[['.ad-banner','.not-an-ad','.ad-banner{}*']];
   browser.webNavigation.getFrame=async({frameId})=>frameId?parents[frameId]:{url:'https://news.test/'};
   const frame=async(url,frameId=7,parentFrameId=0)=>{
     inserted.length=0;
@@ -672,7 +673,7 @@ test('a frame gets the filters for its own site, once, when hiding is on for the
     const other=await frame('https://player.test/embed');
     assert.ok(other.includes('.of-frame') && !other.includes('.of-page') && other.includes('.ad-banner'));
     assert.ok(inserted.every(o=>o.frameId===7 && o.cssOrigin==='user' && o.matchAboutBlank));
-    assert.equal(inserted.length,2);
+    assert.deepEqual([inserted.length,inserted.at(-1).code],[3,'.ad-banner{display:none!important}']);
     for(const url of ['about:blank','about:srcdoc']) assert.ok((await frame(url)).includes('.of-page'),url);
     assert.ok((await frame('about:srcdoc',9,8)).includes('.of-frame'),'inside a frame of another site');
     for(const url of ['https://calm.test/','moz-extension://test/x.html','data:text/html,x']) assert.equal(await frame(url),'',url);

@@ -148,7 +148,7 @@
     },120));
   }
   function begin(id,site) {
-    const p={site,blocked:0,cleaned:0,popups:0,rows:new Map(),framed:new Set()};
+    const p={site,blocked:0,cleaned:0,popups:0,rows:new Map()};
     pages.set(id,p);
     badge(id);return p;
   }
@@ -496,7 +496,7 @@
   api.tabs.onRemoved.addListener(id=>{
     cleaned.delete(id);targets.delete(id);redirects.delete(id);
     for(const [key,t] of targets) if(t.id===id) targets.delete(key);
-    pages.delete(id);tests.delete(id);tried.delete(id);passes.delete(id);returned.delete(id);fixes.gone(id);markers.delete(id);tabPrivacy.delete(id);clearTimeout(timers.get(id));timers.delete(id);
+    pages.delete(id);tests.delete(id);tried.delete(id);passes.delete(id);fixes.gone(id);markers.delete(id);tabPrivacy.delete(id);clearTimeout(timers.get(id));timers.delete(id);
   });
   // One random marker per tab. A cached injection from the previous
   // document and the fresh one inserted at commit must always agree, even
@@ -550,49 +550,16 @@
     }
     return '';
   }
-  // The general styles take a browser up to 5 MB in every frame with the lists
-  // that are on at first, and 13 MB with big ones, however they are inserted: it
-  // shares nothing between documents. So the frames of a page get this many
-  // selectors together at a time, and the first one always gets them all. For the
-  // others Fari Guard looks which ones they need (skim).
-  const BUDGET=30000;
-  const most=css=>Math.max(1,Math.floor(BUDGET/css.light.size));
-  const frameIds=id=>api.webNavigation.getAllFrames({tabId:id}).then(list=>list.map(f=>f.frameId).filter(Boolean));
-  async function roomFor(page,id,frameId,limit) {
-    if(page.framed.has(frameId)) return true;
-    // Full: frames that are gone make room again, checked once a second at most.
-    if(page.framed.size>=limit) {
-      const now=Date.now();
-      if(!(page.counted>now-1000)) {
-        page.counted=now;
-        page.counting=frameIds(id).then(live=>{for(const f of page.framed) if(!live.includes(f)) page.framed.delete(f);},()=>{});
-      }
-      await page.counting;
-    }
-    if(page.framed.size>=limit) return false;
-    page.framed.add(frameId);return true;
-  }
-  // On the way back to a page, Firefox reports its frames before the page. They
-  // still have their styles, and a second copy would cost as much again.
-  // owners: for each frame, its page's list of those with all general styles.
-  // returned: the frames that are back, per tab, until their page is too.
-  const owners=new Map(), returned=new Map();
-  function isBack(id,page,frameId) {
-    const owner=owners.get(frameId);
-    if(!owner || owner===page.framed) return false;
-    if(!returned.has(id)) returned.set(id,[]);
-    returned.get(id).push([frameId,owner.has(frameId)]);return true;
-  }
-  function pageBack(id,page) {
-    for(const [f,all] of returned.get(id)||[]) {if(all) page.framed.add(f);owners.set(f,page.framed);}
-    returned.delete(id);
-  }
-  // Looks which classes and IDs a frame holds when it is there, and once more
-  // after 3 seconds, and hides the ones the general filters name.
+  // The styles for every site take a browser 3 to 13 MB in each frame, however
+  // they are inserted: it shares nothing between documents. So a frame gets only
+  // the few that are more than one class or ID. For the others Fari Guard looks
+  // which classes and IDs are there: once the frame has been read, and again
+  // a quarter of a second, 1, 3 and 10 seconds later.
+  const LOOKS=[0,250,750,2000,7000];
   async function skim(d,page,light) {
     const id=d.tabId, frameId=d.frameId, skims=page.skims??=new Map(), done=new Set();
     skims.set(frameId,d);
-    for(const wait of [0,3000]) {
+    for(const wait of LOOKS) {
       if(wait) await new Promise(next=>setTimeout(next,wait));
       const here=()=>pages.get(id)===page && skims.get(frameId)===d;
       if(!here()) return;
@@ -608,20 +575,16 @@
   async function injectFrame(d) {
     await ready;
     const page=pages.get(d.tabId);
-    if(!page || !await early && isBack(d.tabId,page,d.frameId)) return;
-    if(!config.cosmetic || mode(page.site)==='off') return;
-    // Frames that got nothing come back too.
+    if(!page || !config.cosmetic || mode(page.site)==='off') return;
+    // On the way back to a page, its frames can be reported before the page.
+    // They have their styles since the first visit.
     const top=await api.webNavigation.getFrame({tabId:d.tabId,frameId:0}).catch(()=>null);
     if(Engine.host(top?.url)!==page.site) return;
     const site=await frameSite(d,page);
     if(!site) return;
     const css=look(site);
     insert(d.tabId,css.specific,d.frameId);
-    owners.delete(d.frameId);owners.set(d.frameId,page.framed);
-    if(owners.size>1000) owners.delete(owners.keys().next().value);
-    if(!css.light) return;
-    if(await roomFor(page,d.tabId,d.frameId,most(css))) insert(d.tabId,css.generic,d.frameId);
-    else {insert(d.tabId,css.light.rest,d.frameId);skim(d,page,css.light);}
+    if(css.light) {insert(d.tabId,css.light.rest,d.frameId);skim(d,page,css.light);}
   }
   // Before version 153, Firefox reports a frame's document as committed while the
   // one before it is still there. Its next event comes when it has been read.
@@ -642,7 +605,6 @@
     else {
       fixes.shown(d.tabId,s);
       const page=begin(d.tabId,s);
-      pageBack(d.tabId,page);
       if(cleaned.get(d.tabId)?.site===s) page.cleaned=1;
       ready.then(()=>{if(pages.get(d.tabId)===page) inject(d.tabId,page);});
     }

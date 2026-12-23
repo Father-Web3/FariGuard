@@ -53,26 +53,31 @@ const Cosmetics=(()=>{
     const {entry,shown}=common(extra);
     return shown.size ? sheet([...entry.all].filter(s=>!shown.has(s))) : entry.css;
   }
-  // The same for a frame that gets no full copy. rest: the few selectors that
-  // are more than one class or ID. pick: of the classes and IDs that are in the
-  // frame, a stylesheet for the ones to hide.
+  // The same for a frame, where a full copy costs too much. rest: the few
+  // selectors that are more than one class or ID. pick: of the classes and IDs
+  // that are in the frame, a stylesheet for the ones to hide.
   function light(extra) {
     if(extra.skipGeneric) return null;
     const {entry,shown}=common(extra);
     entry.rest??=[...entry.all].filter(s=>!plain.test(s));
-    return {size:entry.all.size,rest:sheet(entry.rest.filter(s=>!shown.has(s))),
+    return {rest:sheet(entry.rest.filter(s=>!shown.has(s))),
       pick:names=>sheet(names.filter(s=>plain.test(s) && entry.all.has(s) && !shown.has(s)))};
   }
-  // Runs in a frame, once per call: the classes and IDs in it.
+  // Runs in a frame: the classes and IDs in it, once it has been read. Reads the
+  // first 10,000 elements that have any.
   function names() {
-    const found=new Set();let left=20000;
-    for(const e of document.querySelectorAll('[class],[id]')) {
-      if(!left-- || found.size>5000) break;
-      const id=e.getAttribute('id');
-      if(id) found.add('#'+id);
-      for(const c of e.classList) found.add('.'+c);
-    }
-    return [...found];
+    const read=()=>{
+      const found=new Set();let left=10000;
+      for(const e of document.querySelectorAll('[class],[id]')) {
+        if(!left-- || found.size>5000) break;
+        const id=e.getAttribute('id');
+        if(id) found.add('#'+id);
+        for(const c of e.classList) found.add('.'+c);
+      }
+      return [...found];
+    };
+    return document.readyState!=='loading'?read():
+      new Promise(done=>document.addEventListener('DOMContentLoaded',()=>done(read()),{once:true}));
   }
   // Two stylesheets: the shared generic one and a small one for this site.
   function build(p) {
