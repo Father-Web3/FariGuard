@@ -673,7 +673,7 @@ test('a frame gets the filters for its own site, once, when hiding is on for the
     const other=await frame('https://player.test/embed');
     assert.ok(other.includes('.of-frame') && !other.includes('.of-page') && other.includes('.ad-banner'));
     assert.ok(inserted.every(o=>o.frameId===7 && o.cssOrigin==='user' && o.matchAboutBlank));
-    assert.deepEqual([inserted.length,inserted.at(-1).code],[3,'.ad-banner{display:none!important}']);
+    assert.deepEqual([inserted.length,inserted.at(-1).code],[2,'.ad-banner{display:none!important}']);
     for(const url of ['about:blank','about:srcdoc']) assert.ok((await frame(url)).includes('.of-page'),url);
     assert.ok((await frame('about:srcdoc',9,8)).includes('.of-frame'),'inside a frame of another site');
     for(const url of ['https://calm.test/','moz-extension://test/x.html','data:text/html,x']) assert.equal(await frame(url),'',url);

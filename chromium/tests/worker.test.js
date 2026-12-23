@@ -605,7 +605,7 @@ test('a frame gets the filters for its own site, once, when hiding is on for the
   const other=await frame('https://player.test/embed');
   assert.ok(other.includes('.of-frame') && !other.includes('.of-page') && other.includes('.ad-banner'));
   assert.equal(p.inserted.at(-1).css,'.ad-banner{display:none!important}');
-  assert.ok(p.inserted.length===3 && p.inserted.every(o=>o.origin==='USER' && o.target.documentIds[0]==='d' && !o.target.frameIds));
+  assert.ok(p.inserted.length===2 && p.inserted.every(o=>o.origin==='USER' && o.target.documentIds[0]==='d' && !o.target.frameIds));
   for(const url of ['about:blank','about:srcdoc','blob:https://news.test/1','data:text/html,x']) assert.ok((await frame(url)).includes('.of-page'),url);
   assert.ok((await frame('about:srcdoc',{parentFrameId:7,parentDocumentId:'player'})).includes('.of-frame'),'inside a frame of another site');
   for(const url of ['https://calm.test/','chrome-error://chromewebdata/']) assert.equal(await frame(url),'',url);

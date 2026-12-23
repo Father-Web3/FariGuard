@@ -537,7 +537,8 @@
     if(!css) {
       if(looks.size>=50) looks.delete(looks.keys().next().value);
       const extra=rules.styles(site);
-      looks.set(site,css={...Cosmetics.build({extra,ads:true,hidden:[]}),light:Cosmetics.light(extra)});
+      const light=Cosmetics.light(extra), {specific}=Cosmetics.build({extra,ads:true,hidden:[]});
+      looks.set(site,css={light,all:[specific,light?.rest].filter(Boolean).join('\n')});
     }
     return css;
   }
@@ -554,8 +555,8 @@
   // they are inserted: it shares nothing between documents. So a frame gets only
   // the few that are more than one class or ID. For the others Fari Guard looks
   // which classes and IDs are there: once the frame has been read, and again
-  // a quarter of a second, 1, 3 and 10 seconds later.
-  const LOOKS=[0,250,750,2000,7000];
+  // half a second, 3 and 10 seconds later.
+  const LOOKS=[0,500,2500,7000];
   async function skim(d,page,light) {
     const id=d.tabId, frameId=d.frameId, skims=page.skims??=new Map(), done=new Set();
     skims.set(frameId,d);
@@ -583,8 +584,8 @@
     const site=await frameSite(d,page);
     if(!site) return;
     const css=look(site);
-    insert(d.tabId,css.specific,d.frameId);
-    if(css.light) {insert(d.tabId,css.light.rest,d.frameId);skim(d,page,css.light);}
+    insert(d.tabId,css.all,d.frameId);
+    if(css.light) skim(d,page,css.light);
   }
   // Before version 153, Firefox reports a frame's document as committed while the
   // one before it is still there. Its next event comes when it has been read.
