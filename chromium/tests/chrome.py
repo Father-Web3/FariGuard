@@ -544,6 +544,11 @@ def settings_and_scope(ctx, settings, page, send, ext_id):
     load('https://parent.test/')
     read = act('read', 'https://parent.test/')
     ok = loaded('adLoaded') and read['mode'] == 'off'
+    if not ok and read['mode'] == 'off':
+        # Chrome 145 can go by the page before for a first file (browser/page_start.py).
+        print('NOTE its first files went by the rules of the page before: loading it again')
+        load('https://parent.test/')
+        ok = loaded('adLoaded')
     check(ok, f"its parent stays Off ({read['mode']})")
     if not ok:
         tell()

@@ -54,7 +54,7 @@ function profile() {
         isRegexSupported:async()=>({isSupported:true})},
       alarms:{clear:async()=>{},create:name=>{p.alarms.push(name);},onAlarm:event('alarm')},
       action:{setBadgeText:async()=>{},setBadgeBackgroundColor:async()=>{}},
-      webRequest:{onErrorOccurred:event('error'),onBeforeRedirect:event('redirect'),onBeforeRequest:event('request')},
+      webRequest:{onErrorOccurred:event('error'),onBeforeRedirect:event('redirect'),onBeforeRequest:event('request'),onResponseStarted:event('response')},
       webNavigation:{onCommitted:event('commit'),onCreatedNavigationTarget:event('new'),getFrame:async({documentId})=>p.frames?.[documentId]},
       tabs:{onCreated:event('created'),onRemoved:event('closed'),get:async id=>({id,active:true,url:p.url}),remove:async id=>{p.removed.push(id);},sendMessage:async(id,m)=>{p.told?.push([id,m.action].join());}},
       scripting:{executeScript:async()=>[{result:['.ad-banner','.not-an-ad','.ad-banner{}*']}],insertCSS:async o=>{p.inserted?.push(o);}}
@@ -359,6 +359,32 @@ const reports=(w,tabId,page,docId='doc')=>{
     redirect:(url,type,redirectUrl)=>w.listeners.redirect({...base,url,type,redirectUrl})};
 };
 const named=r=>Object.fromEntries(r.rows.map(({key,by})=>[key,by.map(({kind,list,filter,best})=>[kind,list,filter,!!best])]));
+
+test('a file that Chrome reports under the page before is in the list of the page that asked for it',async()=>{
+  const p=profile(), w=p.start(), page='https://news.test/', old=reports(w,1,page,'old');
+  const next=(url,docId,time)=>w.listeners.commit({tabId:1,frameId:0,url,documentId:docId,timeStamp:time});
+  const answer=(type={})=>w.listeners.response({tabId:1,frameId:0,type:'main_frame',url:page,documentLifecycle:'active',...type});
+  const keys=async url=>(await w.read(url)).rows.map(r=>r.key+' '+r.count);
+  await w.read(page);old.commit();
+  old.block('https://of-old.test/a.js','script',{timeStamp:900});
+  answer();
+  old.block('https://early.test/a.js','script',{timeStamp:1000});
+  next(page,'new',1010);
+  old.block('https://just-after.test/a.js','script',{timeStamp:1020});
+  old.block('https://of-old.test/late.js','script',{timeStamp:3000});
+  old.block('https://of-old.test/other.js','script',{timeStamp:1030,initiator:'https://other.test'});
+  await w.settled();
+  assert.deepEqual(await keys(page),['early.test|script 1','just-after.test|script 1']);
+  // Named correctly by newer versions: once, and only there.
+  answer();
+  reports(w,1,page,'third').block('https://early.test/a.js','script',{timeStamp:4000,frameId:4,documentLifecycle:undefined});
+  next(page,'third',4010);await w.settled();
+  assert.deepEqual(await keys(page),['early.test|script 1']);
+  // Another site gets nothing of it, and neither does one that is Off.
+  answer();reports(w,1,page,'third').block('https://early.test/a.js','script',{timeStamp:5000});
+  next('https://else.test/','fourth',5010);await w.settled();
+  assert.deepEqual(await keys('https://else.test/'),[]);
+});
 
 test('Fix this site finds the filter behind each block, says it is a best match, and stores no address',async()=>{
   const p=profile(), w=p.start(), page='https://news.test/', at=reports(w,1,page);

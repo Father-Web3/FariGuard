@@ -877,17 +877,33 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
   // Subresource requests from Chrome's preload scanner can arrive before
   // webNavigation.onCommitted. Key the page by Chrome's documentId so the
   // first event starts the page once and onCommitted keeps its recorded rows.
+  // Chrome 145 can still give such a request the documentId of the page before,
+  // when both are on one site. So what is blocked between the answer for a page
+  // and its commit is kept here, and the new page gets it when it commits.
+  const early=new Map();
+  api.webRequest.onResponseStarted.addListener(d=>{
+    if(d.tabId<0 || d.frameId!==0 || d.documentLifecycle==='prerender') return;
+    whenReady(()=>early.set(d.tabId,{doc:pages.get(d.tabId)?.docId,list:[]}));
+  },{urls:['http://*/*','https://*/*'],types:['main_frame']});
   function pageForRequest(d) {
     let p=pages.get(d.tabId);
     // Before commit, Chrome's pending main frame can have a non-zero frameId
     // with parentFrameId === -1 while already carrying the new documentId.
     const topFrame=d.frameId===0 || (d.parentFrameId===-1 && d.frameType!=='fenced_frame');
     if(topFrame && d.documentId && p?.docId!==d.documentId && d.documentLifecycle!=='prerender') {
-      if(seenDocs.has(d.documentId)) return null;
+      // It can also come just after the commit.
+      if(seenDocs.has(d.documentId)) return p?.before===d.documentId && d.timeStamp-p.since<1000 && Engine.host(d.initiator)===p.site?p:null;
       const s=Engine.host(d.initiator);
       if(s) p=begin(d.tabId,s,d.documentId);
     }
     return p;
+  }
+  function recordRequest(d,h,by,asked) {
+    const p=pageForRequest(d);
+    if(!p) return;
+    if(mode(p.site)!=='off') record(d.tabId,p,h,d.type,by,asked);
+    const e=early.get(d.tabId);
+    if(e?.doc && e.doc===d.documentId && e.list.length<120) e.list.push([d,h,by,asked]);
   }
   function blocked(d) {
     const id=d.tabId, h=Engine.host(d.url);
@@ -898,9 +914,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
       if(from && mode(from.site)!=='off') record(id,from,h,'main_frame',null,d);
       return;
     }
-    const p=pageForRequest(d);
-    if(!p || mode(p.site)==='off') return;
-    record(id,p,h,d.type,null,d);
+    recordRequest(d,h,null,d);
   }
   // Redirects to Fari Guard's own files: a local stand-in or substitute.
   // Chrome's own link cleaning shows as an internal redirect on the page.
@@ -911,12 +925,10 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
       if(!h) return;
       if(local(d.redirectUrl) || copies.has(d.redirectUrl)) {
         if(d.type==='main_frame' || (d.documentLifecycle && !['active','prerender'].includes(d.documentLifecycle))) return;
-        const p=pageForRequest(d);
-        if(!p || mode(p.site)==='off') return;
         // Chrome reports these redirects, so what replaced the request is
         // certain. Which filter asked for an empty copy is a best match.
-        if(d.redirectUrl.includes('/stand-ins/')) record(d.tabId,p,h,d.type,{kind:'standin',list:'',filter:'',reason:'Local compatibility script'});
-        else record(d.tabId,p,h,d.type,{kind:'substitute',list:'A filter list',filter:'',reason:'Filter list · local substitute'},d);
+        if(d.redirectUrl.includes('/stand-ins/')) recordRequest(d,h,{kind:'standin',list:'',filter:'',reason:'Local compatibility script'});
+        else recordRequest(d,h,{kind:'substitute',list:'A filter list',filter:'',reason:'Filter list · local substitute'},d);
         return;
       }
       if(d.type==='main_frame' && Engine.host(d.redirectUrl)===h && Engine.clean(d.url)!==d.url &&
@@ -926,6 +938,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
   api.tabs.onRemoved.addListener(id=>{
     cleaned.delete(id);fixes.gone(id);
     whenReady(()=>{
+      early.delete(id);
       const blank=targets.size;
       targets.delete(id);
       for(const [key,t] of targets) if(t.id===id) targets.delete(key);
@@ -1037,10 +1050,15 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
         // document first; keep its recorded rows and stylesheet injection.
         const current=pages.get(id);
         const page=docId && current?.docId===docId && current.site===s ? current : begin(id,s,docId);
+        const e=early.get(id);
+        if(e?.doc && e.doc!==docId) {
+          page.before=e.doc;page.since=d.timeStamp;
+          if(mode(s)!=='off') for(const [r,h,by,asked] of e.list) if(Engine.host(r.initiator)===s) record(id,page,h,r.type,by,asked);
+        }
         if(cleaned.get(id)?.site===s) {page.cleaned=1;persist();}
         inject(id,page);
       }
-      cleaned.delete(id);
+      cleaned.delete(id);early.delete(id);
     });
   });
   // A new tab that opens on a page of the same site is followed: some of those
