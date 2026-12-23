@@ -38,6 +38,7 @@ Corrected since 0.6.0:
 - **A list that couldn't be saved** no longer brings back an older saved copy after a restart.
 - **Rule counts in Settings** are right when it opens together with the browser, and after an update of Fari Guard.
 - **Empty answers.** A data request that a filter answers with an empty copy now gets it as a `data:` address. On a site whose own policy doesn't allow those, the request ends with an error.
+- **Fix this site** no longer misses the first files of a page in Chrome 145. There, for the same short moment, the browser itself can still go by the page before: if a file is blocked right after you turn a site Off, reload once.
 - **The same lists in both builds.** Both now come with the same copies of EasyList and EasyPrivacy.
 
 ## 0.6.0 · December 22, 2026

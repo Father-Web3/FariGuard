@@ -69,9 +69,17 @@
       worker.postMessage(input);
     });
   }
-  let preparing=0;
+  // replacing: lists are being saved and aren't in use yet. A preparation that
+  // began before must not put the lists from before back over them.
+  let preparing=0, replacing=0;
+  async function replace(write) {
+    replacing++;preparing++;
+    let done=false;
+    try {const result=await write();done=true;return result;}
+    finally {replacing--;if(!done) prepareSoon();}
+  }
   async function prepare() {
-    if(unreadable || !FilterSyntax.ready) return;
+    if(replacing || unreadable || !FilterSyntax.ready) return;
     const turn=++preparing, index=rules, {lists,...rest}=await whole();
     const input=Feeds.sources({lists,...rest}), failures=index.failures||{};
     for(const name of Object.keys(failures)) delete input[name];
@@ -754,8 +762,8 @@
       const copy=m.action==='goBack'?await earlierCopy(m.name):undefined;
       const {index,next,unchanged,replaced}=await judged(async refused=>Feeds.edit(texts,{...m,copy},rules,refused,await leftCopies()));
       if(unchanged) return report();
-      await Feeds.keep(db,checks,x=>db.set({filters:m.action==='rules'?next:kept(next),prepared:null,...x}),replaced,
-        {gone:['drop','removeLink'].includes(m.action)?[m.name]:[],...(copy?{undo:!copy.undo}:{})}).catch(unsaved);
+      await replace(()=>Feeds.keep(db,checks,x=>db.set({filters:m.action==='rules'?next:kept(next),prepared:null,...x}),replaced,
+        {gone:['drop','removeLink'].includes(m.action)?[m.name]:[],...(copy?{undo:!copy.undo}:{})})).catch(unsaved);
       if(m.action==='rules') unread=undefined;
       saved=next;rules=index;facts=Feeds.facts(next);compile();prepareSoon();
       for(const page of pages.values()) delete page.injection;
@@ -773,7 +781,7 @@
       const {index,next,errors,failed,updated,replaced}=await judged(async refused=>
         Feeds.refresh(texts,rules,undefined,scheduled?()=>!config.auto:undefined,{refused,only,left:await leftCopies()}));
       if(updated.length) {
-        await Feeds.keep(db,checks,x=>db.set({filters:kept(next),prepared:null,...x}),replaced).catch(unsaved);
+        await replace(()=>Feeds.keep(db,checks,x=>db.set({filters:kept(next),prepared:null,...x}),replaced)).catch(unsaved);
         saved=next;rules=index;facts=Feeds.facts(next);compile();prepareSoon();
         for(const page of pages.values()) delete page.injection;
         announce('filters');
@@ -864,11 +872,12 @@
         for(const key of flagKeys) if(typeof m.flags?.[key]==='boolean') next[key]=m.flags[key];
         setDomains(next,block,allow);
         if(lists) Object.assign(extra,{filters:file.custom===undefined?kept(lists.next):lists.next,prepared:null});
-        await save(next,extra,()=>{
+        const put=()=>save(next,extra,()=>{
           if(!lists) return;
           if(file.custom!==undefined) unread=undefined;
           saved=lists.next;rules=lists.index;facts=Feeds.facts(saved);
         },lists?.gone);
+        await (lists?replace(put):put());
         if(lists) {
           prepareSoon();
           for(const page of pages.values()) delete page.injection;

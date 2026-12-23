@@ -34,6 +34,7 @@ Corrected since 0.6.0:
 - **Popup and phones.** The profiles stand in three columns on computers again, so the popup rarely scrolls. On phones, the list search hint is no longer cut off.
 - **Text filters and the hide tool** go on working when a page makes its own events.
 - **A list that couldn't be saved** no longer brings back an older saved copy after a restart.
+- **A list or filter saved right after the start** stays in use when Firefox is closed within the next seconds.
 - **The same lists in both builds.** Both now come with the same copies of EasyList and EasyPrivacy.
 
 ## 0.6.0 · December 22, 2026

@@ -275,6 +275,8 @@ Speed: waking takes 47 ms (47 before) and adding a filter 20 ms (20). The popup 
 
 **Replaced files.** `CODE` in `background.js` is the version of the running worker. Settings compares it with the manifest and offers a restart, for unpacked copies only.
 
+**First files of a page** (`background.js`, `early`). Chrome 145 can report them under the `documentId` of the page before. What is blocked between the answer for a page and its commit goes to the new page's list (`webRequest.onResponseStarted`, main frame, read only).
+
 **Where to look hardest.** `doubt()` and `current()` in `feeds.js`, `limiter()` and `exposed()` in `rules.js`, `sync()` in `background.js` and `review()` in `settings.js`.
 
 **How it was compared with 0.6.0.** With the same lists in both, 4,811,700 requests made from the built-in filters differ in 5,709 decisions. Each comes from a filter with a `*` in its host, or from an address that ends in a lone `?` or `#`. Hiding rules are the same on all 8,762 sites named in the lists.
