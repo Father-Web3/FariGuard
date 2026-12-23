@@ -60,7 +60,7 @@ for(const [build,dir] of [['Firefox','extension'],['Chromium','chromium/src']]) 
     Feeds.install({EasyList:pack});
     const start={lists:{},custom:'',dates:{},off:{},links:{}}, only=x=>Feeds.sources(x).EasyList;
     const first=await Feeds.edit({...start,lists:{EasyList:b},dates:{EasyList:9},over:{EasyList:202612010000}},{action:'goBack',name:'EasyList',copy:{text:a,date:7}},null);
-    assert.equal(only(first.next),a);assert.equal(first.next.dates.EasyList,7);assert.deepEqual(first.replaced,{EasyList:{text:b,date:9}});
+    assert.equal(only(first.next),a);assert.equal(first.next.dates.EasyList,7);assert.deepEqual(first.replaced,{EasyList:{text:b,date:9,version:'202612200000'}});
     // The same package keeps it, a newer one takes over.
     assert.equal(only(first.next),a);
     const back=await Feeds.edit(first.next,{action:'goBack',name:'EasyList',copy:{text:pack,date:1}},null);
@@ -73,7 +73,7 @@ for(const [build,dir] of [['Firefox','extension'],['Chromium','chromium/src']]) 
     let r=await Feeds.refresh(first.next,null,async()=>b,undefined,{left});
     assert.deepEqual([r.updated,r.next],[[],first.next]);
     r=await Feeds.refresh(first.next,null,async()=>c,undefined,{left});
-    assert.equal(only(r.next),c);assert.deepEqual(r.replaced,{EasyList:{text:a,date:7}});
+    assert.equal(only(r.next),c);assert.deepEqual(r.replaced,{EasyList:{text:a,date:7,version:'202612100000'}});
     await assert.rejects(Feeds.edit(start,{action:'goBack',name:'EasyList',copy:{}},null),/no earlier copy/);
   });
 }

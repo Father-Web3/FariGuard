@@ -182,6 +182,30 @@ module.exports=(test,start)=>{
     }
   });
 
+  test('after going back, a built-in copy that is newer than the one that was left is not called the older one',async t=>{
+    const now=Date.now(), g=await start({now,files:packaged(now-9*DAY),db:{config:{auto:false,autoDefault:true,malware:true}}});
+    const key=kind=>lists[kind].name||(kind==='HaGeZi Light'?'HaGeZi':'malware'), publish=(ms,copy)=>{for(const k of builtIn) g.serve[lists[k].url]=lists[k].text(ms,hostOf(k,copy));};
+    const update=async()=>{await g.send('update');await g.send('refreshLists');}, earlier=async kind=>({...(await g.send('info')).earlier,...(await g.send('filters')).earlier})[key(kind)];
+    publish(now-8*DAY,'one');await update();publish(now-5*DAY,'two');await update();
+    for(const kind of builtIn) {assert.equal((await g.send('goBack',{name:key(kind)})).error,undefined);assert.equal(inUse(g,kind),'one',kind);}
+    // Newer than the copy in use, and older than the one that was left.
+    await g.upgrade(packaged(now-6*DAY));
+    await t.test('older than the one that was left',async()=>{for(const kind of builtIn) {assert.equal(inUse(g,kind),'packaged',kind);assert.equal((await earlier(kind)).undo,true,kind);}});
+    await update();
+    await t.test('which still isn’t taken again',()=>{for(const kind of builtIn) assert.equal(inUse(g,kind),'packaged',kind);});
+    await g.upgrade(packaged(now-2*DAY,'next'));
+    await each(t,builtIn,async kind=>{
+      assert.equal(inUse(g,kind),'next');
+      const copy=await earlier(kind);
+      assert.ok(copy);assert.equal(copy.undo,undefined);
+      // It is the earlier copy now, and the built-in one can come back.
+      await g.send('goBack',{name:key(kind)});
+      assert.equal(inUse(g,kind),'two');assert.equal((await earlier(kind)).undo,true);
+      await g.send('goBack',{name:key(kind)});
+      assert.equal(inUse(g,kind),'next');
+    });
+  });
+
   // ---------- What must stay as it is ----------
   test('a new version of Fari Guard: its built-in copy follows a longer one from before',async()=>{
     const now=Date.now(), kinds=builtIn.filter(k=>lists[k].name), g=await start({now,files:packaged(now-DAY),db:{filters:{custom:'',off:{},links:{},

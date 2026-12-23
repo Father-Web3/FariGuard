@@ -1197,6 +1197,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
     const {checks}=await db.get('checks');
     const found={refused:Feeds.numbers(checks?.refused),over:Feeds.numbers(checks?.over),earlier:Feeds.copies(checks?.earlier)};
     earlier=found.earlier;
+    Feeds.overtaken(earlier,Feeds.inUse(facts,{HaGeZi:pack.source==='built in'?pack.version:'',malware:danger.source==='built in'?danger.updated:''}));
     return found;
   });
   // earlier: which lists have a copy to go back to (Feeds.keep).

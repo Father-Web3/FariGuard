@@ -424,6 +424,7 @@
     }
     // Built-in lists apply on a fresh install too, before anything is saved.
     if(!recalled) restore(local.filters,local.prepared?.saved?.custom);
+    Feeds.overtaken(checks.earlier,Feeds.inUse(facts,{HaGeZi:pack?.version===own?own:'',malware:danger===packagedDanger?danger.updated:''}));
     compile();
     if(unreadable) {api.alarms.create('recover',{delayInMinutes:1});return;}
     await schedule().catch(e=>console.warn('Daily check not scheduled',e.message));
