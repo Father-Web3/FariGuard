@@ -13,6 +13,7 @@ const packagedSets={easylist:'easylist.txt',easyprivacy:'easyprivacy.txt',georgi
 const stored=v=>Array.isArray(v)?v.map(stored):v && typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,stored(v[k])])):v;
 
 module.exports=async function start({now,files,db={}}) {
+  const g={};
   let moved=0, listeners, version=1;
   const alarms=new Map(), asked=[], serve={}, clock=()=>now+moved, dynamic=new Map(), session=new Map(), sets=new Set(['core',...Object.keys(packagedSets)]);
   const read=()=>Object.fromEntries(Object.entries(packagedSets).map(([set,file])=>[set,new Set(files[file].split('\n').map(l=>l.replace(/^\|\||\^$/g,'')))]));
@@ -22,11 +23,11 @@ module.exports=async function start({now,files,db={}}) {
     for(const id of removeRuleIds) map.delete(id);
     for(const r of addRules) {if(map.has(r.id)) throw Error('Rule id '+r.id+' is not unique');map.set(r.id,structuredClone(r));}
   };
-  const area=data=>({get:async keys=>structuredClone(Object.fromEntries([].concat(keys).filter(k=>k in data).map(k=>[k,data[k]]))),
-    set:async o=>{Object.assign(data,stored(structuredClone(o)));},remove:async keys=>{for(const k of [].concat(keys)) delete data[k];}});
+  const area=(data,full=()=>false)=>({get:async keys=>structuredClone(Object.fromEntries([].concat(keys).filter(k=>k in data).map(k=>[k,data[k]]))),
+    set:async o=>{if(full(Object.keys(o))) throw Error('disk full');Object.assign(data,stored(structuredClone(o)));},remove:async keys=>{for(const k of [].concat(keys)) delete data[k];}});
   const chrome={
     runtime:{id:'ext',getManifest:()=>({version:version+'.0'}),getURL:f=>page+f,onMessage:event('message'),onInstalled:event('installed'),onStartup:event('startup'),sendMessage:async()=>{}},
-    storage:{local:area(db)},
+    storage:{local:area(db,keys=>g.full?.(keys))},
     declarativeNetRequest:{updateDynamicRules:update(dynamic),updateSessionRules:update(session),getDynamicRules:async()=>[...dynamic.values()],getEnabledRulesets:async()=>[...sets],
       updateEnabledRulesets:async({enableRulesetIds,disableRulesetIds})=>{for(const x of enableRulesetIds) sets.add(x);for(const x of disableRulesetIds) sets.delete(x);},
       isRegexSupported:async()=>({isSupported:true})},
@@ -85,6 +86,7 @@ module.exports=async function start({now,files,db={}}) {
   await restart();
   // A newer Fari Guard with these lists takes over.
   const upgrade=next=>{files=next;lines=read();version++;return restart();};
-  return {send,pass,restart,upgrade,db,serve,asked,moved:()=>moved,next:()=>Math.min(...[...alarms.values()].map(a=>a.when)),
-    does,uses:host=>[...sets].some(set=>lines[set]?.has(host)) || does('https://'+host+'/x.js','script')==='block'};
+  Object.assign(g,{send,pass,restart,upgrade,db,serve,asked,moved:()=>moved,next:()=>Math.min(...[...alarms.values()].map(a=>a.when)),
+    does,uses:host=>[...sets].some(set=>lines[set]?.has(host)) || does('https://'+host+'/x.js','script')==='block'});
+  return g;
 };

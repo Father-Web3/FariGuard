@@ -427,7 +427,10 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
   // The checks a browser session starts with, after Fari Guard is ready.
   async function settle() {
     await sync().catch(e=>console.error('Rules not updated',e));
+    // Settings may be open already, with the counts from before.
+    announce('config');announce('filters');
     if(first && recalled) await verify().catch(e=>console.warn('Saved lists not checked',e.message));
+    if(!recalled && !unreadable) await counts().catch(e=>console.warn('Lists not counted',e.message));
   }
   // Puts stored settings and lists to use, at startup and again when storage
   // that failed can be read after all. null means they couldn't be read: the
@@ -1235,9 +1238,9 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
     if(updating) throw Error('Update in progress');
     updating=true;
     try {
-      const {text,undo}=await earlierCopy(checks,name), was=await domainCopy(name), built=await shipped();
+      const {text,undo}=await earlierCopy(checks,name), was=await domainCopy(name);
       const t=name==='HaGeZi'?Engine.list(text):Feeds.readMalware(text), next={count:t.set.size,source:'downloaded',set:t.set};
-      checks.over[name]=Feeds.surpassed(built[name],Object.values(built));delete checks.refused[name];
+      delete checks.refused[name];
       if(name==='HaGeZi') await swap('pack',{version:t.version,...next},{list:text},checks,{HaGeZi:was},{undo:!undo});
       else await swap('danger',{updated:t.updated,...next},{malware:text},checks,{malware:was},{undo:!undo});
       await sync();announce('config');return info();
@@ -1249,19 +1252,22 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
     notLeft(checks,'malware',next.updated);
     if(!Feeds.takes('malware',next.updated,danger.updated,Object.values(built),checks.refused)) return;
     const was=await domainCopy('malware');
-    checks.over.malware=Feeds.surpassed(built.malware,Object.values(built));
     await swap('danger',{updated:next.updated,count:next.set.size,source:'downloaded',set:next.set},{malware:text},checks,{malware:was});
   }
   // Uses another domain or malware list, saved together with the record.
-  // replaced: the copy that was in use, to go back to.
+  // replaced: the copy that was in use, to go back to. What the new one replaced
+  // (over) counts only once the list itself is saved.
   async function swap(which,next,extra,checks,replaced,options) {
     const before=which==='pack'?pack:danger;
     const put=list=>{if(which==='pack') pack=list; else danger=list;};
     put(next);
     await unsettle();
     try {
-      if(replaced) await Feeds.keep(db,checks,x=>remember({...extra,...x}),replaced,options);
-      else await remember(extra);
+      if(replaced) {
+        const name=which==='pack'?'HaGeZi':'malware', built=await shipped(), over=Feeds.surpassed(built[name],Object.values(built));
+        await Feeds.keep(db,checks,x=>remember({...extra,...x,checks:{...checks,over:{...checks.over,[name]:over}}}),replaced,options);
+        checks.over[name]=over;
+      } else await remember(extra);
     } catch(e) {put(before);throw e;}
     compile();
   }
@@ -1291,7 +1297,6 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
           notLeft(checks,'HaGeZi',candidate.version);
           if(!Feeds.takes('HaGeZi',candidate.version,pack.version,Object.values(built),checks.refused)) throw Error('Older list rejected');
           const was=await domainCopy('HaGeZi');
-          checks.over.HaGeZi=Feeds.surpassed(built.HaGeZi,Object.values(built));
           await swap('pack',{version:candidate.version,count:candidate.set.size,source:'downloaded',set:candidate.set},{list:raw},checks,{HaGeZi:was});
         })().catch(note('HaGeZi'));
         const malware=config.malware && only.includes('malware')?refreshMalware(checks).catch(note('malware')).catch(e=>{console.warn('Malware list unchanged',e.message);unchanged=e.message;}):null;
@@ -1302,18 +1307,31 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
     } finally {updating=false;}
   }
   // Rule counts per list, from the build and from the last full compile. Only
-  // Settings shows them.
+  // Settings shows them. made: the version of Fari Guard and its lists that
+  // counted. Another one may use lines of the same texts that this one skips.
+  const maker=()=>VERSION+'/'+packagedId;
   const counts=once(async()=>{
     const [built,{listStats}]=await Promise.all([read('rules/stats.json').then(JSON.parse).catch(()=>({})),db.get('listStats')]);
-    const whole=s=>texts(s?.examples) && ['network','cosmetic','duplicates','skipped'].every(k=>Number.isFinite(s[k]));
-    stats={...built,...Object.fromEntries(Object.entries(plain(listStats)?listStats:{}).filter(([,s])=>whole(s))),...stats};
+    const full=s=>texts(s?.examples) && ['network','cosmetic','duplicates','skipped'].every(k=>Number.isFinite(s[k]));
+    const old=!unreadable && listStats?.made!==maker(), known=old?await recount():listStats;
+    stats={...built,...Object.fromEntries(Object.entries(plain(known)?known:{}).filter(([,s])=>full(s))),...stats};
+    if(old && Object.keys(known).length) await db.set({listStats:{...stats,made:maker()}}).catch(()=>{});
   });
+  // Counts the lists that the build has no counts for: downloaded ones and My filters.
+  async function recount() {
+    const mine=saved.custom && !failures.Personal?['Personal']:[], others=facts.used.filter(([name,f])=>!f.packaged && !failures[name]).map(([name])=>name);
+    if(!mine.length && !others.length) return {};
+    const input=others.length?Feeds.sources(await whole()):{Personal:saved.custom};
+    for(const name of Object.keys(failures)) delete input[name];
+    const {stats}=Filters.compile(input);
+    return Object.fromEntries([...mine,...others].map(name=>[name,stats[name]]));
+  }
   async function keepStats(changed) {
     await counts();
     // Counts of lists that were removed go with them.
     const known=[...(saved.custom?['Personal']:[]),...facts.used.map(([name])=>name),...Object.keys(Feeds.bundled)];
     stats=Object.fromEntries(Object.entries({...stats,...changed}).filter(([name])=>known.includes(name)));
-    await db.set({listStats:stats});
+    await db.set({listStats:{...stats,made:maker()}});
   }
   // Puts changed lists to use only when Chrome took their rules and they are
   // saved. If either fails, the lists and rules from before come back.

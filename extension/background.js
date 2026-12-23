@@ -686,6 +686,13 @@
   const notLeft=(name,version)=>{
     if(checks.earlier[name]?.undo && checks.earlier[name].version===version) throw Error('The publisher still has the copy you went back from');
   };
+  // Saves a domain or malware list and the copy it replaced (was). over counts
+  // only once the list itself is saved.
+  async function saveDomains(name,text,was,options) {
+    const domains=name==='HaGeZi', over=Feeds.surpassed(known()[domains?0:1],known());
+    await Feeds.keep(db,checks,x=>db.set({[domains?'list':'malware']:text,...x,checks:{...checks,over:{...checks.over,[name]:over}}}),{[name]:was},options);
+    checks.over[name]=over;
+  }
   async function backDomains(name) {
     writable();
     if(updating) throw Error('Update in progress');
@@ -693,8 +700,8 @@
     try {
       const {text,undo}=await earlierCopy(name), was=await domainCopy(name), domains=name==='HaGeZi';
       const next=domains?Engine.list(text):{...Feeds.readMalware(text),source:'downloaded'};
-      checks.over[name]=Feeds.surpassed(known()[domains?0:1],known());delete checks.refused[name];
-      await Feeds.keep(db,checks,x=>db.set({[domains?'list':'malware']:text,...x}),{[name]:was},{undo:!undo}).catch(unsaved);
+      delete checks.refused[name];
+      await saveDomains(name,text,was,{undo:!undo}).catch(unsaved);
       if(domains) pack=next; else danger=next;
       compile();announce('config');return info();
     } finally {updating=false;}
@@ -705,8 +712,7 @@
     notLeft('malware',next.updated);
     if(!Feeds.takes('malware',next.updated,danger.updated,known(),refused)) return;
     const was=await domainCopy('malware');
-    checks.over.malware=Feeds.surpassed(packagedDanger.updated,known());
-    await Feeds.keep(db,checks,x=>db.set({malware:text,...x}),{malware:was});danger={...next,source:'downloaded'};compile();
+    await saveDomains('malware',text,was);danger={...next,source:'downloaded'};compile();
   }
   // only: just these two lists or one of them. failed gets the names of those
   // that couldn't be downloaded.
@@ -733,8 +739,7 @@
           notLeft('HaGeZi',candidate.version);
           if(!Feeds.takes('HaGeZi',candidate.version,pack.version,known(),refused)) throw Error('Older list rejected');
           const was=await domainCopy('HaGeZi');
-          checks.over.HaGeZi=Feeds.surpassed(domainVersion(builtInList),known());
-          await Feeds.keep(db,checks,x=>db.set({list:raw,...x}),{HaGeZi:was}).catch(unsaved);pack=candidate;
+          await saveDomains('HaGeZi',raw,was).catch(unsaved);pack=candidate;
         })().catch(note('HaGeZi'));
         const malware=config.malware && only.includes('malware')?refreshMalware(refused).catch(note('malware')).catch(e=>{console.warn('Malware list unchanged',e.message);unchanged=e.message;}):null;
         const [result]=await Promise.allSettled([domains,malware]);
