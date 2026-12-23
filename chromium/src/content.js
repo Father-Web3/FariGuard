@@ -215,26 +215,37 @@
       observer.observe(document,{childList:true,subtree:true,characterData:!!textRules.length,
         attributes:true,attributeFilter:[...attributes]});
     }
-    window.addEventListener('pagehide',()=>{
+    // The browser's own events only, not ones the page makes.
+    window.addEventListener('pagehide',event=>{
+      if(!event.isTrusted) return;
       clearTimeout(timer);clearTimeout(rest);
       timer=rest=undefined;
       observer.disconnect();
     });
-    window.addEventListener('pageshow',event=>{if(event.persisted) start();});
+    window.addEventListener('pageshow',event=>{if(event.isTrusted && event.persisted) start();});
     start();
   }
   // In a new tab that Fari Guard follows, for a moment, in case it goes on to
   // an ad site by itself. After a click or a key, also in a frame, it no longer
   // does.
   function attend() {
-    const types=['pointerdown','keydown','blur'];
+    const types=['pointerdown','keydown','blur'], end=Date.now()+20000;
+    let timer;
     function note(e) {
       if(!e.isTrusted) return;
       // The frame that took the focus is known a moment later.
-      if(e.type==='blur') setTimeout(()=>{if(document.activeElement?.localName==='iframe') tell();});
+      if(e.type==='blur') {clearTimeout(timer);timer=setTimeout(look);}
       else tell();
     }
+    // A page can put the focus in a frame by itself. A click or a key there
+    // also counts for this page, and it can come later than the focus.
+    function look() {
+      if(document.activeElement?.localName!=='iframe') return;
+      if(navigator.userActivation.hasBeenActive) tell();
+      else if(Date.now()<end) timer=setTimeout(look,50);
+    }
     function tell() {
+      clearTimeout(timer);
       for(const type of types) window.removeEventListener(type,note,true);
       send({action:'touched'}).catch(()=>{});
     }
@@ -331,7 +342,6 @@
       } catch(e) {tell('Something went wrong: '+e.message);}
     };
     const click=e=>{
-      if(!e.isTrusted) return;
       if(touch && e.target===host) {
         e.preventDefault();e.stopImmediatePropagation();
         const on=e.detail?root.elementFromPoint(e.clientX,e.clientY):root.activeElement;
@@ -348,7 +358,9 @@
     };
     const scroll=()=>{if(chosen) show(chosen);};
     const key=e=>{if(e.key==='Escape'){e.preventDefault();stop();}};
-    const handlers=[['mousemove',move],['click',click],['keydown',key],['pagehide',stop],['scroll',scroll]];
+    // What the person or the browser does, not events the page makes.
+    const handlers=[['mousemove',move],['click',click],['keydown',key],['pagehide',stop],['scroll',scroll]]
+      .map(([type,fn])=>[type,e=>{if(e.isTrusted) fn(e);}]);
     for(const [type,fn] of handlers) window.addEventListener(type,fn,true);
   }
   browser.runtime.onMessage.addListener(m=>{

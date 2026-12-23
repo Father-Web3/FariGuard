@@ -3,7 +3,7 @@
 ## 0.7.0 · December 23, 2026
 
 - **Scriptlets, the small page fixes in filter lists.** 21 fixed functions that are part of Fari Guard. A line in a built-in list, a list from Settings or My filters can pick one by name for one site and give it a few checked values. A list still can't run code of its own. They get past many walls against ad blockers. `#@#+js(...)` turns one off for a site.
-- **Cookie notices are answered on many sites.** AdGuard Cookie Notices and Fanboy's Annoyances do that by saving a cookie or a note on the site. About a third of these answers refuse or allow only what is needed, about half say that you saw the notice, and some accept. Settings says so next to the lists. Fari Guard never confirms your age or agrees to terms for you.
+- **Cookie notices are answered on many sites.** AdGuard Cookie Notices and Fanboy's Annoyances do that by saving a cookie or a note on the site. About a third of these answers refuse or allow only what is needed, about half say that you saw the notice, and some accept. Settings says so next to the lists. Answers whose name speaks of age or terms are skipped.
 - **Ads inside frames are hidden too**, by the filters for the frame's own site. On a page with more than 20 frames, 20 at a time get the general hiding filters.
 - **More pop-ups close.** Also those that first open a page of the same site and then go to an ad site. A tab you clicked, typed in or pinned stays open.
 - **Full backup.** Export settings saves everything you set: switches, domain lists, saved sites with their exceptions and hidden items, My filters, the lists that are on and the language. Loading a file shows every change before it is saved.
@@ -19,7 +19,7 @@
 
 - **Lists follow their publisher again.** A copy with a date in the future, or one that was far too long, no longer keeps the right copies after it out. If a publisher goes back to an earlier version, Fari Guard follows about a day later.
 - **A failed daily check is tried again the same day**, after 1, 2 and 4 hours, and only for the lists that failed. Before, the next try came a day later.
-- **Your exceptions open sites with a warning.** `@@||example.com^$document` in My filters opens a site that Fari List or the malware list names, and `@@||example.com^` lets its files load on other pages. The warning page is for single sites, never for a whole ending such as com.ge or a very well-known site.
+- **Your exceptions open sites with a warning.** `@@||example.com^$document` in My filters opens a site that Fari List or the malware list names, and `@@||example.com^` lets its files load on other pages. The warning page is for single sites, never for a whole ending such as com.ge or a very well-known site, with its www. and sign-in addresses.
 - **Filters with a `*` in the site name** work as written: `||site.com*/file` in every folder, and `||name.*/path` with any ending and port. 20 built-in filters that did nothing now work.
 - **Addresses that end in a lone `?`** are read as they are, so filters that end in `?` or `|` decide the same in both builds.
 - **A broken hiding rule stops only itself.** One with a bracket or quote that never closes could stop every rule after it, also those of other lists.
@@ -32,6 +32,7 @@
 - **Messages.** Fari Guard says when a language can't be saved, an item can't be hidden or the malware list can't be downloaded. Connection errors and messages about filter conditions are now in all 12 languages.
 - **Languages.** Corrected texts in Georgian, Russian and Ukrainian. When you change the language quickly or in two tabs, the last choice stays, and so does text you haven't saved.
 - **Popup and phones.** The profiles stand in three columns on computers again, so the popup rarely scrolls. On phones, the list search hint is no longer cut off.
+- **Text filters and the hide tool** go on working when a page makes its own events.
 - **The same lists in both builds.** Both now come with the same copies of EasyList and EasyPrivacy.
 
 ## 0.6.0 · December 22, 2026

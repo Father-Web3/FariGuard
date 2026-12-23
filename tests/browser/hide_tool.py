@@ -2,6 +2,7 @@
 
 On a touch screen the first tap selects, and a bar asks what to do with it."""
 from selenium.webdriver.common.action_chains import ActionChains
+from selenium.webdriver.common.keys import Keys
 
 from kit import Fox, check, finish
 
@@ -40,6 +41,13 @@ def run(touch, names):
             check(fox.driver.execute_script(HOVER) == touch, f'{name}: {"a touch screen" if touch else "a mouse"}')
             fox.background("const [tab]=await browser.tabs.query({active:true});return browser.tabs.sendMessage(tab.id,{action:'pick',words:{}})")
             fox.driver.execute_script('window.got=0;addEventListener("click",()=>{got++;})')
+            # Only what the person does ends it, not events the page makes.
+            fox.driver.execute_script("dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));dispatchEvent(new Event('pagehide'))")
+            if name == 'escape':
+                check(fox.driver.execute_script(LOOK) == 'shown,shown 2', 'an event the page makes leaves the tool on')
+                ActionChains(fox.driver).send_keys(Keys.ESCAPE).perform()
+                after('the Escape key ends it', 'shown,shown 0')
+                continue
             click(200, 150 if name != 'nothing' else 450)
             if not touch:
                 after('a click hides the element', 'shown,hidden 0')
@@ -55,6 +63,6 @@ def run(touch, names):
             after(f'{name}: then {", ".join(buttons)}', wanted)
 
 
-run(False, ['mouse'])
+run(False, ['mouse', 'escape'])
 run(True, [*TOUCH])
 finish()

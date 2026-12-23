@@ -66,13 +66,15 @@ class Request:
 
 
 class Chrome:
-    def __init__(self, pages=None, package=None, files=None, change=None, storage=None, args=(), profile=None):
+    def __init__(self, pages=None, package=None, files=None, change=None, storage=None, args=(), profile=None, without=()):
         """files: replaces or adds files in the copy. change(name, text): edits
         its text files. storage: what storage.local holds before the first start.
-        profile: a folder to keep, for a second start with the same data."""
+        profile: a folder to keep, for a second start with the same data.
+        without: options Playwright gives Chrome that this test can't have."""
         self.pages, self.hits = pages if pages is not None else {}, []
         self.package = Path(package or os.environ.get('FARI_PACKAGE') or EXT)
         self.files, self.change, self.storage, self.args = files or {}, change, storage, list(args)
+        self.without = list(without)
         self.folder = Path(tempfile.mkdtemp())
         self.profile, self.copy = Path(profile or self.folder / 'profile'), self.folder / 'copy'
 
@@ -97,7 +99,7 @@ class Chrome:
             def reply(self, status, kind, body, extra=()):
                 data = body if isinstance(body, bytes) else body.encode()
                 self.send_response(status)
-                for name, value in (('Content-Type', kind), ('Content-Length', str(len(data))), ('Cache-Control', 'no-store'), *extra):
+                for name, value in {'Content-Type': kind, 'Content-Length': str(len(data)), 'Cache-Control': 'no-store', **dict(extra)}.items():
                     self.send_header(name, value)
                 self.end_headers()
                 if self.command != 'HEAD':
@@ -172,7 +174,7 @@ class Chrome:
         """Starts the browser, or starts it again after stop()."""
         http, https = (server.server_port for server in self.servers)
         headed = os.environ.get('FARI_HEADED') == '1'
-        options = dict(headless=not headed, args=[
+        options = dict(headless=not headed, ignore_default_args=self.without, args=[
             f'--disable-extensions-except={self.copy}', f'--load-extension={self.copy}', '--no-proxy-server',
             f'--host-resolver-rules=MAP *:80 127.0.0.1:{http},MAP *:443 127.0.0.1:{https},MAP * 127.0.0.1',
             '--ignore-certificate-errors', '--no-first-run', *self.args])
