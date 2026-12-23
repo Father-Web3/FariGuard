@@ -18,6 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 from urllib.parse import parse_qs, urlsplit
+import asyncio
 import json
 import os
 import shutil
@@ -27,7 +28,7 @@ import sys
 import tempfile
 import time
 
-from playwright.sync_api import Error, sync_playwright
+from playwright.sync_api import Error, TimeoutError as Late, sync_playwright
 
 EXT = Path(__file__).resolve().parents[2] / 'dist' / 'unpacked'
 TYPES = {'js': 'text/javascript', 'txt': 'text/plain', 'json': 'application/json', 'css': 'text/css', 'gif': 'image/gif'}
@@ -186,7 +187,12 @@ class Chrome:
                 options['args'].append('--headless=new')
         else:
             options['channel'] = 'chromium'
-        self.context = self.driver.chromium.launch_persistent_context(str(self.profile), **options)
+        # Now and then Chrome 145 doesn't start at all. It gets one more try.
+        try:
+            self.context = self.driver.chromium.launch_persistent_context(str(self.profile), timeout=30000, **options)
+        except Late:
+            print('NOTE Chrome did not start within 30 seconds: started it again', flush=True)
+            self.context = self.driver.chromium.launch_persistent_context(str(self.profile), timeout=60000, **options)
         self.version = self.context.browser.version if self.context.browser else ''
         worker = self.context.service_workers[0] if self.context.service_workers else self.context.wait_for_event('serviceworker', timeout=20000)
         self.id = worker.url.split('/')[2]
@@ -227,10 +233,32 @@ class Chrome:
 
     def worker(self, js):
         """The same in the worker itself, for what only it knows. Wakes it first,
-        because a worker that is stopped never answers."""
+        because a worker that is stopped never answers. Now and then Playwright
+        loses touch with a worker that does work. Then this asks it directly."""
         self.send({'action': 'info'})
         self.asking.wait_for_timeout(50)  # lets Playwright see a new worker
-        return self.context.service_workers[-1].evaluate(f'async()=>{{{js}}}')
+        # Playwright waits for a worker without end, so the limit is set below its surface.
+        answer = self.context.service_workers[-1]._impl_obj.evaluate(f'async()=>{{{js}}}', None)
+        try:
+            return self.asking._sync(asyncio.wait_for(answer, 30))
+        except TimeoutError:
+            print('NOTE the worker did not answer Playwright within 30 seconds: asked it directly', flush=True)
+        return self.direct(js)
+
+    def direct(self, js):
+        """Asks the worker past Playwright."""
+        self.send({'action': 'info'})
+        cdp, said = self.context.browser.new_browser_cdp_session(), []
+        cdp.on('Target.receivedMessageFromTarget', lambda e: said.append(json.loads(e['message'])))
+        target = next(t for t in cdp.send('Target.getTargets')['targetInfos'] if t['type'] == 'service_worker' and self.id in t['url'])
+        session = cdp.send('Target.attachToTarget', {'targetId': target['targetId'], 'flatten': False})['sessionId']
+        cdp.send('Target.sendMessageToTarget', {'sessionId': session, 'message': json.dumps({'id': 1, 'method': 'Runtime.evaluate', 'params': {
+            'expression': f'(async()=>{{{js}}})()', 'awaitPromise': True, 'returnByValue': True}})})
+        answer = self.until(lambda: self.asking.wait_for_timeout(50) or next((m for m in said if m.get('id') == 1), None), 30)
+        cdp.detach()
+        if not answer or 'exceptionDetails' in answer.get('result', {}):
+            raise RuntimeError(f'The worker did not answer: {answer}')
+        return answer['result']['result'].get('value')
 
     def sleep_worker(self):
         """Stops the worker, as Chrome does after 30 quiet seconds."""
