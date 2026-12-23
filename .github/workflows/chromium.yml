@@ -12,6 +12,10 @@ on:
       - 'tests/shared/**'
       - '.github/workflows/chromium.yml'
   workflow_dispatch:
+    inputs:
+      only:
+        description: Only these small tests, in the oldest supported Chrome (names from chromium/tests/browser)
+        required: false
 concurrency:
   group: chromium-checks-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -40,8 +44,10 @@ jobs:
           .venv/bin/pip install -q playwright==1.66.1
           .venv/bin/python -m playwright install --with-deps chromium
       - name: Block, hide, fix, Off, malware page, stand-ins and lists by link in Chromium
+        if: ${{ !inputs.only }}
         run: .venv/bin/python chromium/tests/chrome.py
       - name: Small tests, each in its own Chromium
+        if: ${{ !inputs.only }}
         run: .venv/bin/python chromium/tests/browser/run.py --jobs 2
       - name: The same checks in the oldest supported Chrome
         # Chrome for Testing in the version manifest.json names as its minimum.
@@ -53,9 +59,15 @@ jobs:
           echo "$CHROME_SHA256  $RUNNER_TEMP/chrome.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/chrome.zip" -d "$RUNNER_TEMP"
           export FARI_CHROME="$RUNNER_TEMP/chrome-linux64/chrome"
+          if [ -n "$ONLY" ]; then
+            read -ra names <<< "$ONLY"
+            .venv/bin/python chromium/tests/browser/run.py --jobs 2 "${names[@]}"
+            exit
+          fi
           .venv/bin/python chromium/tests/chrome.py
           .venv/bin/python chromium/tests/browser/run.py --jobs 2
         env:
+          ONLY: ${{ inputs.only }}
           CHROME_OLDEST: 145.0.7632.117
           CHROME_SHA256: b373fbc7cc71922082febe41fe413e02bb6c4ae31b6b6626ddb2c764289ef15d
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
