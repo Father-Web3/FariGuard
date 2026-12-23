@@ -108,7 +108,9 @@ class Chrome:
             def do_GET(self):
                 body = self.rfile.read(int(self.headers.get('Content-Length') or 0))
                 request = Request(self.command, f"{scheme}://{self.headers['Host']}{self.path}", self.headers, body)
-                chrome.hits.append(request.url)
+                # Chrome asks this by itself now and then.
+                if not request.url.startswith('https://accounts.google.com/ListAccounts'):
+                    chrome.hits.append(request.url)
                 found = chrome.answer(request)
                 if found is None:
                     self.close_connection = True
