@@ -970,7 +970,8 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
     let css=looks.get(site);
     if(!css) {
       if(looks.size>=50) looks.delete(looks.keys().next().value);
-      looks.set(site,css=Cosmetics.build({extra:rules.styles(site),ads:true,hidden:[]}));
+      const extra=rules.styles(site);
+      looks.set(site,css={...Cosmetics.build({extra,ads:true,hidden:[]}),light:Cosmetics.light(extra)});
     }
     return css;
   }
@@ -985,20 +986,22 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
     }
     return '';
   }
-  // The general styles take a browser 1 to 3 ms and 2 to 3 MB in every frame,
-  // however they are inserted: it shares nothing between documents. So only this
-  // many frames of a page get them at a time. The styles for the frame's own
-  // site cost next to nothing, and every frame gets those.
-  const FRAMES=20;
+  // The general styles take a browser up to 5 MB in every frame with the lists
+  // that are on at first, and 13 MB with big ones, however they are inserted: it
+  // shares nothing between documents. So the frames of a page get this many
+  // selectors together at a time, and the first one always gets them all. For the
+  // others Fari Guard looks which ones they need (skim).
+  const BUDGET=30000;
+  const most=css=>Math.max(1,Math.floor(BUDGET/css.light.size));
   const frameIds=id=>api.webNavigation.getAllFrames({tabId:id}).then(list=>list.map(f=>f.frameId).filter(Boolean));
-  async function roomFor(page,id,frameId) {
+  async function roomFor(page,id,frameId,limit) {
     if(!page.framed) {
-      page.starting??=frameIds(id).catch(()=>[]).then(live=>{page.framed=new Set(live.slice(0,FRAMES));});
+      page.starting??=frameIds(id).catch(()=>[]).then(live=>{page.framed=new Set(live.slice(0,limit));});
       await page.starting;
     }
     if(page.framed.has(frameId)) return true;
     // Full: frames that are gone make room again, checked once a second at most.
-    if(page.framed.size>=FRAMES) {
+    if(page.framed.size>=limit) {
       const now=Date.now();
       if(!(page.counted>now-1000)) {
         page.counted=now;
@@ -1006,8 +1009,21 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
       }
       await page.counting;
     }
-    if(page.framed.size>=FRAMES) return false;
+    if(page.framed.size>=limit) return false;
     page.framed.add(frameId);return true;
+  }
+  // Looks which classes and IDs a frame holds when it is there, and once more
+  // after 3 seconds, and hides the ones the general filters name.
+  async function skim(d,light) {
+    const target={tabId:d.tabId,documentIds:[d.documentId]}, done=new Set();
+    for(const wait of [0,3000]) {
+      if(wait) await new Promise(next=>setTimeout(next,wait));
+      const [reply]=await api.scripting.executeScript({target,func:Cosmetics.names}).catch(()=>[]);
+      const names=reply?.result;
+      if(!Array.isArray(names)) return;
+      insert(d.tabId,light.pick(names.filter(s=>!done.has(s))),d.documentId);
+      for(const s of names) done.add(s);
+    }
   }
   // The site in the address bar decides whether anything is hidden, and the
   // frame's own site decides what. A page that Chrome loads ahead of a visit
@@ -1029,7 +1045,9 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
     if(!site) return;
     const css=look(site);
     insert(d.tabId,css.specific,d.documentId);
-    if(css.generic && await roomFor(page,d.tabId,d.frameId)) insert(d.tabId,css.generic,d.documentId);
+    if(!css.light) return;
+    if(await roomFor(page,d.tabId,d.frameId,most(css))) insert(d.tabId,css.generic,d.documentId);
+    else {insert(d.tabId,css.light.rest,d.documentId);skim(d,css.light);}
   }
   api.webNavigation.onCommitted.addListener(d=>{
     if(d.tabId<0) return;
