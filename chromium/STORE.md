@@ -49,7 +49,7 @@ Text and answers to paste when submitting `FariGuard-chromium.zip`. The same ZIP
 | alarms | Runs the daily filter list check and ends Fix this site trials on time. |
 | webNavigation | Knows when a page starts in a tab, to apply that site's profile and element hiding, and to close pop-ups that open blocked sites. |
 | webRequest | Observes which requests the rules blocked, for the blocked count and the Fix this site list, and where a pop-up that opened blank or on a page of the same site goes, to close it if that is a blocked site. It doesn't block or change requests. |
-| scripting | Inserts the stylesheet that hides ad containers and elements the user hid, and starts small functions from the package on pages that a filter names, for example to answer a cookie notice or stop a script that looks for ad blockers. |
+| scripting | Inserts the stylesheet that hides ad containers and elements the user hid, looks which class names and IDs a frame has, to hide the ad containers among them, and starts small functions from the package on pages that a filter names, for example to answer a cookie notice or stop a script that looks for ad blockers. |
 | Host permission (all sites) | Blocking, element hiding and Fix this site work on every site, and filter lists download from their publishers and from links the user adds. |
 
 **Remote code:** No. Fari Guard runs only code in its package. Filter lists are data, read by its own parser. A filter can pick one of the fixed functions in `page-fixes.js` by name and give it a few values of a strict form (`scriptlets.js`). All logic is in the package. See [REVIEW.md](REVIEW.md#scriptlets).

@@ -4,7 +4,7 @@ Fari Guard collects nothing. It has no account, no analytics, no advertising and
 
 ## What runs where
 
-The browser blocks requests itself, from rules Fari Guard gives it. Built-in rules come inside the extension. Rules from your settings, your filters and lists you download or add are made on your computer and stay in the browser. Fari Guard asks for access to normal websites so it can hide page elements, close pop-ups that open blocked sites, and count and list what was blocked on the page you're on. Browsers keep extensions off some pages, such as their own web stores and settings.
+The browser blocks requests itself, from rules Fari Guard gives it. Built-in rules come inside the extension. Rules from your settings, your filters and lists you download or add are made on your computer and stay in the browser. Fari Guard asks for access to normal websites so it can hide page elements, close pop-ups that open blocked sites, and count and list what was blocked on the page you're on. To hide ads inside frames, Fari Guard looks at the class names and IDs in them, on your computer, and keeps none of them. Browsers keep extensions off some pages, such as their own web stores and settings.
 
 ## What stays on your computer
 
