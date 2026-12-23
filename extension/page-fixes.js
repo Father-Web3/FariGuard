@@ -17,24 +17,40 @@ const PageFixes=(()=>{
   function site(host,jobs) {
     'use strict';
     if(location.hostname!==host) return;
-    // Whether a text holds what a filter looks for (needle in scriptlets.js).
-    const fits=(text,{any,not,fold})=>{
-      if(fold) text=text.toLowerCase();
+    // Whether a text holds what a filter looks for (needle in scriptlets.js), in
+    // its first million characters. Each search starts where the one before it
+    // ended, so a long text is read about once, whatever is in it.
+    const {apply}=Reflect, {indexOf,slice,toLowerCase}=String.prototype, MOST=1000000;
+    const at=(text,piece,from)=>apply(indexOf,text,[piece,from]), cut=(text,from,to)=>apply(slice,text,[from,to]), lower=text=>apply(toLowerCase,text,[]);
+    const fits=(text,find)=>{
+      const whole=text.length<=MOST;
+      if(!whole) text=cut(text,0,MOST);
+      if(find.fold) text=lower(text);
       let left=5000;
-      const from=([start,end,pieces,gaps],k,at,stop)=>{
-        const piece=fold?pieces[k].toLowerCase():pieces[k];
-        for(let i=text.indexOf(piece,at);i>=0 && i+piece.length<=stop && left-->0;i=text.indexOf(piece,i+1)) {
-          if(!k && start && i) return false;
-          const next=i+piece.length;
-          if(k===pieces.length-1) {if(!end || next===text.length) return true;}
-          else {
-            const line=gaps[k]?-1:text.indexOf('\n',next);
-            if(from([start,end,pieces,gaps],k+1,next,line<0?text.length:line)) return true;
-          }
+      // one: [start, end, pieces, gaps]. Looks for its pieces from k on, between
+      // two places in the text.
+      const from=(one,k,i,stop)=>{
+        const piece=find.fold?lower(one[2][k]):one[2][k], size=piece.length, last=k===one[2].length-1;
+        if(last && one[1]) {
+          const place=text.length-size;
+          return whole && stop===text.length && place>=i && !(one[0] && !k && place) && cut(text,place)===piece;
+        }
+        const part=stop<text.length?cut(text,0,stop):text;
+        for(i=at(part,piece,i);i>=0 && left-->0;i=at(part,piece,i)) {
+          if(one[0] && !k && i) return false;
+          if(last) return true;
+          // .* stays in its line.
+          const line=one[3][k]?-1:at(text,'\n',i+size), end=line<0?text.length:line;
+          if(from(one,k+1,i+size,end)) return true;
+          // A later start has only less of the same text after it.
+          if(end===text.length) return false;
+          i=end+1;
         }
         return false;
       };
-      return any.some(one=>from(one,0,0,text.length))!==!!not;
+      let found=false;
+      for(let n=0;n<find.any.length && !found;n++) found=from(find.any[n],0,0,text.length);
+      return found!==!!find.not;
     };
     // An answer from the same fixed words the filters may use. What a site has
     // saved stays, unless it is such a word itself.
@@ -85,30 +101,47 @@ const PageFixes=(()=>{
     'use strict';
     if(location.hostname!==host) return;
     // Taken now, before the page can put its own in their place.
-    const {apply,get:getOf,defineProperty,getOwnPropertyDescriptor,getPrototypeOf}=Reflect;
+    const {get:getOf,defineProperty,getOwnPropertyDescriptor,getPrototypeOf}=Reflect;
     const textOf=Function.prototype.toString, {String,Error,ReferenceError,Promise,Response,Proxy,Map,WeakMap,JSON}=window, parse=JSON.parse;
     const isObject=v=>v!==null && typeof v==='object' || typeof v==='function';
     const text=f=>{
       try {return typeof f==='function'?apply(textOf,f,[]):typeof f==='string'?f:f && typeof f.handleEvent==='function'?apply(textOf,f.handleEvent,[]):'';}
       catch {return '';}
     };
-    const fits=(text,{any,not,fold})=>{
-      if(fold) text=text.toLowerCase();
+    // Whether a text holds what a filter looks for (needle in scriptlets.js), in
+    // its first million characters. Each search starts where the one before it
+    // ended, so a long text is read about once, whatever is in it.
+    const {apply}=Reflect, {indexOf,slice,toLowerCase}=String.prototype, MOST=1000000;
+    const at=(text,piece,from)=>apply(indexOf,text,[piece,from]), cut=(text,from,to)=>apply(slice,text,[from,to]), lower=text=>apply(toLowerCase,text,[]);
+    const fits=(text,find)=>{
+      const whole=text.length<=MOST;
+      if(!whole) text=cut(text,0,MOST);
+      if(find.fold) text=lower(text);
       let left=5000;
-      const from=([start,end,pieces,gaps],k,at,stop)=>{
-        const piece=fold?pieces[k].toLowerCase():pieces[k];
-        for(let i=text.indexOf(piece,at);i>=0 && i+piece.length<=stop && left-->0;i=text.indexOf(piece,i+1)) {
-          if(!k && start && i) return false;
-          const next=i+piece.length;
-          if(k===pieces.length-1) {if(!end || next===text.length) return true;}
-          else {
-            const line=gaps[k]?-1:text.indexOf('\n',next);
-            if(from([start,end,pieces,gaps],k+1,next,line<0?text.length:line)) return true;
-          }
+      // one: [start, end, pieces, gaps]. Looks for its pieces from k on, between
+      // two places in the text.
+      const from=(one,k,i,stop)=>{
+        const piece=find.fold?lower(one[2][k]):one[2][k], size=piece.length, last=k===one[2].length-1;
+        if(last && one[1]) {
+          const place=text.length-size;
+          return whole && stop===text.length && place>=i && !(one[0] && !k && place) && cut(text,place)===piece;
+        }
+        const part=stop<text.length?cut(text,0,stop):text;
+        for(i=at(part,piece,i);i>=0 && left-->0;i=at(part,piece,i)) {
+          if(one[0] && !k && i) return false;
+          if(last) return true;
+          // .* stays in its line.
+          const line=one[3][k]?-1:at(text,'\n',i+size), end=line<0?text.length:line;
+          if(from(one,k+1,i+size,end)) return true;
+          // A later start has only less of the same text after it.
+          if(end===text.length) return false;
+          i=end+1;
         }
         return false;
       };
-      return any.some(one=>from(one,0,0,text.length))!==!!not;
+      let found=false;
+      for(let n=0;n<find.any.length && !found;n++) found=from(find.any[n],0,0,text.length);
+      return found!==!!find.not;
     };
     // A native function with something in front. The page sees a native
     // function, with the same name, length and errors.

@@ -185,3 +185,28 @@ test('text conditions: order, line ends, start, end, case and not',()=>{
   assert.ok(!stops('/a.*b/','b-a'));assert.ok(stops('/^ab/','abc'));assert.ok(!stops('/^bc/','abc'));assert.ok(stops('/bc$/','abcbc'));assert.ok(!stops('/ab$/','abc'));
   assert.ok(stops('!zz','ab'));assert.ok(!stops('!ab','ab'));
 });
+test('text conditions give what a regular expression would, in a time that grows with the text only',()=>{
+  const Scriptlets=require('../extension/scriptlets.js');
+  const source=PageFixes.page.toString(), body=source.slice(source.indexOf('const fits='),source.indexOf('\n    };\n',source.indexOf('const fits='))+7);
+  assert.ok(PageFixes.site.toString().includes(body),'both functions have the same copy');
+  const fits=vm.runInThisContext('(()=>{const {apply}=Reflect,{indexOf,slice,toLowerCase}=String.prototype,MOST=1000000;const at=(text,piece,from)=>apply(indexOf,text,[piece,from]), cut=(text,from,to)=>apply(slice,text,[from,to]), lower=text=>apply(toLowerCase,text,[]);'+body+'return fits;})()');
+  const parse=text=>Scriptlets.parse('+js(aeld, , '+text+')')?.job[2];
+  let random=7;
+  const pick=list=>list[(random=random*48271%2147483647)%list.length];
+  let tried=0;
+  for(let i=0;i<20000;i++) {
+    const one=()=>pick(['','','^'])+pick(['a','b','ab','ba'])+pick(['','.*b','.*ab','[\\s\\S]*a','[\\s\\S]*ab','.*a[\\s\\S]*b','[\\s\\S]*a.*b','.*a.*b'])+pick(['','','$']);
+    const pattern=one()+pick(['','|'+one()]), flag=pick(['','i']), find=parse('/'+pattern+'/'+flag);
+    if(!find) continue;
+    const text=Array.from({length:pick([0,1,3,6,12])},()=>pick(['a','b','A','c','\n'])).join('');
+    tried++;assert.equal(fits(text,find),new RegExp(pattern,flag).test(text),JSON.stringify([pattern,flag,text]));
+  }
+  assert.ok(tried>5000);
+  const many=parse('/'+Array.from({length:12},(_,i)=>'e[\\s\\S]*zq'+'abcdefghijkl'[i]+'#').join('|')+'/'), line=parse('/e.*zqa#/');
+  for(const [find,text] of [[many,'e '.repeat(500000)],[line,'e '.repeat(500000)],[line,'e \n'.repeat(300000)],[many,'e '.repeat(3000000)]]) {
+    const start=performance.now();
+    assert.equal(fits(text,find),false);
+    const took=performance.now()-start;
+    assert.ok(took<400,took+' ms');
+  }
+});
