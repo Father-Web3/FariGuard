@@ -531,12 +531,18 @@
     await db.set({nextUpdate:when,...(when===daily?{}:{retry:{names:failed,tries:tries+1,daily}})});
     if(config.auto) api.alarms.create('list',{when,periodInMinutes:1440});
   }
+  // Saves a domain or malware list. What it replaced (over) counts only once the
+  // list itself is saved.
+  async function saveOver(name,save) {
+    const over=Feeds.surpassed(known()[name==='HaGeZi'?0:1],known());
+    await save({...checks,over:{...checks.over,[name]:over}});
+    checks.over[name]=over;
+  }
   async function refreshMalware(refused) {
     const text=await Feeds.downloadMalware(), next=Feeds.readMalware(text);
     if(next.updated===danger.updated) {delete refused.malware;return;}
     if(!Feeds.takes('malware',next.updated,danger.updated,known(),refused)) return;
-    checks.over.malware=Feeds.surpassed(packagedDanger.updated,known());
-    await db.set({malware:text,checks});danger={...next,source:'downloaded'};compile();
+    await saveOver('malware',checks=>db.set({malware:text,checks}));danger={...next,source:'downloaded'};compile();
   }
   // only: just these two lists or one of them. failed gets the names of those
   // that couldn't be downloaded.
@@ -561,8 +567,7 @@
           // The same version again: nothing to store.
           if(candidate.version===pack.version) {delete refused.HaGeZi;return;}
           if(!Feeds.takes('HaGeZi',candidate.version,pack.version,known(),refused)) throw Error('Older list rejected');
-          checks.over.HaGeZi=Feeds.surpassed(domainVersion(builtInList),known());
-          await db.set({list:raw,checks}).catch(unsaved);pack=candidate;
+          await saveOver('HaGeZi',checks=>db.set({list:raw,checks})).catch(unsaved);pack=candidate;
         })().catch(note('HaGeZi'));
         const malware=config.malware && only.includes('malware')?refreshMalware(refused).catch(note('malware')).catch(e=>{console.warn('Malware list unchanged',e.message);unchanged=e.message;}):null;
         const [result]=await Promise.allSettled([domains,malware]);
