@@ -167,14 +167,18 @@ const PageFixes=(()=>{
       return found!==!!find.not;
     };
     // A native function with something in front. The page sees a native
-    // function, with the same name, length and errors.
+    // function, with the same name, length and errors. When a filter watches that
+    // name already, it goes behind it, and both count.
     const wrap=(owner,name,work)=>{
-      const was=owner?.[name];
+      const held=apply(recall,places,[owner])?.[name], was=held?held.value:owner?.[name];
       if(typeof was!=='function') return;
       const about=aboutOf(owner,name);
       const value=new Proxy(was,{__proto__:null,apply:(target,self,args)=>work(args,()=>apply(target,self,args),self)});
-      define(owner,name,{configurable:true,enumerable:about?about.enumerable:true,writable:true,value});
+      if(held) held.value=value;
+      else define(owner,name,{configurable:true,enumerable:about?about.enumerable:true,writable:true,value});
     };
+    // One of these that fails stops no other.
+    const part=setup=>{try {setup();} catch {}};
     // Stops the script that is running. The error is ours, so it isn't reported.
     const word=Math.random().toString(36).slice(2,10), messageOf=reader('ErrorEvent','message');
     let listening=false;
@@ -270,6 +274,7 @@ const PageFixes=(()=>{
     // Rules for the same browser function share one wrapper.
     const timers={setTimeout:list(),setInterval:list()}, speeds={setTimeout:list(),setInterval:list()}, listeners=list(), opens=list(), fetches=list(), requests=list(), prunes=list();
     const currentScript=reader('Document','currentScript'), sourceOf=reader('HTMLScriptElement','src'), contentOf=reader('Node','textContent');
+    const baseOf=reader('Node','baseURI'), hrefOf=reader('URL','href'), addressOf=what=>hrefOf(new URL(String(what),baseOf(document)));
     const limited=!!aboutOf(Error,'stackTraceLimit'), stackOf=aboutOf(Error.prototype,'stack')?.get;
 
     const work={
@@ -356,9 +361,9 @@ const PageFixes=(()=>{
       for(let i=0;i<stopped.length;i++) if(args.length && (!stopped[i].find || fits(code,stopped[i].find)) && delay(stopped[i].ms)) {args[0]=function() {};return;}
       for(let i=0;i<fast.length;i++) if(fits(code,fast[i].find) && delay(fast[i].ms)) {if(args.length>1) args[1]=ms*fast[i].rate;return;}
     };
-    const own=which=>{if(timers[which].length || speeds[which].length) wrap(window,which,(args,run)=>{slower(which,args);return run();});};
+    const own=which=>{if(timers[which].length || speeds[which].length) part(()=>wrap(window,which,(args,run)=>{slower(which,args);return run();}));};
     own('setTimeout');own('setInterval');
-    if(listeners.length) wrap(EventTarget.prototype,'addEventListener',(args,run)=>{
+    if(listeners.length) part(()=>wrap(EventTarget.prototype,'addEventListener',(args,run)=>{
       let code;
       const type=String(args[0]);
       for(let i=0;i<listeners.length;i++) {
@@ -368,21 +373,20 @@ const PageFixes=(()=>{
         if(named && (!find || fits(code??=text(args[1]),find))) return;
       }
       return run();
-    });
-    if(opens.length) wrap(window,'open',(args,run)=>{
+    }));
+    if(opens.length) part(()=>wrap(window,'open',(args,run)=>{
       let words='';
       for(let i=0;i<3 && i<args.length;i++) words+=(i?' ':'')+(args[i]===undefined?'':String(args[i]));
       for(let i=0;i<opens.length;i++) if(!opens[i].find || fits(words,opens[i].find)) return opens[i].stand?popupWindow():null;
       return run();
-    });
-    const baseOf=reader('Node','baseURI'), hrefOf=reader('URL','href'), addressOf=what=>hrefOf(new URL(String(what),baseOf(document)));
+    }));
     const ruleFor=(rules,url,method,mode)=>{
       if(method==='GET' || method==='HEAD') for(let i=0;i<rules.length;i++) {
         const {wanted}=rules[i];
         if((!wanted.method || wanted.method===method) && (!wanted.mode || wanted.mode===mode) && (!wanted.url || fits(url,wanted.url))) return rules[i];
       }
     };
-    if(fetches.length) {
+    if(fetches.length) part(()=>{
       const get=aboutOf(window.Request.prototype,'url').get, methodOf=reader('Request','method'), modeOf=reader('Request','mode');
       wrap(window,'fetch',(args,run)=>{
         const what=args[0], options=args.length>1?args[1]:undefined;
@@ -401,8 +405,8 @@ const PageFixes=(()=>{
         if(opaque) {define(reply,'status',{value:0});define(reply,'ok',{value:false});}
         return apply(resolve,Promise,[reply]);
       });
-    }
-    if(requests.length) {
+    });
+    if(requests.length) part(()=>{
       const kind=XMLHttpRequest.prototype, asked=new WeakMap(), formOf=reader('XMLHttpRequest','responseType');
       wrap(kind,'open',(args,run,self)=>{
         try {
@@ -421,8 +425,8 @@ const PageFixes=(()=>{
           apply(dispatchEvent,self,[new Event('readystatechange')]);apply(dispatchEvent,self,[new ProgressEvent('load')]);apply(dispatchEvent,self,[new ProgressEvent('loadend')]);
         },1);
       });
-    }
-    if(prunes.length) {
+    });
+    if(prunes.length) part(()=>{
       // Everything a path leads to, as [owner, name].
       const find=(value,path,k=0,out=list())=>{
         if(!isObject(value) || out.length>2000) return out;
@@ -453,7 +457,7 @@ const PageFixes=(()=>{
       };
       wrap(JSON,'parse',(args,run)=>pruned(run()));
       wrap(Response.prototype,'json',(args,run)=>apply(then,run(),[pruned]));
-    }
+    });
   }
   return {site,page};
 })();
