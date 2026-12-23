@@ -57,7 +57,7 @@ The functions are fixed and part of the package. Each value has to fit the stric
 
 | Function, with its short names | What it does | Values |
 | --- | --- | --- |
-| `set-cookie`, `set-cookie-reload` | Saves an answer in a cookie until the browser closes. The second one, and `reload, 1`, then load the page again, once for a site in a tab. | A name, and a word such as `true`, `no`, `rejected` or a number up to four digits. Then the path `/`, and a domain the page belongs to. |
+| `set-cookie`, `set-cookie-reload` | Saves an answer in a cookie until the browser closes, unless it is set to reopen your last tabs. The second one, and `reload, 1`, then load the page again, once for a site in a tab. | A name, and a word such as `true`, `no`, `rejected`, a number up to four digits, 5 to 8 digits of 0 and 1, or `emptyObj` or `emptyArr`. Then the path `/`, and a domain the page belongs to. |
 | `set-local-storage-item`, `set-session-storage-item` | Saves a note in the site's own storage. | The same, or `{}`, `[]` and nothing. |
 | `set-constant` (`set`) | Gives a name on the page a fixed value. | A path such as `app.ads.found`, and `true`, `false`, `null`, `undefined`, `''`, `{}`, `[]`, a number, `noopFunc`, `trueFunc`, `falseFunc`, `noopPromiseResolve` or `noopPromiseReject`. |
 | `abort-current-script` (`acs`, `acis`) | Stops an inline script when it uses a name and has a text in it. | A path, a text |

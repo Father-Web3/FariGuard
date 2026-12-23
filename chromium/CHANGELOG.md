@@ -8,7 +8,7 @@ The Firefox changelog is in [CHANGELOG.md](../CHANGELOG.md) at the top of the re
 - **Cookie notices are answered on many sites.** AdGuard Cookie Notices and Fanboy's Annoyances do that by saving a cookie or a note on the site. About a third of these answers refuse or allow only what is needed, about half say that you saw the notice, and some accept. Settings says so next to the lists. Answers whose name speaks of age or terms are skipped.
 - **Ads inside frames are hidden too**, by the filters for the frame's own site. To save memory, Fari Guard looks what is in a frame, up to 10 seconds after it opened, and hides only what the filters name.
 - **More pop-ups close.** Also those that first open a page of the same site and then go to an ad site. A tab you clicked, typed in or pinned stays open.
-- **Full backup.** Export settings saves everything you set: switches, domain lists, saved sites with their exceptions and hidden items, My filters, the lists that are on and the language. Loading a file shows every change before it is saved.
+- **Full backup.** Export settings saves everything you set: switches, domain lists, saved sites with their exceptions and hidden items, My filters, the lists that are on and the language. Loading a file shows every change before it is saved, what takes away protection first, and what isn't taken from the file.
 - **Bring back hidden items one by one**, in Settings under Saved sites.
 - **Go back to the last copy of a list**, with a button at each list after its next update.
 - **Your language.** A new install asks once whether to use the browser's language. Nothing switches by itself.
@@ -26,8 +26,8 @@ Corrected since 0.6.0:
 - **Long lists stay fast.** Filters without a clear part to look for are matched much faster, and there is now a limit on how many slow ones a list can have, far above what real lists use. Each list is counted on its own.
 - **Pop-ups that open blank and then go to an ad site** now close.
 - **After replacing the files of an unpacked copy**, Settings says when the browser still runs the version from before, with a button to restart Fari Guard.
-- **The review of a settings file names everything it changes**, malware and scam warnings first, and what isn't taken from the file.
 - **Damaged saved data.** If a part can't be read, everything else keeps working and protecting.
+- **Continue anyway** on the warning page works after half a second, so a double click doesn't press it by accident.
 - **Double clicks** on Undo hide, Block, Keep on site and Check for updates do the job once, and a double click with the hide tool no longer opens what it hides.
 - **Messages.** Fari Guard says when a language can't be saved, an item can't be hidden or the malware list can't be downloaded. Connection errors and messages about filter conditions are now in all 12 languages.
 - **Languages.** Corrected texts, most of them in Georgian, Russian, Ukrainian, French and Spanish. When you change the language quickly or in two tabs, the last choice stays, and so does text you haven't saved.
