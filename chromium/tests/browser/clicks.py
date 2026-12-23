@@ -129,7 +129,23 @@ with Chrome(pages, change=change, storage=storage) as chrome:
     page.dblclick('#back')
     page.wait_for_timeout(1000)
     check(page.title() == 'Second', f'a double click on Go back goes back one page (page: {page.title()})')
+    # A click meant for what was there a moment before. The page is only looked
+    # at from outside, so nothing waits before the clicks.
+    page = chrome.tab('http://first.test/')
+    page.goto('http://second.test/')
+    page.click('a')
+    page.wait_for_selector('#continue')
+    page.evaluate("()=>{window.pressed=0;document.getElementById('continue').addEventListener('click',()=>{pressed++;});dispatchEvent(new Event('focus'));}")
+    page.click('#continue')
+    page.wait_for_timeout(300)
+    check(page.evaluate('window.pressed') == 1 and '/blocked.html' in page.url, f'Continue anyway does nothing in the first moment ({page.url})')
+    page.wait_for_timeout(400)
+    page.click('#continue')
+    page.wait_for_url(SCAM)
+    check(True, 'and opens the site after that')
+    page.close()
     page = warned()
+    page.wait_for_timeout(400)
     rules = 'return (await chrome.declarativeNetRequest.getSessionRules()).length'
     before = chrome.ask(rules)
     page.dblclick('#continue')

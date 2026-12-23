@@ -60,6 +60,7 @@ def exceptions(chrome, text):
 def anyway(chrome, host):
     """Continue anyway on the warning page. Whether the site opens."""
     page = chrome.tab(f'https://{host}/')
+    page.wait_for_timeout(700)  # it does nothing in the first moment
     page.click('#continue')
     return chrome.until(lambda: page.wait_for_timeout(50) or page.url == f'https://{host}/', 10)
 

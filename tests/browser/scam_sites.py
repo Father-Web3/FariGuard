@@ -3,6 +3,7 @@ sites it names, but no whole ending like com.ge and no very well-known site.
 And an exception in My filters opens a site it warns about."""
 from pathlib import Path
 import sys
+import time
 
 from kit import Fox, check, finish
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'shared'))
@@ -59,8 +60,16 @@ def anyway(fox, host):
     before = len(fox.known)
     fox.background(f"window.shown=(await browser.tabs.create({{url:'https://{host}/'}})).id")
     fox.until(lambda: len(fox.known) > before, 10)
-    fox.page(fox.known[-1], "setTimeout(()=>document.getElementById('continue').click(),50)")
-    return fox.until(lambda: fox.background("return (await browser.tabs.get(window.shown)).url") == f'https://{host}/', 10)
+    # A click in the first moment, meant for what was there before, does nothing.
+    press = "setTimeout(()=>document.getElementById('continue').click(),50)"
+    fox.page(fox.known[-1], f"dispatchEvent(new Event('focus'));{press}")
+    time.sleep(.4)
+    address = lambda: fox.background('return (await browser.tabs.get(window.shown)).url')
+    if '/blocked.html#' not in address():
+        return False
+    time.sleep(.4)
+    fox.page(fox.known[-1], press)
+    return fox.until(lambda: address() == f'https://{host}/', 10)
 
 
 with Fox(PAGES) as fox:

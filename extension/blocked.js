@@ -33,14 +33,20 @@ if(!framed) {
   // A double click leaves the page once. It can come back from the browser's
   // own history, and then the buttons work again.
   let leaving=false;
-  window.addEventListener('pageshow',()=>{leaving=false;});
+  // Continue anyway works once the page has been in view for half a second. A
+  // click before that was meant for what was there before.
+  let since=Infinity;
+  const inView=()=>{since=document.visibilityState==='visible'?performance.now():Infinity;};
+  Lang.ready.then(inView);
+  window.addEventListener('focus',inView);document.addEventListener('visibilitychange',inView);
+  window.addEventListener('pageshow',()=>{leaving=false;inView();});
   $('back').onclick=()=>{
     if(leaving) return;
     if(history.length>1) {leaving=true;history.back();}
     else say(t('There is no previous page in this tab. You can close it.'));
   };
   $('continue').onclick=async()=>{
-    if(leaving) return;
+    if(leaving || performance.now()-since<500) return;
     leaving=true;
     try {
       const r=await browser.runtime.sendMessage({action:'pass',url:target.href});
