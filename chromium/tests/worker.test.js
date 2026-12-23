@@ -384,6 +384,14 @@ test('a file that Chrome reports under the page before is in the list of the pag
   answer();reports(w,1,page,'third').block('https://early.test/a.js','script',{timeStamp:5000});
   next('https://else.test/','fourth',5010);await w.settled();
   assert.deepEqual(await keys('https://else.test/'),[]);
+  // In a new tab they come under the empty page it starts with.
+  const first='https://first.test/', blank=reports(w,2,first,'blank');
+  w.listeners.response({tabId:2,frameId:0,type:'main_frame',url:first});
+  blank.block('https://early.test/a.js','script',{timeStamp:6000});
+  w.listeners.commit({tabId:2,frameId:0,url:first,documentId:'fifth',timeStamp:6010});
+  blank.block('https://just-after.test/a.js','script',{timeStamp:6020});
+  reports(w,2,first,'fifth').block('https://later.test/a.js','script',{timeStamp:6030});await w.settled();
+  assert.deepEqual((await w.visit('read',first,{id:2},2)).rows.map(r=>r.key),['early.test|script','just-after.test|script','later.test|script']);
 });
 
 test('Fix this site finds the filter behind each block, says it is a best match, and stores no address',async()=>{

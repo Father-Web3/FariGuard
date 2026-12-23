@@ -3,7 +3,7 @@ files of a page before it says that the page is there. Whatever comes first, a
 blocked file is in the list of its own page, and a site that is Off gets it.
 
 Chrome 145 takes such a first file for one of the page before, if both are on
-one site. Fari Guard puts it in the right list. But Chrome goes by the rules of
+one site, or of the empty page a new tab starts with. Fari Guard puts it in the right list. But Chrome goes by the rules of
 the page before too, which no extension can change, so there it is only noted."""
 import time
 from collections import Counter
@@ -12,7 +12,7 @@ from kit import Chrome, check, finish
 
 BLOCKED = ('https://cdn.taboola.com/a.js', 'https://securepubads.g.doubleclick.net/tag/js/gpt.js')
 PAGE = '<!doctype html><title>News</title>' + ''.join(f'<script src="{url}"></script>' for url in BLOCKED)
-SECONDS = 14
+SECONDS = 12
 
 
 def shown(lost, loads):
@@ -26,7 +26,7 @@ with Chrome({'news.test/': PAGE, 'parent.test/': PAGE, 'child.parent.test/': PAG
     page, orders, told = chrome.context.new_page(), Counter(), 0
     page.bring_to_front()
 
-    def load(site):
+    def load(site, page=page):
         chrome.ask('seen.length=0')
         page.goto(f'https://{site}/')
         page.wait_for_timeout(60)
@@ -51,17 +51,22 @@ with Chrome({'news.test/': PAGE, 'parent.test/': PAGE, 'child.parent.test/': PAG
         if told < 6:
             print(f'  {label}:', seen, flush=True)
 
-    loads, lost, end = 0, 0, time.time() + SECONDS
-    while time.time() < end:
-        loads += 1
-        load('news.test')
-        seen = tell()
-        chrome.until(lambda: len(ask('read', 'news.test').get('rows', [])) == 2, 1)
-        rows = [x['key'] for x in ask('read', 'news.test').get('rows', [])]
-        if len(rows) != 2:
-            lost += 1
-            problem(f'load {loads}, in the list: {rows}', seen)
-    check(not lost, f'every blocked file is in the list of its page ({shown(lost, loads)})')
+    for fresh in (False, True):
+        loads, lost, end = 0, 0, time.time() + SECONDS
+        while time.time() < end:
+            loads += 1
+            here = chrome.context.new_page() if fresh else page
+            load('news.test', here)
+            seen = tell()
+            chrome.until(lambda: len(ask('read', 'news.test').get('rows', [])) == 2, 1)
+            rows = [x['key'] for x in ask('read', 'news.test').get('rows', [])]
+            if len(rows) != 2:
+                lost += 1
+                problem(f'load {loads}, in the list: {rows}', seen)
+            if fresh:
+                here.close()
+        page.goto('about:blank')
+        check(not lost, f'every blocked file is in the list of its page{", in a new tab" if fresh else ""} ({shown(lost, loads)})')
 
     def profile(site, mode):
         load(site)

@@ -878,12 +878,12 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
   // webNavigation.onCommitted. Key the page by Chrome's documentId so the
   // first event starts the page once and onCommitted keeps its recorded rows.
   // Chrome 145 can still give such a request the documentId of the page before,
-  // when both are on one site. So what is blocked between the answer for a page
+  // when both are on one site, or of the empty page a new tab starts with. So what is blocked between the answer for a page
   // and its commit is kept here, and the new page gets it when it commits.
   const early=new Map();
   api.webRequest.onResponseStarted.addListener(d=>{
     if(d.tabId<0 || d.frameId!==0 || d.documentLifecycle==='prerender') return;
-    whenReady(()=>early.set(d.tabId,{doc:pages.get(d.tabId)?.docId,list:[]}));
+    whenReady(()=>early.set(d.tabId,[]));
   },{urls:['http://*/*','https://*/*'],types:['main_frame']});
   function pageForRequest(d) {
     let p=pages.get(d.tabId);
@@ -892,18 +892,18 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
     const topFrame=d.frameId===0 || (d.parentFrameId===-1 && d.frameType!=='fenced_frame');
     if(topFrame && d.documentId && p?.docId!==d.documentId && d.documentLifecycle!=='prerender') {
       // It can also come just after the commit.
-      if(seenDocs.has(d.documentId)) return p?.before===d.documentId && d.timeStamp-p.since<1000 && Engine.host(d.initiator)===p.site?p:null;
+      const seen=seenDocs.has(d.documentId);
+      if(d.frameId===0 && !early.has(d.tabId) && d.timeStamp-p?.since<1000 && Engine.host(d.initiator)===p.site && (!seen || p.before===d.documentId)) return p;
+      if(seen) return null;
       const s=Engine.host(d.initiator);
       if(s) p=begin(d.tabId,s,d.documentId);
     }
     return p;
   }
   function recordRequest(d,h,by,asked) {
-    const p=pageForRequest(d);
-    if(!p) return;
-    if(mode(p.site)!=='off') record(d.tabId,p,h,d.type,by,asked);
-    const e=early.get(d.tabId);
-    if(e?.doc && e.doc===d.documentId && e.list.length<120) e.list.push([d,h,by,asked]);
+    const p=pageForRequest(d), list=d.frameId===0 && early.get(d.tabId);
+    if(p && mode(p.site)!=='off') record(d.tabId,p,h,d.type,by,asked);
+    if(list && list.length<120) list.push([d,h,by,asked]);
   }
   function blocked(d) {
     const id=d.tabId, h=Engine.host(d.url);
@@ -1050,10 +1050,10 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
         // document first; keep its recorded rows and stylesheet injection.
         const current=pages.get(id);
         const page=docId && current?.docId===docId && current.site===s ? current : begin(id,s,docId);
-        const e=early.get(id);
-        if(e?.doc && e.doc!==docId) {
-          page.before=e.doc;page.since=d.timeStamp;
-          if(mode(s)!=='off') for(const [r,h,by,asked] of e.list) if(Engine.host(r.initiator)===s) record(id,page,h,r.type,by,asked);
+        if(docId) {
+          page.before=current?.docId;page.since=d.timeStamp;
+          if(mode(s)!=='off') for(const [r,h,by,asked] of early.get(id)||[])
+            if(r.documentId!==docId && Engine.host(r.initiator)===s) record(id,page,h,r.type,by,asked);
         }
         if(cleaned.get(id)?.site===s) {page.cleaned=1;persist();}
         inject(id,page);
