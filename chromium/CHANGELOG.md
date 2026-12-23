@@ -35,6 +35,9 @@ The Firefox changelog is in [CHANGELOG.md](../CHANGELOG.md) at the top of the re
 - **Text filters and the hide tool** go on working when a page makes its own events.
 - **Empty frames.** A frame that a filter answers with an empty page now shows one, not an error page.
 - **The popup's state** is no longer cut off when protection was turned off for the site above.
+- **A list that couldn't be saved** no longer brings back an older saved copy after a restart.
+- **Rule counts in Settings** are right when it opens together with the browser, and after an update of Fari Guard.
+- **Empty answers.** A data request that a filter answers with an empty copy now gets it as a `data:` address. On a site whose own policy doesn't allow those, the request ends with an error.
 - **The same lists in both builds.** Both now come with the same copies of EasyList and EasyPrivacy.
 
 ## 0.6.0 · December 22, 2026
