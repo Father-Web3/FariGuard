@@ -217,3 +217,65 @@ test('text conditions give what a regular expression would, in a time that grows
     assert.ok(took<400,took+' ms');
   }
 });
+test('nothing the page replaces later is used, and nothing is handed to it',()=>{
+  const adwall={any:[[false,false,['adwallword'],[]]]}, {run,js,context}=world({ProgressEvent:Event,Headers:class {},Response:class {constructor(body) {this.body=body;}json() {}}});
+  js(`class XMLHttpRequest extends EventTarget {open() {} send() {this.sent=true;}}globalThis.XMLHttpRequest=XMLHttpRequest;globalThis.open=()=>'opened';globalThis.fetch=async()=>'asked';`);
+  js('document.baseURI="https://news.test/"');
+  run('page',['stopTimer','setTimeout',adwall,null],['fastTimer','setTimeout',{any:[[false,false,['countword'],[]]]},[9000,false],0.001],['stopListener',['click'],adwall],['stopWindow',adwall,false],
+    ['answer','fetch',{url:{fold:true,any:[[true,false,['https://','adwallword'],[true]]]},method:'GET'},'{}',''],['answer','xhr',{url:adwall},'[1]',''],['prune',[['ads','[]','x'],['gone']],[['ads']]],
+    ['set',['late','constword'],['v',5]],['stopUse','read',['late','trapword']],['stopScript',['late','scriptword'],adwall],['stopCaller',['late','callword'],{any:[[false,false,['wallCaller'],[]]]}]);
+  const seen=js(`(()=>{
+    const seen=[], words=/adwallword|countword|constword|trapword|scriptword|callword|wallCaller/, {apply,ownKeys,getOwnPropertyDescriptor:about,defineProperty:define}=Reflect, test=RegExp.prototype.test, text=JSON.stringify;
+    let busy=false;
+    const look=(name,values)=>{if(busy) return;busy=true;try {const said=text(values,(k,v)=>typeof v==='function'||typeof v==='symbol'?undefined:v);if(apply(test,words,[said])) seen[seen.length]=name+': '+said;} catch {}busy=false;};
+    const kinds={String,Array,RegExp,Map,WeakMap,Function,Promise,Object,Number,Error};
+    const owners=[['Reflect',Reflect],['Object.',Object],['Promise.',Promise],['Array.',Array],['Iterator',Object.getPrototypeOf([][Symbol.iterator]())]];
+    for(const name in kinds) if(kinds[name]!==Object) owners.push([name,kinds[name].prototype]);
+    // Replaced only when all of them are known: this script needs them itself until then.
+    const jobs=[];
+    for(const [name,owner] of owners) for(const key of ownKeys(owner)) {
+      const it=about(owner,key), was=it.value||it.get, label=name+String(key), spy=function(...args) {look(label,[this,args]);return busy?apply(was,this,args):undefined;};
+      if(key==='constructor' || key==='addEventListener' || !it.configurable || typeof was!=='function') continue;
+      // Everything the page gives back is wrong, as in one that wants to stop the filters.
+      jobs.push([owner,key,Object.assign(Object.create(null),it,it.value?{value:spy}:{get:spy})]);
+    }
+    for(const key of ['not','fold','find','fixed','apply','method','mode','url'])
+      jobs.push([Object.prototype,key,Object.assign(Object.create(null),{configurable:true,get() {look('Object.prototype.'+key,[this]);}})]);
+    for(const name of ['Number','URL','Response','Headers','String','Event','ProgressEvent','Promise','Array'])
+      jobs.push([globalThis,name,Object.assign(Object.create(null),{configurable:true,writable:true,enumerable:false,value() {throw 1;}})]);
+    Error.prepareStackTrace=()=>'';Error.stackTraceLimit=0;
+    for(let i=0;i<jobs.length;i++) define(jobs[i][0],jobs[i][1],jobs[i][2]);
+    return seen;
+  })()`);
+  const result=js(`(()=>{
+    const out={}, tell=(name,f)=>{try {out[name]=f();} catch(e) {out[name]='stopped';}};
+    out.late=[];const push=v=>{out.late[out.late.length]=v;};
+    setTimeout(()=>{'adwallword';push('adwall');},1);setTimeout(()=>{push('own');},1);setTimeout(()=>{'countword';push('count');},9000);
+    const target=new EventTarget();
+    target.addEventListener('click',()=>{'adwallword';push('listener');});target.addEventListener('click',()=>{push('own listener');});
+    out.target=target;
+    tell('open',()=>open('https://adwallword.test/'));tell('open own',()=>open('https://own.test/'));
+    tell('prune',()=>{const v=JSON.parse('{"ads":[{"x":1,"y":2},{"x":3}],"gone":1,"a":2}');return [v.ads[0].x,v.ads[0].y,v.ads[1].x,v.gone,v.a];});
+    late={};
+    tell('constant',()=>late.constword);tell('trap',()=>late.trapword);
+    document.currentScript={textContent:'has adwallword'};tell('script',()=>late.scriptword);
+    document.currentScript={textContent:'fine'};tell('script own',()=>late.scriptword);
+    tell('caller',function wallCaller() {return late.callword;});tell('caller own',function fine() {return late.callword;});
+    const x=new XMLHttpRequest();x.open('GET','https://adwallword.test/');x.send();out.xhr=x;
+    out.fetch=fetch('https://ADWALLWORD.test/');
+    return out;
+  })()`);
+  const {target,xhr,late,fetch:reply,...rest}=result;
+  assert.deepEqual(JSON.parse(JSON.stringify(rest,(k,v)=>v===undefined?null:v)),{open:null,'open own':'opened',prune:[null,2,null,null,2],constant:5,trap:'stopped',script:'stopped','script own':null,caller:'stopped','caller own':null});
+  return new Promise(done=>setTimeout(done,60)).then(()=>{
+    EventTarget.prototype.dispatchEvent.call(target,new Event('click'));
+    assert.deepEqual([...Object.values(late)].sort(),['count','own','own listener']);
+    assert.equal(Object.getOwnPropertyDescriptor(xhr,'responseText')?.value,'[1]');assert.ok(!xhr.sent);
+    // Not by its own then(), which is replaced too.
+    return new Promise(done=>Promise.prototype.then.call(reply,done));
+  }).then(reply=>{
+    assert.equal(reply.body,'{}');
+    assert.deepEqual([...Object.values(seen)],[]);
+    assert.ok(context);
+  });
+});

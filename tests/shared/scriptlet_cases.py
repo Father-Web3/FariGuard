@@ -54,6 +54,7 @@ def pages(late):
     # A page that wants to know who changed it, and one that breaks what it can.
     found['curious.case.test/'] = lambda r: html(CURIOUS, late)
     found['hostile.case.test/'] = lambda r: html(HOSTILE, late)
+    found['taken.case.test/'] = lambda r: html(TAKEN, late)
     return found
 
 
@@ -79,6 +80,52 @@ Object.prototype.toJSON=undefined;Array.prototype.some=()=>{throw Error('mine')}
 setTimeout(()=>{out+='timer ';},1);JSON.parse('[1]');document.addEventListener('y',()=>{out+='listener ';});document.dispatchEvent(new Event('y'));
 setTimeout(()=>{out+='end '+window.good;},60);"""
 HOSTILE_FILTERS = ['set, config.a.b, true', 'set, fixed, false', 'aopr, fixed.x', 'set, good, true']
+# A page that replaces what scripts usually rest on, after the scriptlets began:
+# they go on as they were, and nothing of what they look for is handed to it.
+TAKEN = r"""var out=[],told=[];(()=>{
+const {apply,ownKeys,getOwnPropertyDescriptor:about,defineProperty:define}=Reflect, test=RegExp.prototype.test, text=JSON.stringify, words=/adwall|countword|constword|trapword|callword/;
+let busy=false;
+const look=(name,values)=>{if(busy) return;busy=true;try {const said=text(values,(k,v)=>typeof v==='function'?undefined:v);if(apply(test,words,[said])) told[told.length]=name+': '+said;} catch {}busy=false;};
+const types={String,Array,RegExp,Map,WeakMap,Function,Promise,Object,Number,URL,Request,Headers,Event,Node,Document,HTMLScriptElement,ErrorEvent};
+const owners=[['Reflect',Reflect],['Object.',Object],['Promise.',Promise],['Array.',Array],['iterator',Object.getPrototypeOf([][Symbol.iterator]())]], jobs=[];
+for(const name in types) if(types[name]!==Object) owners.push([name+'.prototype.',types[name].prototype]);
+const own=(o,more)=>Object.assign(Object.create(null),o,more);
+for(const [name,owner] of owners) for(const key of ownKeys(owner)) {
+  const it=about(owner,key), was=it.value||it.get, label=name+String(key);
+  if(key==='constructor' || !it.configurable || typeof was!=='function') continue;
+  const spy=function(...args) {look(label,[this,args]);return busy?apply(was,this,args):undefined;};
+  jobs.push([owner,key,own(it,it.value?{value:spy}:{get:spy})]);
+}
+const natives={setTimeout,fetch,Error}, dispatch=EventTarget.prototype.dispatchEvent, click=new Event('click'), target=new EventTarget(), slot=document.createElement('p');
+const xhr=new XMLHttpRequest(), parse=JSON.parse, open=window.open;
+for(const key of ['not','fold','find','fixed','get','set','value','apply','method','mode','url','has']) jobs.push([Object.prototype,key,own({configurable:true,get() {look('Object.prototype.'+key,[this]);}})]);
+for(const name of ['Number','URL','Response','Headers','String','Event','ProgressEvent','Promise','Array','WeakMap','Proxy']) jobs.push([window,name,own({configurable:true,writable:true,value() {throw 1;}})]);
+jobs.push([Error,'prepareStackTrace',own({configurable:true,writable:true,value:()=>''})],[Error,'stackTraceLimit',own({configurable:true,writable:true,value:0})]);
+const back=[];
+for(let i=0;i<jobs.length;i++) back[i]=own(about(jobs[i][0],jobs[i][1])||{});
+for(let i=0;i<jobs.length;i++) define(jobs[i][0],jobs[i][1],jobs[i][2]);
+const say=v=>{out[out.length]=v;}, tell=(name,f)=>{let v;try {v=f();} catch {v='stopped';}say(name+' '+v);};
+let caller, reply;
+try {
+  setTimeout(()=>{'adwall';say('wrong timer');},1);setTimeout(()=>{say('own timer');},20);setTimeout(()=>{'countword';say('countdown');},9000);
+  target.addEventListener('click',()=>{'adwall';say('wrong listener');});target.addEventListener('click',()=>{say('own listener');});
+  tell('open',()=>open('https://adwall.test/'));
+  tell('prune',()=>{const v=parse('{"ads":[{"x":1,"y":2},{"x":3}],"a":2}');return text([v.ads[0].x===undefined,v.ads[0].y,v.a]);});
+  window.late={};
+  tell('constant',()=>late.constword);tell('trap',()=>late.trapword);
+  tell('caller',function wallCaller() {return late.callword;});tell('own caller',function fine() {return late.callword;});
+  xhr.onload=()=>{say('xhr '+xhr.responseText);};xhr.open('GET','/adwall.json');xhr.send();
+  reply=fetch('/ADWALL');
+} catch(e) {say('broke '+e);}
+for(let i=0;i<jobs.length;i++) if(back[i].value!==undefined || back[i].get) define(jobs[i][0],jobs[i][1],back[i]); else delete jobs[i][0][jobs[i][1]];
+reply?.then(async r=>{say('fetch '+await r.text());},()=>{say('fetch failed');});
+target.dispatchEvent(click);
+setTimeout(()=>{out=out.sort().join(', ')+(told.length?' TOLD '+told.join(' | '):'');},400);
+})();"""
+TAKEN_WANTED = 'constant 5, countdown, fetch {}, caller stopped, open null, own caller undefined, own listener, own timer, prune [true,2,2], trap stopped, xhr []'
+TAKEN_FILTERS = ['nostif, adwall', 'nano-stb, countword, 9000, 0.001', 'aeld, click, adwall', 'nowoif, adwall', 'json-prune, ads.[].x, ads', 'set, late.constword, 5', 'aopr, late.trapword',
+                 'aost, late.callword, wallCaller', 'no-xhr-if, adwall.json, emptyArr', 'prevent-fetch, /adwall$/i, emptyObj']
+FILTERS += ''.join(f'\ntaken.case.test##+js({f})' for f in TAKEN_FILTERS)
 FILTERS += ''.join(f'\ncurious.case.test##+js({f})' for f in CURIOUS_FILTERS) + ''.join(f'\nhostile.case.test##+js({f})' for f in HOSTILE_FILTERS)
 
 
@@ -94,6 +141,8 @@ def judge(check, show, wait=0.7):
             wanted = without
         found = show(name, wait)
         check(found == wanted, f'{name}: {rule} ({json.dumps(found)}, not {json.dumps(wanted)})' if found != wanted else f'{name}: {rule}')
+    found = show('taken', 1)
+    check(found == ', '.join(sorted(TAKEN_WANTED.split(', '))), f'they go on when the page replaces the functions of the browser ({str(found)[:600]})')
 
 
 # ---------- When they run ----------

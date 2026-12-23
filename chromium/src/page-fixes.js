@@ -100,10 +100,33 @@ const PageFixes=(()=>{
   function page(host,jobs) {
     'use strict';
     if(location.hostname!==host) return;
-    // Taken now, before the page can put its own in their place.
-    const {get:getOf,defineProperty,getOwnPropertyDescriptor,getPrototypeOf}=Reflect;
-    const textOf=Function.prototype.toString, {String,Error,ReferenceError,Promise,Response,Proxy,Map,WeakMap,JSON}=window, parse=JSON.parse;
+    // Everything needed from the browser is taken now, before the page can put
+    // its own in its place. After that, nothing here uses a method, an iterator
+    // or a property that the page could have changed: loops count, and what is
+    // kept inherits from nothing.
+    const {defineProperty,deleteProperty,getOwnPropertyDescriptor,getPrototypeOf,setPrototypeOf}=Reflect;
+    const {String,Number,Object,Array,Error,ReferenceError,Promise,Response,Proxy,URL,Event,ProgressEvent,JSON}=window, later=window.setTimeout;
+    const {keys,hasOwn}=Object, {isArray}=Array, {splice}=Array.prototype, {exec}=RegExp.prototype, {toUpperCase}=String.prototype, {parse}=JSON;
+    const {resolve,reject}=Promise, {then}=Promise.prototype, {dispatchEvent}=EventTarget.prototype, {stopImmediatePropagation,preventDefault}=Event.prototype;
+    const {get:recall,set:keep}=WeakMap.prototype, textOf=Function.prototype.toString, ObjectBase=Object.prototype, tag=Symbol.toStringTag;
     const isObject=v=>v!==null && typeof v==='object' || typeof v==='function';
+    const list=()=>{const l=[];setPrototypeOf(l,null);return l;}, add=(l,v)=>{l[l.length]=v;};
+    const bare=v=>{
+      if(!isObject(v)) return v;
+      const names=keys(v);
+      setPrototypeOf(v,null);
+      for(let i=0;i<names.length;i++) bare(v[names[i]]);
+      return v;
+    };
+    bare(jobs);
+    const define=(owner,name,about)=>{setPrototypeOf(about,null);return defineProperty(owner,name,about);};
+    const aboutOf=(owner,name)=>{const about=getOwnPropertyDescriptor(owner,name);if(about) setPrototypeOf(about,null);return about;};
+    // Reads a property the browser provides on its own objects, and nothing else.
+    const reader=(type,name)=>{
+      const get=window[type] && aboutOf(window[type].prototype,name)?.get;
+      return get?v=>{try {return apply(get,v,[]);} catch {}}:v=>v[name];
+    };
+    const matches=(expression,text)=>apply(exec,expression,[text])!==null;
     const text=f=>{
       try {return typeof f==='function'?apply(textOf,f,[]):typeof f==='string'?f:f && typeof f.handleEvent==='function'?apply(textOf,f.handleEvent,[]):'';}
       catch {return '';}
@@ -148,102 +171,113 @@ const PageFixes=(()=>{
     const wrap=(owner,name,work)=>{
       const was=owner?.[name];
       if(typeof was!=='function') return;
-      const about=getOwnPropertyDescriptor(owner,name);
-      const value=new Proxy(was,{apply:(target,self,args)=>work(args,(list=args)=>apply(target,self,list),self)});
-      defineProperty(owner,name,{configurable:true,enumerable:about?about.enumerable:true,writable:true,value});
+      const about=aboutOf(owner,name);
+      const value=new Proxy(was,{__proto__:null,apply:(target,self,args)=>work(args,()=>apply(target,self,args),self)});
+      define(owner,name,{configurable:true,enumerable:about?about.enumerable:true,writable:true,value});
     };
     // Stops the script that is running. The error is ours, so it isn't reported.
-    const word=Math.random().toString(36).slice(2,10);
+    const word=Math.random().toString(36).slice(2,10), messageOf=reader('ErrorEvent','message');
     let listening=false;
     const stop=()=>{throw new ReferenceError(word);};
     const quiet=()=>{
       if(listening) return;
       listening=true;
       window.addEventListener('error',e=>{
-        if(typeof e.message==='string' && e.message.includes(word)) {e.stopImmediatePropagation();e.preventDefault();}
+        const message=messageOf(e);
+        if(typeof message==='string' && at(message,word,0)>=0) {apply(stopImmediatePropagation,e,[]);apply(preventDefault,e,[]);}
       },true);
     };
 
     // ---------- Names on the page: a.b.c ----------
     // One watched place for each owner and name, whatever number of filters
     // look at it. An owner that isn't there yet is waited for.
-    const places=new WeakMap(), again=[];
+    const places=new WeakMap(), again=list();
     let settled=false;
     const ownValue=(owner,name)=>{
       let holder=owner, about;
-      while(holder && !(about=getOwnPropertyDescriptor(holder,name))) holder=getPrototypeOf(holder);
+      while(holder && !(about=aboutOf(holder,name))) holder=getPrototypeOf(holder);
       return about;
     };
     // kept: a function declared in the page replaces what stands here, unless
     // this can't be replaced. Then the whole script that declares it stops.
     function place(owner,name,kept) {
-      if(!places.has(owner)) places.set(owner,new Map());
-      const mine=places.get(owner);
-      if(mine.has(name)) return mine.get(name);
-      const about=ownValue(owner,name), own=getOwnPropertyDescriptor(owner,name);
+      let mine=apply(recall,places,[owner]);
+      if(!mine) apply(keep,places,[owner,mine={__proto__:null}]);
+      if(mine[name]) return mine[name];
+      const about=ownValue(owner,name), own=aboutOf(owner,name);
       if(own && !own.configurable) return;
-      const it={value:about && 'value' in about?about.value:undefined, there:!!about, reading:[], writing:[], changed:[]};
+      const it={__proto__:null,value:about && 'value' in about?about.value:undefined,fixed:undefined,reading:list(),writing:list(),changed:list()};
       const foreign=self=>self!==undefined && self!==null && self!==owner && self!==window && isObject(self);
-      const there=defineProperty(owner,name,{configurable:!kept,enumerable:own?own.enumerable:owner!==Object.prototype,
+      const there=define(owner,name,{configurable:!kept,enumerable:own?own.enumerable:owner!==ObjectBase,
         get() {
-          for(const f of it.reading) f();
+          for(let i=0;i<it.reading.length;i++) it.reading[i]();
           return about?.get?apply(about.get,this===undefined?owner:this,[]):it.fixed?it.fixed():it.value;
         },
         set(v) {
-          for(const f of it.writing) f();
+          for(let i=0;i<it.writing.length;i++) it.writing[i]();
           if(it.fixed) return;
           if(about?.set) {apply(about.set,this===undefined?owner:this,[v]);return;}
           // Set on an object that inherits from this one, it belongs there.
-          if(foreign(this)) {defineProperty(this,name,{configurable:true,enumerable:true,writable:true,value:v});return;}
+          if(foreign(this)) {define(this,name,{configurable:true,enumerable:true,writable:true,value:v});return;}
           it.value=v;
-          for(const f of it.changed) f(v);
+          for(let i=0;i<it.changed.length;i++) it.changed[i](v);
         }});
       if(!there) return;
-      mine.set(name,it);
+      mine[name]=it;
       return it;
     }
     // Calls use(owner, name) for the last name, now or once its owner is there.
-    function reach(owner,names,use) {
-      const [name,...rest]=names;
-      if(!rest.length) return use(owner,name);
-      const next=v=>{if(isObject(v)) try {reach(v,rest,use);} catch {}};
+    function reach(owner,names,use,k=0) {
+      const name=names[k];
+      if(k===names.length-1) return use(owner,name);
+      const next=v=>{if(isObject(v)) try {reach(v,names,use,k+1);} catch {}};
       // Another filter waits here already, for another name below it.
-      const held=places.get(owner)?.get(name);
+      const held=apply(recall,places,[owner])?.[name];
       if(held) {
         next(held.fixed?held.fixed():held.value);
-        if(!settled) held.changed.push(next);
+        if(!settled) add(held.changed,next);
         return;
       }
       const about=ownValue(owner,name), value=about && ('value' in about?about.value:owner[name]);
       if(isObject(value)) next(value);
       // What the browser provides is never replaced.
       if(about?.get || isObject(value) && isNative(value)) return;
-      place(owner,name)?.changed.push(next);
+      const it=place(owner,name);
+      if(it) add(it.changed,next);
     }
+    const native=f=>matches(/\{\s*\[native code\]\s*\}\s*$/,text(f));
     const isNative=v=>{
-      if(typeof v==='function') return /\{\s*\[native code\]\s*\}\s*$/.test(text(v));
-      if(isObject(v) && getOwnPropertyDescriptor(v,Symbol.toStringTag)) return true;
+      if(typeof v==='function') return native(v);
+      if(isObject(v) && aboutOf(v,tag)) return true;
       const maker=isObject(v) && ownValue(v,'constructor')?.value;
-      return typeof maker==='function' && maker!==Object && maker!==Array && /\{\s*\[native code\]\s*\}\s*$/.test(text(maker));
+      return typeof maker==='function' && maker!==Object && maker!==Array && native(maker);
     };
+    // Runs check at every use of a name.
+    const watch=(names,check)=>reach(window,names,(owner,name)=>{
+      const it=place(owner,name);
+      if(it) {add(it.reading,check);add(it.writing,check);}
+    });
 
     const nothing=()=>{};
     const makers={v:v=>()=>v,o:()=>{const v={};return ()=>v;},a:()=>{const v=[];return ()=>v;},
       f:v=>{const f=v===undefined?function() {}:v?function() {return true;}:function() {return false;};return ()=>f;},
-      p:()=>{const f=function() {return Promise.resolve();};return ()=>f;},r:()=>{const f=function() {return Promise.reject();};return ()=>f;}};
+      p:()=>{const f=function() {return apply(resolve,Promise,[]);};return ()=>f;},r:()=>{const f=function() {return apply(reject,Promise,[]);};return ()=>f;}};
     const popupWindow=()=>{
       const place={href:'about:blank',assign:nothing,replace:nothing,reload:nothing};
       return {closed:false,opener:null,name:'',location:place,document:{write:nothing,writeln:nothing,open:nothing,close:nothing},
         close() {this.closed=true;},focus:nothing,blur:nothing,postMessage:nothing,moveTo:nothing,resizeTo:nothing,addEventListener:nothing,removeEventListener:nothing};
     };
     // Rules for the same browser function share one wrapper.
-    const timers={setTimeout:[],setInterval:[]}, speeds={setTimeout:[],setInterval:[]}, listeners=[], opens=[], fetches=[], requests=[], prunes=[];
+    const timers={setTimeout:list(),setInterval:list()}, speeds={setTimeout:list(),setInterval:list()}, listeners=list(), opens=list(), fetches=list(), requests=list(), prunes=list();
+    const currentScript=reader('Document','currentScript'), sourceOf=reader('HTMLScriptElement','src'), contentOf=reader('Node','textContent');
+    const limited=!!aboutOf(Error,'stackTraceLimit'), stackOf=aboutOf(Error.prototype,'stack')?.get;
 
     const work={
-      set(names,[kind,value]) {
+      set(job) {
+        const names=job[1], kind=job[2][0], value=job[2][1];
         const constant=makers[kind](value), root=ownValue(window,names[0]);
         if(names.length>1 && names[0]!=='document' && root && isNative('value' in root?root.value:root.get)) return;
-        const put=()=>reach(window,names,(owner,name)=>{
+        reach(window,names,(owner,name)=>{
           const about=ownValue(owner,name);
           // Handlers such as oncontextmenu are the browser's, and take a value.
           if(about?.set && isNative(about.set)) {
@@ -252,141 +286,173 @@ const PageFixes=(()=>{
             if(it) it.fixed=constant;
             return;
           }
-          if(about && names.length===1 && !['open'].includes(name) && isNative(about.value)) return;
+          if(about && names.length===1 && name!=='open' && isNative(about.value)) return;
           const it=place(owner,name);
           if(!it) return;
           it.fixed=constant;
           if(kind==='o' && isObject(it.value) && typeof it.value!=='function') it.fixed=()=>it.value;
         });
-        put();
-        again.push(()=>reach(window,names,(owner,name)=>{
+        add(again,()=>reach(window,names,(owner,name)=>{
           // A function declared in the page took the place.
-          const about=getOwnPropertyDescriptor(owner,name);
-          if(about && 'value' in about && about.configurable!==undefined && places.get(owner)?.get(name)?.fixed) {
-            if(about.configurable) defineProperty(owner,name,{configurable:true,enumerable:true,writable:true,value:constant()});
+          const about=aboutOf(owner,name);
+          if(about && 'value' in about && apply(recall,places,[owner])?.[name]?.fixed) {
+            if(about.configurable) define(owner,name,{configurable:true,enumerable:true,writable:true,value:constant()});
             else if(about.writable) owner[name]=constant();
           }
         }));
       },
-      stopUse(how,names) {
+      stopUse(job) {const how=job[1], names=job[2];
         quiet();
         reach(window,names,(owner,name)=>{
           const it=place(owner,name,!ownValue(owner,name));
-          it?.[how==='read'?'reading':'writing'].push(stop);
+          if(it) add(how==='read'?it.reading:it.writing,stop);
         });
       },
-      stopScript(names,find) {
+      stopScript(job) {const names=job[1], find=job[2];
         quiet();
-        const own=document.currentScript, seen=new WeakMap();
-        const check=()=>{
-          const script=document.currentScript;
-          if(!script || script===own || script.src) return;
-          if(!seen.has(script)) seen.set(script,!find || fits(script.textContent,find));
-          if(seen.get(script)) stop();
-        };
-        reach(window,names,(owner,name)=>{const it=place(owner,name);it?.reading.push(check);it?.writing.push(check);});
+        const own=currentScript(document), seen=new WeakMap();
+        watch(names,()=>{
+          const script=currentScript(document);
+          if(!script || script===own || sourceOf(script)) return;
+          let wanted=apply(recall,seen,[script]);
+          if(wanted===undefined) apply(keep,seen,[script,wanted=!find || fits(contentOf(script),find)]);
+          if(wanted) stop();
+        });
       },
-      stopCaller(names,find) {
+      stopCaller(job) {const names=job[1], find=job[2];
         quiet();
-        const check=()=>{
+        watch(names,()=>{
+          // The browser's own text, at its usual length, whatever the page set.
+          const form=aboutOf(Error,'prepareStackTrace'), limit=aboutOf(Error,'stackTraceLimit'), short=limited && !(limit?.value>=10);
+          if(form) define(Error,'prepareStackTrace',{value:undefined});
+          if(short) define(Error,'stackTraceLimit',{configurable:true,enumerable:true,writable:true,value:10});
+          const error=new Error(word), stack=String(stackOf?apply(stackOf,error,[]):error.stack);
+          if(form) define(Error,'prepareStackTrace',form);
+          if(short) if(limit) define(Error,'stackTraceLimit',limit); else deleteProperty(Error,'stackTraceLimit');
           // Without the first lines, which are this function's own.
-          const lines=String(new Error(word).stack).split('\n').filter(l=>!l.includes(word));
-          if(fits(lines.slice(2).join('\n'),find)) stop();
-        };
-        reach(window,names,(owner,name)=>{const it=place(owner,name);it?.reading.push(check);it?.writing.push(check);});
+          let callers='', count=0;
+          for(let from=0, end;end!==-1;from=end+1) {
+            end=at(stack,'\n',from);
+            const line=cut(stack,from,end<0?stack.length:end);
+            if(at(line,word,0)<0 && count++>1) callers+=(callers?'\n':'')+line;
+          }
+          if(fits(callers,find)) stop();
+        });
       },
-      stopTimer(which,find,ms) {timers[which].push({find,ms});},
-      fastTimer(which,find,ms,rate) {speeds[which].push({find,ms,rate});},
-      stopListener(types,find) {listeners.push({types,find});},
-      stopWindow(find,stand) {opens.push({find,stand});},
-      answer(kind,wanted,body,type) {(kind==='fetch'?fetches:requests).push({wanted,body,type});},
-      prune(drop,needs) {prunes.push({drop,needs});}
+      stopTimer(job) {const which=job[1], find=job[2], ms=job[3];add(timers[which],{find,ms});},
+      fastTimer(job) {const which=job[1], find=job[2], ms=job[3], rate=job[4];add(speeds[which],{find,ms,rate});},
+      stopListener(job) {const types=job[1], find=job[2];add(listeners,{types,find});},
+      stopWindow(job) {const find=job[1], stand=job[2];add(opens,{find,stand});},
+      answer(job) {const kind=job[1], wanted=job[2], body=job[3], type=job[4];add(kind==='fetch'?fetches:requests,{wanted,body,type});},
+      prune(job) {const drop=job[1], needs=job[2];add(prunes,{drop,needs});}
     };
-    for(const [kind,...values] of jobs) try {work[kind]?.(...values);} catch {}
+    for(let i=0;i<jobs.length;i++) try {if(hasOwn(work,jobs[i][0])) work[jobs[i][0]](jobs[i]);} catch {}
     // Once the page's scripts have run, and at the end.
-    if(again.length) {
-      const all=()=>{settled=true;for(const f of again) try {f();} catch {}settled=false;};
-      document.addEventListener('readystatechange',all,true);
-    }
+    if(again.length) document.addEventListener('readystatechange',()=>{settled=true;for(let i=0;i<again.length;i++) try {again[i]();} catch {}settled=false;},true);
 
-    for(const which of ['setTimeout','setInterval']) if(timers[which].length || speeds[which].length) wrap(window,which,(args,run)=>{
-      const [f,time]=args, ms=Number(time)||0, code=text(f);
+    const slower=(which,args)=>{
+      const time=args.length>1?args[1]:0, ms=Number(time)||0, code=text(args[0]), stopped=timers[which], fast=speeds[which];
       const delay=t=>!t || (t[0]===ms)!==t[1];
-      if(timers[which].some(r=>(!r.find || fits(code,r.find)) && delay(r.ms))) return run([function() {},...Array.prototype.slice.call(args,1)]);
-      const fast=speeds[which].find(r=>fits(code,r.find) && delay(r.ms));
-      return fast?run([f,ms*fast.rate,...Array.prototype.slice.call(args,2)]):run();
-    });
+      for(let i=0;i<stopped.length;i++) if(args.length && (!stopped[i].find || fits(code,stopped[i].find)) && delay(stopped[i].ms)) {args[0]=function() {};return;}
+      for(let i=0;i<fast.length;i++) if(fits(code,fast[i].find) && delay(fast[i].ms)) {if(args.length>1) args[1]=ms*fast[i].rate;return;}
+    };
+    const own=which=>{if(timers[which].length || speeds[which].length) wrap(window,which,(args,run)=>{slower(which,args);return run();});};
+    own('setTimeout');own('setInterval');
     if(listeners.length) wrap(EventTarget.prototype,'addEventListener',(args,run)=>{
       let code;
       const type=String(args[0]);
-      if(listeners.some(r=>(!r.types.length || r.types.includes(type)) && (!r.find || fits(code??=text(args[1]),r.find)))) return;
+      for(let i=0;i<listeners.length;i++) {
+        const {types,find}=listeners[i];
+        let named=!types.length;
+        for(let k=0;k<types.length;k++) if(types[k]===type) named=true;
+        if(named && (!find || fits(code??=text(args[1]),find))) return;
+      }
       return run();
     });
     if(opens.length) wrap(window,'open',(args,run)=>{
-      const rule=opens.find(r=>!r.find || fits(args.slice(0,3).map(a=>a===undefined?'':String(a)).join(' '),r.find));
-      return rule?rule.stand?popupWindow():null:run();
+      let words='';
+      for(let i=0;i<3 && i<args.length;i++) words+=(i?' ':'')+(args[i]===undefined?'':String(args[i]));
+      for(let i=0;i<opens.length;i++) if(!opens[i].find || fits(words,opens[i].find)) return opens[i].stand?popupWindow():null;
+      return run();
     });
-    const wanted=(rules,url,method,mode)=>['GET','HEAD'].includes(method)?rules.find(({wanted:w})=>
-      (!w.method || w.method===method) && (!w.mode || w.mode===mode) && (!w.url || fits(url,w.url))):undefined;
+    const baseOf=reader('Node','baseURI'), hrefOf=reader('URL','href'), addressOf=what=>hrefOf(new URL(String(what),baseOf(document)));
+    const ruleFor=(rules,url,method,mode)=>{
+      if(method==='GET' || method==='HEAD') for(let i=0;i<rules.length;i++) {
+        const {wanted}=rules[i];
+        if((!wanted.method || wanted.method===method) && (!wanted.mode || wanted.mode===mode) && (!wanted.url || fits(url,wanted.url))) return rules[i];
+      }
+    };
     if(fetches.length) {
-      const {Request,Headers}=window, urlOf=getOwnPropertyDescriptor(Request.prototype,'url').get;
+      const get=aboutOf(window.Request.prototype,'url').get, methodOf=reader('Request','method'), modeOf=reader('Request','mode');
       wrap(window,'fetch',(args,run)=>{
-        const [what,options]=args, request=what instanceof Request?what:undefined;
-        let url, rule;
+        const what=args[0], options=args.length>1?args[1]:undefined;
+        let url, rule, request=false;
+        // Only a request has the browser's address of one.
+        if(isObject(what)) try {url=apply(get,what,[]);request=true;} catch {}
         try {
-          url=request?apply(urlOf,request,[]):new URL(String(what),document.baseURI).href;
-          rule=wanted(fetches,url,String(options?.method||request?.method||'GET').toUpperCase(),options?.mode||request?.mode||'cors');
+          url??=addressOf(what);
+          rule=ruleFor(fetches,url,apply(toUpperCase,String(options?.method||request && methodOf(what)||'GET'),[]),options?.mode||request && modeOf(what)||'cors');
         } catch {}
         if(!rule) return run();
-        const reply=new Response(rule.body,{status:200,statusText:'OK',headers:new Headers({'Content-Type':rule.body?'application/json':'text/plain'})});
-        defineProperty(reply,'url',{value:rule.type==='opaque'?'':url});
-        defineProperty(reply,'type',{value:rule.type||'basic'});
-        if(rule.type==='opaque') {defineProperty(reply,'status',{value:0});defineProperty(reply,'ok',{value:false});}
-        return Promise.resolve(reply);
+        const {body,type}=rule, opaque=type==='opaque';
+        const reply=new Response(body,bare({status:200,statusText:'OK',headers:{'Content-Type':body?'application/json':'text/plain'}}));
+        define(reply,'url',{value:opaque?'':url});
+        define(reply,'type',{value:type||'basic'});
+        if(opaque) {define(reply,'status',{value:0});define(reply,'ok',{value:false});}
+        return apply(resolve,Promise,[reply]);
       });
     }
     if(requests.length) {
-      const kind=XMLHttpRequest.prototype, asked=new WeakMap();
+      const kind=XMLHttpRequest.prototype, asked=new WeakMap(), formOf=reader('XMLHttpRequest','responseType');
       wrap(kind,'open',(args,run,self)=>{
         try {
-          const url=new URL(String(args[1]),document.baseURI).href, rule=wanted(requests,url,String(args[0]).toUpperCase());
-          if(rule && args[2]!==false) asked.set(self,{url,rule}); else asked.delete(self);
+          const url=addressOf(args[1]), rule=ruleFor(requests,url,apply(toUpperCase,String(args[0]),[]));
+          apply(keep,asked,[self,rule && (args.length<3 || args[2]!==false)?{url,body:rule.body}:null]);
         } catch {}
         return run();
       });
       wrap(kind,'send',(args,run,self)=>{
-        const found=asked.get(self);
+        const found=isObject(self)?apply(recall,asked,[self]):null;
         if(!found) return run();
-        const {url,rule:{body}}=found, as=self.responseType, value=as==='json'?body?parse(body):null:as && as!=='text'?null:body;
-        const facts={readyState:4,status:200,statusText:'OK',responseURL:url,response:value,responseText:body,responseXML:null};
-        setTimeout(()=>{
-          for(const name in facts) defineProperty(self,name,{configurable:true,value:facts[name]});
-          for(const name of ['readystatechange','load','loadend']) self.dispatchEvent(name==='readystatechange'?new Event(name):new ProgressEvent(name));
+        const {url,body}=found, as=formOf(self), value=as==='json'?body?apply(parse,JSON,[body]):null:as && as!=='text'?null:body;
+        const facts={readyState:4,status:200,statusText:'OK',responseURL:url,response:value,responseText:body,responseXML:null}, names=keys(facts);
+        later(()=>{
+          for(let i=0;i<names.length;i++) define(self,names[i],{configurable:true,value:facts[names[i]]});
+          apply(dispatchEvent,self,[new Event('readystatechange')]);apply(dispatchEvent,self,[new ProgressEvent('load')]);apply(dispatchEvent,self,[new ProgressEvent('loadend')]);
         },1);
       });
     }
     if(prunes.length) {
       // Everything a path leads to, as [owner, name].
-      const find=(value,path,k=0,out=[])=>{
+      const find=(value,path,k=0,out=list())=>{
         if(!isObject(value) || out.length>2000) return out;
         const step=path[k], last=k===path.length-1;
-        const names=step==='*'||step==='{}'?Object.keys(value):step==='[]'||step==='[-]'?Array.isArray(value)?Object.keys(value):[]:
-          Object.hasOwn(value,step)?[step]:[];
-        for(const name of names) if(last) out.push([value,name]);
-          else if(step==='[-]') {if(find(value[name],path,k+1).length) out.push([value,name]);}
-          else find(value[name],path,k+1,out);
+        const names=step==='*'||step==='{}'?keys(value):step==='[]'||step==='[-]'?isArray(value)?keys(value):[]:
+          hasOwn(value,step)?[step]:[];
+        for(let i=0;i<names.length;i++) if(last) add(out,[value,names[i]]);
+          else if(step==='[-]') {if(find(value[names[i]],path,k+1).length) add(out,[value,names[i]]);}
+          else find(value[names[i]],path,k+1,out);
         return out;
       };
       const pruned=value=>{
         try {
-          if(isObject(value)) for(const {drop,needs} of prunes) if(needs.every(p=>find(value,p).length))
-            for(const path of drop) for(const [owner,name] of find(value,path).reverse())
-              if(Array.isArray(owner)) owner.splice(Number(name),1); else delete owner[name];
+          if(isObject(value)) for(let i=0;i<prunes.length;i++) {
+            const {drop,needs}=prunes[i];
+            let all=true;
+            for(let k=0;k<needs.length && all;k++) all=find(value,needs[k]).length>0;
+            for(let k=0;k<drop.length && all;k++) {
+              const found=find(value,drop[k]);
+              for(let n=found.length-1;n>=0;n--) {
+                const owner=found[n][0], name=found[n][1];
+                if(isArray(owner)) apply(splice,owner,[Number(name),1]); else delete owner[name];
+              }
+            }
+          }
         } catch {}
         return value;
       };
       wrap(JSON,'parse',(args,run)=>pruned(run()));
-      wrap(Response.prototype,'json',(args,run)=>run().then(pruned));
+      wrap(Response.prototype,'json',(args,run)=>apply(then,run(),[pruned]));
     }
   }
   return {site,page};
