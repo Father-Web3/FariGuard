@@ -410,8 +410,12 @@ const PageFixes=(()=>{
       const kind=XMLHttpRequest.prototype, asked=new WeakMap(), formOf=reader('XMLHttpRequest','responseType');
       wrap(kind,'open',(args,run,self)=>{
         try {
+          // A page may use one object for many requests. The answer to the last one goes.
+          const before=apply(recall,asked,[self]);
+          if(before?.given) for(let i=0;i<before.given.length;i++) deleteProperty(self,before.given[i]);
+          apply(keep,asked,[self,null]);
           const url=addressOf(args[1]), rule=ruleFor(requests,url,apply(toUpperCase,String(args[0]),[]));
-          apply(keep,asked,[self,rule && (args.length<3 || args[2]!==false)?{url,body:rule.body}:null]);
+          if(rule && (args.length<3 || args[2]!==false)) apply(keep,asked,[self,{url,body:rule.body,given:null}]);
         } catch {}
         return run();
       });
@@ -421,6 +425,8 @@ const PageFixes=(()=>{
         const {url,body}=found, as=formOf(self), value=as==='json'?body?apply(parse,JSON,[body]):null:as && as!=='text'?null:body;
         const facts={readyState:4,status:200,statusText:'OK',responseURL:url,response:value,responseText:body,responseXML:null}, names=keys(facts);
         later(()=>{
+          if(apply(recall,asked,[self])!==found) return;
+          found.given=names;
           for(let i=0;i<names.length;i++) define(self,names[i],{configurable:true,value:facts[names[i]]});
           apply(dispatchEvent,self,[new Event('readystatechange')]);apply(dispatchEvent,self,[new ProgressEvent('load')]);apply(dispatchEvent,self,[new ProgressEvent('loadend')]);
         },1);
