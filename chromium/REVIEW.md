@@ -307,7 +307,7 @@ A filter such as `news.example##+js(set-cookie, cookie_consent, rejected)` asks 
 
 | Function | The worst it can do |
 | --- | --- |
-| Cookies, storage | Save a harmless word under a name the list chooses: accept a cookie notice, change a preference. Not sign someone out or set a token: such names are refused, and a value the site saved stays. |
+| Cookies, storage | Save a harmless word under a name the list chooses: accept a cookie notice, change a preference. Names known to hold a sign-in or a token are refused, and a value the site saved stays when a page script could read it. A site that keeps its sign-in under a name that isn't known could get the word next to it. |
 | `set-constant` | Switch a flag of the page's own scripts, or make one of their functions do nothing. That can break the page or skip a check it makes in the browser, which a server has to repeat anyway. Not the browser's own functions, and not names like `sanitize` or `csrf`. |
 | `abort-*`, `remove-node-text`, timers, listeners | Stop scripts, like a request filter that blocks them. A page can break. |
 | `adjust-*` | Make a timer run up to 1,000 times sooner, so that a page asks its server more often. |
@@ -318,7 +318,7 @@ A filter such as `news.example##+js(set-cookie, cookie_consent, rejected)` asks 
 
 None of them reads a value out, sends anything, opens an address or runs text. Lists added by link can't use them at all.
 
-**The page.** The functions leave no global name, no attribute and no address of the extension behind. Wrapped functions are proxies, so they read as native code. The values are in a closure.
+**The page.** The functions leave no global name, no attribute and no address of the extension behind. Wrapped functions are proxies, so they read as native code. The values are in a closure. The functions take what they need from the browser when they start, so a page that replaces `Array.prototype.some` or `Error.prepareStackTrace` later neither sees the values nor stops them.
 
 **Order.** In Chrome the functions start about 4 ms after the document. In 520 test pages with Chrome 161 and 145 that was before the first script from a file in all but one, and never before an inline script in the first part of the page. Packaged scripts registered for a site would be earlier, but can't be given values.
 
