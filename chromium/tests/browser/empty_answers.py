@@ -36,4 +36,15 @@ with Chrome({'news.test/': '<!doctype html><title>News</title><body>', 'strict.t
     loaded = page.evaluate(LOAD)
     check(loaded == 'script loaded,crossorigin loaded,frame loaded,image loaded', f'also under a strict policy ({loaded})')
 
+    # A page that Chrome refuses to show in a frame has loaded too, as an error.
+    for page in chrome.context.pages:
+        for frame in page.frames[1:]:
+            check(frame.url.endswith('/resources/noopframe.html') and frame.evaluate('document.documentElement.outerHTML') == '<html><head></head><body></body></html>',
+                  f'the frame on {page.url} is an empty page ({frame.url})')
+    # The other pages of the package still are not shown in one.
+    page = next(p for p in chrome.context.pages if p.url == 'https://news.test/')
+    page.evaluate('''src=>new Promise(done=>{const f=document.createElement('iframe');f.onload=done;f.src=src;document.body.append(f);})''',
+                  f"chrome-extension://{chrome.ask('return chrome.runtime.dynamicId')}/blocked.html")
+    check(page.frames[-1].url.startswith('chrome-error:'), f'the warning page is not shown in a frame ({page.frames[-1].url})')
+
 finish()
