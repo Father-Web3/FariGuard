@@ -42,12 +42,15 @@ film = io.BytesIO()
 with wave.open(film, 'wb') as w:
     w.setnchannels(1), w.setsampwidth(1), w.setframerate(8000), w.writeframes(b'\x80' * 40000)
 MANY = '<!doctype html><title>Many</title><div class="ad-banner">ad</div><script>function add(n,q) {for(let i=0;i<n;i++) {const f=document.createElement("iframe");f.width=60;f.height=20;f.src="/inner?"+q+i;document.body.append(f);}}add(+location.search.slice(1),"a")</script>'
+LARGE = INNER + ''.join(f'<div class="c{i}"><span id="s{i}">x</span></div>' for i in range(20000))
 # Of the frames on the page: how many hide the general box, how many the box of their site, and how many there are.
 COUNT_FRAMES = "[...document.querySelectorAll('iframe')].map(f=>f.contentDocument).filter(d=>d?.querySelector('#story')?.offsetHeight).reduce((n,d)=>[n[0]+!d.querySelector('.ad-banner').offsetHeight,n[1]+!d.querySelector('.news-only').offsetHeight,n[2]+1],[0,0,0])"
 PAGES = {'*': lambda r: 404, 'news.test/many': MANY}
 for host in ('news.test', 'off.test', 'quiet.test', 'other.test', 'calm.test', 'shown.test'):
     PAGES[host + '/'] = '<!doctype html><title>Page</title><div class="ad-banner">ad</div>' + FRAMES
     PAGES[host + '/inner'] = INNER
+PAGES['news.test/large'] = '''<!doctype html><div class="ad-banner">ad</div><iframe src="/huge"></iframe>'''
+PAGES['news.test/huge'] = LARGE
 PAGES['news.test/moves'] = '<!doctype html><script>setTimeout(()=>{location="https://other.test/inner?moved"},400)</script>' + BOX
 PAGES['off.test/moves'] = PAGES['quiet.test/moves'] = PAGES['news.test/moves']
 PAGES['other.test/outer'] = INNER + f'<iframe id="deep-blank" {SRCDOC}></iframe><iframe id="deep-news" src="https://news.test/inner?deep"></iframe>'
@@ -129,33 +132,49 @@ with Chrome(PAGES, storage=SETTINGS, change=lambda name, text: COUNT + text if n
     login.click('#go')
     check(chrome.until(lambda: page.evaluate('window.got'), 3) == 'signed in as nino', 'signing in in a frame works')
 
-    # Many frames: 20 of them at a time get the general styles, and all of them
-    # the styles for their own site.
+    # Many frames: none gets all general styles, which cost much. Fari Guard looks
+    # what is there.
     def counted(wanted):
         chrome.until(lambda: page.evaluate(COUNT_FRAMES) == wanted, 10)
         time.sleep(.3)
         return page.evaluate(COUNT_FRAMES)
 
-    page = chrome.tab('https://news.test/many?20')
-    check(counted([20, 20, 20]) == [20, 20, 20], 'a page with 20 frames: every one is done')
-    page.goto('https://news.test/many?100')
-    now = counted([20, 100, 100])
-    check(now == [20, 100, 100], f'the next page, with 100 frames: 20 hide the general box, and all hide the box of their site ({now})')
+    def full():
+        return chrome.worker('return inserts.filter(x=>x[0]&&x[1]>150000).length')
+
+    chrome.worker('inserts.length=0')
+    page = chrome.tab('https://news.test/many?100')
+    now, all_styles = counted([100, 100, 100]), full()
+    check(now == [100, 100, 100], f'a page with 100 frames: all of them hide the general box and the box of their site ({now})')
+    check(not all_styles, f'and none of them got all general styles ({all_styles})')
     page.evaluate("document.querySelectorAll('iframe').forEach(f=>f.remove())")
     time.sleep(1)
+    chrome.worker('inserts.length=0')
     page.evaluate("add(30,'b')")
-    now = counted([20, 30, 30])
-    check(now == [20, 30, 30], f'frames that take the place of others are done too ({now})')
+    now, all_styles = counted([30, 30, 30]), full()
+    check(now == [30, 30, 30] and not all_styles, f'frames that take the place of others are done the same way ({now}, {all_styles})')
+    # What comes a moment later, and what has more than one class or ID.
+    last = "[...document.querySelectorAll('iframe')].at(-1).contentDocument"
+    page.evaluate(last + ".body.insertAdjacentHTML('beforeend','<div class=\"ad-container\">late</div><div data-ad-slot=\"1\" class=\"x1\">slot</div><div class=\"mine\">m</div>')")
+    shows = lambda name: page.evaluate("!!" + last + f".querySelector('.{name}').offsetHeight")
+    check(chrome.until(lambda: not shows('ad-container'), 5) and not shows('x1') and shows('mine'), 'an ad box that comes a second later is hidden there too')
     chrome.sleep_worker()
     page.evaluate("add(5,'c')")
-    now = counted([20, 35, 35])
-    check(now == [20, 35, 35], f'and there are no more after the worker stopped ({now})')
-    page.goto('https://news.test/many?10')
-    counted([10, 10, 10])
-    chrome.sleep_worker()
-    page.evaluate("add(15,'d')")
-    now = counted([20, 25, 25])
-    check(now == [20, 25, 25], f'and up to 20 when there were fewer before it stopped ({now})')
+    now, all_styles = counted([35, 35, 35]), full()
+    check(now == [35, 35, 35] and not all_styles, f'and after the worker stopped ({now}, {all_styles})')
+    # A frame with 40,000 elements: the look is short, and finds what is near the top.
+    page.goto('https://news.test/large')
+    top_box = "!!document.querySelector('iframe').contentDocument.querySelector('.ad-banner').offsetHeight"
+    check(chrome.until(lambda: not page.evaluate(top_box), 5), 'an ad box in a very large frame is hidden')
+    time.sleep(4)
+    page.evaluate("document.querySelector('iframe').contentDocument.body.insertAdjacentHTML('afterbegin','<div class=\"ad-container\">late</div>')")
+    late = "!document.querySelector('iframe').contentDocument.querySelector('.ad-container').offsetHeight"
+    check(chrome.until(lambda: page.evaluate(late), 8), 'also one that comes 4 seconds later')
+    chrome.send({'action': 'rules', 'custom': CUSTOM + '\n' + '\n'.join(f'##.big-{i}' for i in range(12000))})
+    chrome.worker('inserts.length=0')
+    page.goto('https://news.test/many?9')
+    now, all_styles = counted([9, 9, 9]), full()
+    check(now == [9, 9, 9] and not all_styles, f'with big lists the frames hide the same ({now}, {all_styles})')
 
     chrome.send({'action': 'flag', 'key': 'cosmetic', 'value': False})
     page = open_page('https://news.test/')

@@ -37,8 +37,7 @@ const Cosmetics=(()=>{
   // on every site, built once per compiled filter set. Firefox caches
   // inserted CSS by its text, so pages sharing a process reuse the parse.
   const none=Object.freeze([]), shared=new WeakMap();
-  function generic(extra) {
-    if(extra.skipGeneric) return '';
+  function common(extra) {
     const list=extra.generic||none;
     let entry=shared.get(list);
     if(!entry) {
@@ -47,8 +46,47 @@ const Cosmetics=(()=>{
       shared.set(list,entry);
     }
     // A site exception for one of these selectors needs its own copy.
-    const shown=new Set((extra.show||[]).filter(s=>entry.all.has(s)));
+    return {entry,shown:new Set((extra.show||[]).filter(s=>entry.all.has(s)))};
+  }
+  function generic(extra) {
+    if(extra.skipGeneric) return '';
+    const {entry,shown}=common(extra);
     return shown.size ? sheet([...entry.all].filter(s=>!shown.has(s))) : entry.css;
+  }
+  // The same for a frame, where a full copy costs too much. pick: a
+  // stylesheet for the classes and IDs that are in the frame, those that hide and
+  // those that a longer selector starts with. rest: the few other selectors.
+  const start=/^[a-z]*([.#][a-z_][\w-]*)(?![\w\\-]|[^\x00-\x7f])/i;
+  function light(extra) {
+    if(extra.skipGeneric) return null;
+    const {entry,shown}=common(extra);
+    if(!entry.rest) {
+      entry.rest=[];entry.longer=new Map();
+      for(const s of entry.all) if(!plain.test(s)) {
+        const name=!s.includes(',') && start.exec(s)?.[1];
+        if(!name) entry.rest.push(s);
+        else if(entry.longer.has(name)) entry.longer.get(name).push(s);
+        else entry.longer.set(name,[s]);
+      }
+    }
+    return {rest:sheet(entry.rest.filter(s=>!shown.has(s))),
+      pick:names=>sheet(names.flatMap(s=>[...plain.test(s) && entry.all.has(s)?[s]:[],...entry.longer.get(s)||[]]).filter(s=>!shown.has(s)))};
+  }
+  // Runs in a frame: the classes and IDs in it, once it has been read. Reads the
+  // first 10,000 elements that have any.
+  function names() {
+    const read=()=>{
+      const found=new Set();let left=10000;
+      for(const e of document.querySelectorAll('[class],[id]')) {
+        if(!left-- || found.size>5000) break;
+        const id=e.getAttribute('id');
+        if(id) found.add('#'+id);
+        for(const c of e.classList) found.add('.'+c);
+      }
+      return [...found];
+    };
+    return document.readyState!=='loading'?read():
+      new Promise(done=>document.addEventListener('DOMContentLoaded',()=>done(read()),{once:true}));
   }
   // Two stylesheets: the shared generic one and a small one for this site.
   function build(p) {
@@ -71,6 +109,6 @@ const Cosmetics=(()=>{
     if(p.marker) applyStyles(['['+p.marker+']']);
     return {generic:p.ads?generic(p.extra):'',specific:lines.join('\n')};
   }
-  return {build};
+  return {build,light,names};
 })();
 if(typeof module!=='undefined') module.exports=Cosmetics;
