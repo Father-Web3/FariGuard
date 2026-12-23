@@ -79,6 +79,7 @@ The service worker handles what rules can't: element hiding, on the page and in 
 
 Differences in what happens to a request are listed in [`tests/shared/decisions.json`](../tests/shared/decisions.json), each with cases that show it. Both builds run that file, and Chrome itself decides the cases in `chrome.py`. A listed difference that no longer shows fails the test, and so does one in these cases that isn't listed.
 
+- Ads in frames from `data:` and `blob:` addresses, and in sandboxed frames without an address, are hidden here too. Firefox lets no extension into those.
 - Chromium can't do three things the Firefox build does: CNAME uncloaking (no DNS API), Firefox's tracker classification, and stopping server redirects to blocked sites.
 - A site's own profile also covers its subdomains unless they have their own, because Chrome's domain conditions include subdomains. `Dnr.governing()` works out the profile the same way for the toolbar, element hiding, counts and pop-ups, and the popup names the site a profile is inherited from. On the domain itself the popup doesn't offer a choice, since the profile always covers the subdomains.
 - In a private window a known malware site stops at the browser's own error page. With `incognito: spanning`, Chromium doesn't show extension pages there.
