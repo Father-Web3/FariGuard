@@ -6,7 +6,7 @@
 
 Fari (ფარი) means shield in Georgian. Fari Guard blocks ads, trackers and pop-ups in Firefox, Chrome and Edge. In Firefox it filters with its own engine, written from scratch. In Chrome and Edge it turns the same filter lists and settings into the browser's own blocking rules. Everything happens on your computer. There's no account, no analytics and no ads.
 
-<p align="center"><img src="brand/popup-protection.png" width="320" alt="The Fari Guard popup on a news site: 24 requests blocked, and a button for each site profile"> &nbsp; <img src="brand/popup-most-likely-cause.png" width="320" alt="Fix this site, with the most likely cause first, the filter that blocked it and what allowing it lets through"></p>
+<p align="center"><img src="brand/popup-protection-0.7.0.png" width="320" alt="The Fari Guard popup on a news site: 24 requests blocked, and a button for each site profile"> &nbsp; <img src="brand/popup-most-likely-cause-0.7.0.png" width="320" alt="Fix this site, with the most likely cause first, the filter that blocked it and what allowing it lets through"></p>
 
 ## What it does
 
@@ -62,7 +62,7 @@ Click the shield, then the profile you want. **Apply & reload** turns green when
 | **Custom** | Balanced, plus the request types you tick. |
 | **Off** | Nothing on this site. |
 
-A profile can cover the whole domain, such as every `example.com` site, or just the one you're on. Turning a site **Off** starts with just that site, and asks before covering a whole domain.
+A profile can cover the whole domain, such as every `example.com` site, or just the one you're on. Turning a site **Off** starts with just that site, and covers the whole domain only if you tick that.
 
 ### Fix a page that broke
 
@@ -74,15 +74,17 @@ Chrome and Edge don't tell an extension which filter blocked a request. There, F
 
 ### Hide something by hand
 
-Click **Hide an element**, then click the thing you want gone. Press Escape to cancel. **Undo hide** brings back the last thing you hid on that site.
+Click **Hide an element**, then click the thing you want gone. Press Escape to cancel. **Undo hide** brings back the last thing you hid on that site. To bring back an older one, open **Settings → Saved sites**, open the site's hidden items and click **Show again**.
 
 ### Turn on more filter lists
 
-<p align="center"><img src="brand/settings-filter-lists.png" width="720" alt="Settings, Filter lists: groups for ads, privacy and cookie notices, each list with an on/off switch"></p>
+<p align="center"><img src="brand/settings-filter-lists-0.7.0.png" width="720" alt="Settings, Filter lists: groups for ads, privacy and cookie notices, each list with an on/off switch"></p>
 
 Open **Settings → Filter lists**. Lists are grouped into ads, privacy, cookie notices, social widgets, annoyances, and regions and languages. Search finds one by name. Each list downloads from its publisher when you switch it on, and shows how many of its rules Fari Guard uses.
 
-The cookie lists hide consent banners without answering them, so sites treat you as not having agreed.
+The EasyList Cookie List only hides cookie notices, so sites treat you as not having agreed. **AdGuard Cookie Notices** and **Fanboy’s Annoyances** hide them too, and on many sites also answer them, by saving a cookie or a note there. About a third of these answers refuse or allow only what is needed. The others save a word such as `true` or `1`, which on some sites means that you saw the notice and on others that you accept. Answers whose name speaks of age or terms are skipped. To stop the answers, turn the list off and clear the site’s data. The cookies go when you close the browser, unless it is set to reopen your last tabs.
+
+If an update of a list breaks something, click **Go back to the last copy** under it. Fari Guard then leaves the broken copy alone, and takes the next one the publisher makes. The domain list and the malware list have the same button on their pages.
 
 **Add a list by link** at the top of Filter lists takes an HTTPS link to an Adblock-style list, a hosts file or a domain list, up to 10 of them. Each one updates with the daily check. Only add lists from publishers you trust.
 
@@ -90,15 +92,19 @@ The cookie lists hide consent banners without answering them, so sites treat you
 
 **Settings → Block and allow** takes one domain per line, and subdomains are included. Allowed domains win over blocked ones. **Settings → My filters** accepts EasyList-style rules. See [filter syntax and examples](FILTERS.md).
 
+### Back up your settings
+
+**Settings → Block and allow → Export settings** saves everything you set in one file: switches, domain lists, saved sites, My filters, the lists that are on and the language. **Load settings file** shows every change the file makes, the risky ones first, and saves nothing until you press **Save settings**. Files from Firefox work in Chrome and Edge, and the other way round. The file names your saved sites, so share it with care.
+
 ### Change the language
 
-Fari Guard starts in English. Open **Settings** and pick a language from the menu under the sections, or at the top on a phone. The popup, Settings and the warning page change at once. Something reads wrong? [Tell us on GitHub](https://github.com/Father-Web3/FariGuard/issues) or [fix it](CONTRIBUTING.md#translations).
+Fari Guard starts in English. On a new install it asks once whether to use your browser's language, if it has it. To change it later, open **Settings** and pick a language from the menu under the sections, or at the top on a phone. The popup, Settings and the warning page change at once. Something reads wrong? [Tell us on GitHub](https://github.com/Father-Web3/FariGuard/issues) or [fix it](CONTRIBUTING.md#translations).
 
 ## Updates and privacy
 
-- **Lists update once a day.** Fari Guard downloads them from the publishers' own sites: easylist.to, GitHub (HaGeZi and AdGuard's lists), malware-filter.gitlab.io and secure.fanboy.co.nz. A list you add by link downloads from that link. The requests carry no cookies and no page addresses. To contact no one, turn off **Check daily for list updates** under **Settings → Protection**. Every list then stays at the copy it has.
-- **Nothing leaves your computer.** Fari Guard has no account, analytics or ads, and never sends your browsing history anywhere.
-- **Lists can't run code.** Fari Guard reads filter lists with its own engine. Rules that would run code on a page are skipped.
+- **Lists update once a day.** Fari Guard downloads them from the publishers' own sites: easylist.to, GitHub (HaGeZi, Fari List and AdGuard's lists), malware-filter.gitlab.io and secure.fanboy.co.nz. A list you add by link downloads from that link. The requests carry no cookies and no page addresses. To contact no one, turn off **Check daily for list updates** under **Settings → Protection**. Every list then stays at the copy it has.
+- **Nothing leaves your computer.** Fari Guard has no account, analytics or ads, and never sends your browsing history anywhere. A report goes to GitHub only when you write one and click.
+- **Lists can't bring code.** Fari Guard reads filter lists with its own engine. A list can ask for one of a few small page fixes that are part of Fari Guard, such as answering a cookie notice or stopping a script that looks for ad blockers. It can only name the fix and give it checked values. Any other rule that would run code on a page is skipped.
 
 Details are in the privacy policies for [Firefox](PRIVACY.md) and for [Chrome and Edge](chromium/PRIVACY.md).
 
@@ -107,12 +113,12 @@ Details are in the privacy policies for [Firefox](PRIVACY.md) and for [Chrome an
 - Ads inside videos, such as YouTube's, aren't blocked. Ads a site serves from its own domain may get through too.
 - Link cleaning, which removes tracking tags like `utm_source`, is off by default because it can break some links. Turn it on in **Settings → Browsing**.
 - Strict and Maximum break more sites. Use Fix this site, or step down to Balanced, when that happens.
-- Pop-up closing can miss some pop-ups, and rarely closes a tab you opened on purpose.
+- Pop-up closing can miss some pop-ups, and rarely closes a tab you opened on purpose. A new tab you click or type in stays open.
 
 ## Support Fari Guard
 
-Fari Guard is free and stays free. If it helps you, you can [support Father Lab](https://fatherlab.dev/donate) on Ko-fi or with crypto. Donations don't unlock anything. Found an ad it misses or a site it breaks? [Report it](https://github.com/Father-Web3/FariGuard/issues).
+Fari Guard is free and stays free. If it helps you, you can [support Father Lab](https://fatherlab.dev/donate) on Ko-fi or with crypto. Donations don't unlock anything. Found an ad it misses or a site it breaks? Open the popup on that page and choose **Fix this site → Report a problem**. It writes the report for you and shows it first. It doesn't name the site unless you tick the box, and nothing is sent until you click **Open on GitHub**.
 
 ## For developers
 
-[Changelog](CHANGELOG.md) · [Chrome and Edge build](chromium/README.md) · [Chrome and Edge changelog](chromium/CHANGELOG.md) · [Contributing and builds](CONTRIBUTING.md) · [Filter syntax](FILTERS.md) · [Test results](GLOBAL.md) · [Performance](QUALITY.md) · [Security](SECURITY.md) · [Data attribution](extension/NOTICE.md) · [GPLv3](LICENSE)
+[Changelog](CHANGELOG.md) · [Chrome and Edge build](chromium/README.md) · [Chrome and Edge changelog](chromium/CHANGELOG.md) · [Contributing and builds](CONTRIBUTING.md) · [Filter syntax](FILTERS.md) · [Security](SECURITY.md) · [Data attribution](extension/NOTICE.md) · [GPLv3](LICENSE)

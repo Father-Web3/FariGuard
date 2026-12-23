@@ -8,7 +8,8 @@ onto the device and changes its owner, which needs root. Run by .github/workflow
 Firefox for Android leaves thirdParty and incognito out of request details,
 so this checks Fari Guard's own third-party decision end to end: a rule
 marked $third-party must block a request to another host and leave a
-same-host request alone.
+same-host request alone. It also chooses another language in Settings, which
+is a page of its own there.
 """
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -62,6 +63,27 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+# Chooses Georgian in the language menu of Settings and then English again.
+# Resolves to 'ok', or to what went wrong.
+LANGUAGE = '''(async()=>{
+  const until=async(what,test)=>{for(let i=0;i<150;i++) {if(await test()) return;await new Promise(done=>setTimeout(done,100));} throw Error(what);};
+  const menu=document.getElementById('language'), heading=document.querySelector('nav a, nav button'), box=()=>menu.getBoundingClientRect();
+  await until('not-loaded',()=>menu.options.length===12 && !document.getElementById('save').disabled);
+  const english=heading.textContent;
+  const seen=()=>{const {left,right}=box();return right>left && left>=0 && right<=document.documentElement.clientWidth+1;};
+  // The emulator never shows this tab, and then nothing in it has a size.
+  const shown=innerWidth>0;
+  if(shown) await until('no-menu',seen).catch(()=>{const {left,right}=box();throw Error(['menu-at',left,right,'of',document.documentElement.clientWidth,innerWidth,document.visibilityState].join('-'));});
+  for(const code of ['ka','en']) {
+    menu.value=code;menu.dispatchEvent(new Event('change',{bubbles:true}));
+    await until('not-shown-'+code,()=>document.documentElement.lang===code && menu.value===code && (heading.textContent===english)===(code==='en'));
+    await until('not-saved-'+code,async()=>(await browser.storage.local.get('language')).language===code);
+    if(shown && document.documentElement.scrollWidth>document.documentElement.clientWidth+1) return 'too-wide-'+code;
+  }
+  return shown?'ok':'ok-without-size';
+})().catch(e=>String(e.message).replace(/[^\\w-]+/g,'-'))'''
+
+
 def wait(predicate, seconds, what):
     end = time.time() + seconds
     while time.time() < end:
@@ -92,6 +114,9 @@ def test_copy(source, target):
   const r=await browser.runtime.sendMessage({{action:'rules',custom:{json.dumps(rules)}}});
   const ok=!r.error && r.stats && r.stats.Personal && r.stats.Personal.network===2;
   await fetch('http://{PAGE_HOST}/rules-'+(ok?'set':'failed')+'-'+info.os);
+  // In front, so that the page has a size.
+  await browser.tabs.update((await browser.tabs.getCurrent()).id,{{active:true}}).catch(()=>{{}});
+  await fetch('http://{PAGE_HOST}/language-'+await {LANGUAGE});
 }})().catch(e=>fetch('http://{PAGE_HOST}/rules-error'));''')
 
 
@@ -148,6 +173,8 @@ def main():
             result = next(h for h in hits if h.startswith('/rules-'))
             assert result == '/rules-set-android', f'Rules not set: {result}'
             print('Fari Guard started on Android and loaded the test rules.')
+            wait(lambda: any(h.startswith('/language-') for h in hits), 60, 'the language menu')
+            language = next(h for h in hits if h.startswith('/language-'))
             driver.get(f'http://{PAGE_HOST}/page.html')
             wait(lambda: '/page-done' in hits, 60, 'the test page')
             time.sleep(1)
@@ -157,6 +184,7 @@ def main():
                 'other-host request is third party, blocked': '/third/fari-tp-check.js' not in requested,
                 'list rule blocks a script': '/plain/fari-block-check.js' not in requested,
                 'an ordinary script loads': '/plain/fari-allowed.js' in requested,
+                f'the language menu changes Settings and saves the choice ({language[10:]})': language.startswith('/language-ok'),
             }
             for name, ok in checks.items():
                 print(('PASS ' if ok else 'FAIL ') + name)

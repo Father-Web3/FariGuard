@@ -41,16 +41,24 @@
     const [EasyList,EasyPrivacy,Georgian]=await Promise.all(['easylist.txt','easyprivacy.txt','georgian.txt'].map(f=>read(f).catch(()=>'')));
     Feeds.install({EasyList,EasyPrivacy,Georgian});
   });
+  // My filters as it is stored, when that isn't text. It stays there until the
+  // person writes a new one.
+  let unread;
+  function stored(filters,custom) {
+    unread=typeof filters?.custom==='string'?undefined:filters?.custom??undefined;
+    return Feeds.tidy(filters,custom);
+  }
+  const kept=next=>unread===undefined || next.custom?next:{...next,custom:unread};
   async function whole() {
     await packagedTexts();
     if(!saved.lists) {
       const was=saved, {filters}=await db.get('filters');
-      if(saved===was) saved={...was,lists:filters?.lists||{}};
+      if(saved===was) saved={...was,lists:stored(filters)?.lists||{}};
     }
     return saved;
   }
   let facts;
-  const report=()=>Feeds.report(saved,rules,facts);
+  const report=()=>({...Feeds.report(saved,rules,facts),earlier:checks.earlier});
   function prepareAway(input) {
     if(typeof Worker==='undefined') return Promise.resolve().then(()=>Filters.prepare(input));
     return new Promise((done,fail)=>{
@@ -61,9 +69,17 @@
       worker.postMessage(input);
     });
   }
-  let preparing=0;
+  // replacing: lists are being saved and aren't in use yet. A preparation that
+  // began before must not put the lists from before back over them.
+  let preparing=0, replacing=0;
+  async function replace(write) {
+    replacing++;preparing++;
+    let done=false;
+    try {const result=await write();done=true;return result;}
+    finally {replacing--;if(!done) prepareSoon();}
+  }
   async function prepare() {
-    if(unreadable || !FilterSyntax.ready) return;
+    if(replacing || unreadable || !FilterSyntax.ready) return;
     const turn=++preparing, index=rules, {lists,...rest}=await whole();
     const input=Feeds.sources({lists,...rest}), failures=index.failures||{};
     for(const name of Object.keys(failures)) delete input[name];
@@ -73,16 +89,36 @@
     await db.set({prepared:{format:PREPARED,version:VERSION,saved:rest,facts,failures,stats:index.stats,text}});
   }
   const prepareSoon=()=>{prepare().catch(e=>console.warn('Lists not prepared',e.message));};
+  const {plain}=Engine, texts=list=>Array.isArray(list) && list.every(x=>typeof x==='string');
+  // Whether every part of the record is what prepare() saves.
+  const soundRecord=({saved:s,facts:f,failures,stats})=>plain(s) && typeof s.custom==='string' && plain(s.dates) && plain(s.off) &&
+    plain(s.links) && Object.values(s.links).every(l=>texts([l?.url,l?.title])) &&
+    plain(f) && texts(f.enabled) && texts(f.scams) && plain(f.builtIn) && Object.values(f.builtIn).every(plain) &&
+    plain(failures) && plain(stats) && Object.values(stats).every(x=>texts(x?.examples));
   // Uses the prepared lists. False when there are none for this version.
   function recall(record) {
     if(record?.format!==PREPARED || record.version!==VERSION) return false;
+    if(!soundRecord(record)) {console.warn('Prepared lists damaged');return false;}
     try {rules=Filters.load(record.text,record.stats);}
     catch(e) {console.warn('Prepared lists unusable',e.message);return false;}
     rules.failures=record.failures;facts=record.facts;saved={...record.saved,lists:null};
     return true;
   }
-  const compile=()=>{decide=Engine.compile(config,pack?.set,rules,profile,danger.set,facts?.scams);};
+  let mine, mineOf;
+  const compile=()=>{
+    if(mineOf!==saved.custom) mine=Engine.exceptions(mineOf=saved.custom);
+    decide=Engine.compile(config,pack?.set,rules,profile,danger.set,facts?.scams,mine);
+    fixes.clear();
+  };
   const mode=site=>profile(site)?.mode || config.mode;
+  // The scriptlets for a site. They stop with Off and with the hiding switch.
+  const fixes=Fixes(api), scriptsFor=site=>config.cosmetic && mode(site)!=='off'?rules.scripts(site):null;
+  function answer(d) {
+    const result=filter(d);
+    if(d.type!=='main_frame' || d.tabId<0 || result.cancel || result.redirectUrl) return result;
+    const h=Engine.host(d.url), wait=h && fixes.before(d.tabId,h,d.method,scriptsFor(h),d.requestId);
+    return wait?wait.then(()=>result):result;
+  }
   function source(d,p) {
     if(d.type==='main_frame') return Engine.host(d.url);
     const top=d.frameAncestors?.find(frame=>frame.frameId===0);
@@ -174,6 +210,59 @@
     record(id,p,h,type,hit);
     return true;
   }
+  // A new tab that opens on a page of the same site is followed: some of those
+  // pages go on to an ad site by themselves. For 5 seconds from when it shows
+  // (OPENING: if it ever does), and only until the person does something there.
+  const OPENING=15000, FOLLOW=5000;
+  const related=(h,site)=>party(h)===party(site);
+  function follow(id,opener) {
+    targets.set(id,{id:opener.id,page:opener.page,until:Date.now()+OPENING,own:true});
+    // Its page may have asked for its styles already.
+    api.tabs.sendMessage(id,{action:'followed'},{frameId:0}).catch(()=>{});
+  }
+  // The person clicked or typed in the tab, so where it goes is up to them.
+  function touched(id) {
+    const opener=targets.get(id);
+    if(opener?.own && !opener.closing) targets.delete(id);
+  }
+  // A request for the page in a new tab that a page opened: the first one, or
+  // any while it is followed. Answers only if it may be a blocked pop-up, so no
+  // other tab waits for anything.
+  function popupRequest(d,h,opener) {
+    const id=d.tabId;
+    if(opener.closing) return {cancel:true};
+    const hit=()=>config.popups && opener.page===pages.get(opener.id) && mode(h)!=='off' && popupHit(opener.page,d.url,opener.id,'popup');
+    if(opener.own) {
+      // Without an originUrl the person typed the address.
+      if(opener.until<=Date.now() || !d.originUrl) targets.delete(id);
+      if(!targets.has(id) || related(h,opener.page.site)) return;
+    } else if(!opener.host) {
+      targets.delete(id);
+      if(opener.until<=Date.now()) return;
+      if(d.originUrl && related(h,opener.page.site)) follow(id,opener);
+      if(!hit()) return;
+      // Without an originUrl the person typed the address, so their tab stays.
+      if(d.originUrl) {
+        opener.closing=true;targets.set(id,opener);
+        api.tabs.get(id).then(tab=>tab.pinned?targets.delete(id):api.tabs.remove(id)).catch(()=>targets.delete(id));
+      }
+      return {cancel:true};
+    }
+    // Opened straight to a blocked site. Firefox reports the tab before it asks
+    // about this request, so the site is never asked. A pinned tab loads it.
+    else if(opener.host!==h) return;
+    opener.closing=true;
+    return api.tabs.get(id).then(tab=>{
+      if(tab.pinned || !hit()) {
+        // A normal site may redirect to an ad site before it shows anything.
+        opener.closing=false;
+        if(tab.pinned || !opener.own) targets.delete(id);
+        return filter(d,true);
+      }
+      api.tabs.remove(id).catch(()=>targets.delete(id));
+      return {cancel:true};
+    },()=>({cancel:true}));
+  }
   // Private tabs are filtered like any other. What they record (blocked rows,
   // counters, tests) lives only in memory and goes when the tab closes.
   // Firefox for Android leaves thirdParty and incognito out of request
@@ -197,7 +286,8 @@
     if(filled.incognito===undefined) filled.incognito=tabPrivacy.get(d.tabId)??true;
     return filled;
   }
-  function filter(d) {
+  // asked: popupRequest has let this one through.
+  function filter(d,asked) {
     if(d.tabId<0) return {};
     const id=d.tabId, h=Engine.host(d.url);
     if(!h) return {};
@@ -207,10 +297,8 @@
       redirects.delete(id);
       if(config.redirects && hop && hop.id===d.requestId && hop.to===h && hop.until>Date.now()
         && d.method==='GET' && mode(h)!=='off' && popupHit(p,d.url,id,'redirect')) return {cancel:true};
-      const opener=targets.get(id);
-      targets.delete(id);
-      if(config.popups && opener && opener.until>Date.now() && opener.page===pages.get(opener.id)
-        && mode(h)!=='off' && popupHit(opener.page,d.url,opener.id,'popup')) return {cancel:true};
+      const opener=targets.get(id), answer=opener && !asked && popupRequest(d,h,opener);
+      if(answer) return answer;
       if(cleaned.get(id)?.requestId!==d.requestId) cleaned.delete(id);
     }
     const site=source(d,p);
@@ -256,7 +344,9 @@
   let unreadable=true;
   const UNREADABLE='Fari Guard can’t read its saved settings right now, so nothing was changed. Protection stays on.';
   const writable=()=>{if(unreadable) throw Error(UNREADABLE);};
-  async function readStored(waits,keys=['config','list','malware','prepared']) {
+  // The reason comes from the browser, in English.
+  const unsaved=e=>{throw Error('The browser couldn’t save this: '+e.message);};
+  async function readStored(waits,keys=['config','list','malware','prepared','checks']) {
     for(const wait of waits) {
       if(wait) await new Promise(done=>setTimeout(done,wait));
       try {return await db.get(keys);}
@@ -267,11 +357,11 @@
   const ready=(async()=>{
     const [local,raw,suffixes,malware]=await Promise.all([readStored([0,150,600]),
       read('light.txt'),read('public_suffix_list.dat').catch(()=>''),read('malware.txt').catch(()=>'')]);
-    try {danger=packagedDanger={...Feeds.readMalware(malware),source:'built in'};}
-    catch(e) {console.warn('Malware list unusable',e.message);}
     // Base protection must still start if the optional suffix index is damaged.
     try {FilterSyntax.installSuffixes(suffixes);}
     catch {console.warn('Entity filters disabled. Missing public suffix data.');}
+    try {danger=packagedDanger={...Feeds.readMalware(malware),source:'built in'};}
+    catch(e) {console.warn('Malware list unusable',e.message);}
     builtInList=raw;
     api.browserAction.setBadgeBackgroundColor({color:'#12634f'}).catch(()=>{});
     await applyStored(local);
@@ -284,47 +374,77 @@
   // that failed can be read after all. null means they couldn't be read: the
   // built-in lists and defaults then run in memory only.
   const builtIn=()=>base??=Engine.checked(builtInList);
-  let recalled=false;
+  const domainVersion=text=>/^# Version:\s*([\d.]+)/m.exec(text)?.[1]||'';
+  const known=()=>[domainVersion(builtInList),packagedDanger.updated];
+  // refused: since when a list's publisher has served a copy that looks wrong.
+  // over: the packaged version that the saved domain or malware list replaced.
+  // earlier: which lists have a copy to go back to (Feeds.keep).
+  let checks={refused:{},over:{},earlier:{}};
+  // Runs with the refusals so far, and saves them when they changed.
+  async function judged(work) {
+    const before=JSON.stringify(checks);
+    try {return await work(checks.refused);}
+    finally {if(JSON.stringify(checks)!==before) await db.set({checks}).catch(e=>console.warn('Refused lists not saved',e.message));}
+  }
+  // The copies the person went back from, to know them when a publisher still
+  // has them. Mostly there are none, and nothing is read.
+  async function leftCopies() {
+    const names=Object.keys(checks.earlier).filter(n=>checks.earlier[n].undo && !['HaGeZi','malware'].includes(n));
+    const found=names.length?await db.get(names.map(Feeds.copyKey)):{};
+    return Object.fromEntries(names.map(n=>[n,found[Feeds.copyKey(n)]]));
+  }
+  async function earlierCopy(name) {
+    const entry=Object.hasOwn(checks.earlier,name)?checks.earlier[name]:undefined, text=entry && (await db.get(Feeds.copyKey(name)))[Feeds.copyKey(name)];
+    if(typeof text!=='string') throw Error('There is no earlier copy of this list');
+    return {...entry,text};
+  }
+  let recalled=false, untouched;
   async function applyStored(local) {
     unreadable=!local;
+    untouched??=!!local && !Object.keys(local).length;
     local ||= {};
     recalled=recall(local.prepared);
     if(!recalled) {
-      const [stored]=await Promise.all([unreadable?null:readStored([0,150,600],['filters']),packagedTexts()]);
-      unreadable=!stored;
-      local.filters=stored?.filters;
+      const [filters]=await Promise.all([unreadable?null:readStored([0,150,600],['filters']),packagedTexts()]);
+      unreadable=!filters;
+      local.filters=filters?.filters;
     }
+    checks={refused:Feeds.numbers(local.checks?.refused),over:Feeds.numbers(local.checks?.over),earlier:Feeds.copies(local.checks?.earlier)};
     danger=packagedDanger;
     if(local.malware) try {
       const list=Feeds.readMalware(local.malware);
-      if(list.updated>danger.updated) danger={...list,source:'downloaded'};
+      if(Feeds.keeps(list.updated,danger.updated,checks.over.malware,known())) danger={...list,source:'downloaded'};
     } catch(e) {console.warn('Malware list unusable',e.message);}
     // Only the newer of the two domain lists is read in full.
-    const issued=text=>/^# Version:\s*([\d.]+)/m.exec(text)?.[1]||'';
+    const own=domainVersion(builtInList), version=local.list && domainVersion(local.list);
     pack=undefined;
-    if(local.list && issued(local.list)>=issued(builtInList)) try {pack=Engine.checked(local.list);} catch {}
+    if(version && (version===own || Feeds.keeps(version,own,checks.over.HaGeZi,known()))) try {pack=Engine.checked(local.list);} catch {}
     pack??=builtIn();
-    config=normalize({...config,...local.config});
+    const settings=Engine.tidy(local.config);
+    config=normalize({...config,...settings});
     // 0.3.8 turns daily list updates on by default. Settings saved by an
     // earlier version get them on once; after that the person's choice stays.
-    // Saving the marker is best effort: protection starts either way.
+    // Saving the marker is best effort: protection starts either way. Damaged
+    // settings stay as they are until the person changes something.
     if(!config.autoDefault) {
       config.auto=true;config.autoDefault=true;
-      if(local.config) db.set({config}).catch(e=>console.warn('Could not save settings',e.message));
+      if(local.config && JSON.stringify(settings)===JSON.stringify(local.config)) db.set({config}).catch(e=>console.warn('Could not save settings',e.message));
     }
     // Built-in lists apply on a fresh install too, before anything is saved.
-    if(!recalled) restore(local.filters);
+    if(!recalled) restore(local.filters,local.prepared?.saved?.custom);
+    Feeds.overtaken(checks.earlier,Feeds.inUse(facts,{HaGeZi:pack?.version===own?own:'',malware:danger===packagedDanger?danger.updated:''}));
     compile();
     if(unreadable) {api.alarms.create('recover',{delayInMinutes:1});return;}
     await schedule().catch(e=>console.warn('Daily check not scheduled',e.message));
   }
   // Compiles the saved texts, when there are no prepared lists to start from.
-  function restore(filters) {
+  function restore(filters,custom) {
     try {
-      if(filters) {
-        const upgraded=Feeds.upgrade(filters);
+      const known=stored(filters,custom);
+      if(known) {
+        const upgraded=Feeds.upgrade(known);
         rules=Feeds.restore(upgraded);saved=upgraded;
-        if(upgraded!==filters) db.set({filters:upgraded}).catch(e=>console.warn('Could not save filters',e.message));
+        if(upgraded!==known) db.set({filters:kept(upgraded)}).catch(e=>console.warn('Could not save filters',e.message));
       }
       else rules=Feeds.restore(saved);
       facts=Feeds.facts(saved);
@@ -334,14 +454,17 @@
   }
   // After any install or update the saved texts decide again. Another version
   // may have changed them without knowing about the prepared lists.
-  api.runtime.onInstalled?.addListener(()=>ready.then(async()=>{
+  api.runtime.onInstalled?.addListener(({reason}={})=>ready.then(async()=>{
+    // Only a new install is asked for its language (lang.js).
+    if(reason==='install' && untouched) await db.set({offer:true});
     if(!recalled || writing) return;
     writing=true;
     try {
       const {filters}=await db.get('filters');
       await packagedTexts();
+      const {custom}=saved;
       saved={lists:{},custom:'',dates:{},off:{},links:{}};
-      restore(filters);compile();
+      restore(filters,custom);compile();
       for(const page of pages.values()) delete page.injection;
       announce('filters');
     } finally {writing=false;}
@@ -366,7 +489,7 @@
   api.webRequest.onBeforeRequest.addListener(d=>Feeds.following() && d.tabId<0 && (d.originUrl||d.documentUrl||'').startsWith(ownPages)?{upgradeToSecure:true}:{},
     {urls:['http://*/*'],types:['xmlhttprequest']},['blocking']);
   Feeds.followRedirects(true);
-  api.webRequest.onBeforeRequest.addListener(d=>loaded?filter(d):ready.then(()=>filter(d)),
+  api.webRequest.onBeforeRequest.addListener(d=>loaded?answer(d):ready.then(()=>answer(d)),
     {urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},['blocking']);
   api.webRequest.onBeforeRedirect.addListener(d=>{
     if(!config.redirects || d.tabId<0 || d.statusCode<300 || d.statusCode>=400 ||
@@ -375,12 +498,13 @@
     if(to && to!==Engine.host(d.url)) redirects.set(d.tabId,{id:d.requestId,to,until:Date.now()+10000});
   },{urls:['http://*/*','https://*/*'],types:['main_frame']});
   api.webRequest.onErrorOccurred?.addListener(d=>{
+    fixes.failed(d.tabId,d.requestId);
     if(cleaned.get(d.tabId)?.requestId===d.requestId) cleaned.delete(d.tabId);
   },{urls:['http://*/*','https://*/*'],types:['main_frame']});
   api.tabs.onRemoved.addListener(id=>{
     cleaned.delete(id);targets.delete(id);redirects.delete(id);
     for(const [key,t] of targets) if(t.id===id) targets.delete(key);
-    pages.delete(id);tests.delete(id);tried.delete(id);passes.delete(id);markers.delete(id);tabPrivacy.delete(id);clearTimeout(timers.get(id));timers.delete(id);
+    pages.delete(id);tests.delete(id);tried.delete(id);passes.delete(id);fixes.gone(id);markers.delete(id);tabPrivacy.delete(id);clearTimeout(timers.get(id));timers.delete(id);
   });
   // One random marker per tab. A cached injection from the previous
   // document and the fresh one inserted at commit must always agree, even
@@ -389,13 +513,13 @@
   // window and a normal one can't be linked through it.
   const markers=new Map();
   function textMarker(id) {
-    if(!markers.has(id)) markers.set(id,'data-fari-'+crypto.getRandomValues(new Uint32Array(2)).join('-'));
+    if(!markers.has(id)) markers.set(id,'data-'+crypto.getRandomValues(new Uint32Array(2)).join('-'));
     return markers.get(id);
   }
-  async function insert(id,code) {
+  async function insert(id,code,frameId=0) {
     if(!code) return '';
     try {
-      await api.tabs.insertCSS(id,{code,cssOrigin:'user',frameId:0,runAt:'document_start'});
+      await api.tabs.insertCSS(id,{code,cssOrigin:'user',frameId,matchAboutBlank:!!frameId,runAt:'document_start'});
       return '';
     } catch {return code;}
   }
@@ -411,11 +535,84 @@
       .then(failed=>({ads,tasks:ads?extra.tasks:undefined,marker,fallback:failed.filter(Boolean).join('\n')}));
     return page.injection;
   }
+  // What hides ads on a site, for its frames. The same few sites are framed
+  // again and again.
+  const looks=new Map();
+  let looksOf;
+  function look(site) {
+    if(looksOf!==rules) {looks.clear();looksOf=rules;}
+    let css=looks.get(site);
+    if(!css) {
+      if(looks.size>=50) looks.delete(looks.keys().next().value);
+      const extra=rules.styles(site);
+      const light=Cosmetics.light(extra), {specific}=Cosmetics.build({extra,ads:true,hidden:[]});
+      looks.set(site,css={light,all:[specific,light?.rest].filter(Boolean).join('\n')});
+    }
+    return css;
+  }
+  // A frame without an address of its own belongs to the page around it.
+  async function frameSite(d,page) {
+    for(let f=d;f;f=await api.webNavigation.getFrame({tabId:d.tabId,frameId:f.parentFrameId}).catch(()=>null)) {
+      const site=Engine.host(f.url);
+      if(site || !/^(?:about|javascript):/.test(f.url)) return site;
+      if(f.parentFrameId===0) return page.site;
+    }
+    return '';
+  }
+  // The styles for every site take a browser 3 to 13 MB in each frame, however
+  // they are inserted: it shares nothing between documents. So a frame gets only
+  // the few that are more than one class or ID. For the others Fari Guard looks
+  // which classes and IDs are there: once the frame has been read, and again
+  // half a second, 3 and 10 seconds later.
+  const LOOKS=[0,500,2500,7000];
+  async function skim(d,page,light) {
+    const id=d.tabId, frameId=d.frameId, skims=page.skims??=new Map(), done=new Set();
+    skims.set(frameId,d);
+    for(const wait of LOOKS) {
+      if(wait) await new Promise(next=>setTimeout(next,wait));
+      const here=()=>pages.get(id)===page && skims.get(frameId)===d;
+      if(!here()) return;
+      const [names]=await api.tabs.executeScript(id,{code:'('+Cosmetics.names+')()',frameId,matchAboutBlank:true,runAt:'document_end'}).catch(()=>[]);
+      if(!here() || !Array.isArray(names)) return;
+      insert(id,light.pick(names.filter(s=>!done.has(s))),frameId);
+      for(const s of names) done.add(s);
+    }
+  }
+  // The site in the address bar decides whether anything is hidden, and the
+  // frame's own site decides what. Firefox lets nobody into a frame from a data:
+  // or blob: address, or into a sandboxed one without an address.
+  async function injectFrame(d) {
+    await ready;
+    const page=pages.get(d.tabId);
+    if(!page || !config.cosmetic || mode(page.site)==='off') return;
+    // On the way back to a page, its frames can be reported before the page.
+    // They have their styles since the first visit.
+    const top=await api.webNavigation.getFrame({tabId:d.tabId,frameId:0}).catch(()=>null);
+    if(Engine.host(top?.url)!==page.site) return;
+    const site=await frameSite(d,page);
+    if(!site) return;
+    const css=look(site);
+    insert(d.tabId,css.all,d.frameId);
+    if(css.light) skim(d,page,css.light);
+  }
+  // Before version 153, Firefox reports a frame's document as committed while the
+  // one before it is still there. Its next event comes when it has been read.
+  const early=(async()=>parseInt((await api.runtime.getBrowserInfo()).version)<153)().catch(()=>false);
+  api.webNavigation.onDOMContentLoaded?.addListener(async d=>{
+    if(d.frameId===0) fixes.read(d.tabId);
+    else if(d.tabId>=0 && await early) injectFrame(d);
+  });
   api.webNavigation.onCommitted.addListener(d=>{
-    if(d.frameId!==0 || d.tabId<0) return;
-    const s=Engine.host(d.url);
+    if(d.tabId<0) return;
+    if(d.frameId!==0) {early.then(e=>e || injectFrame(d));return;}
+    const s=Engine.host(d.url), opener=targets.get(d.tabId);
+    if(s && opener?.own && !opener.closing) {
+      if(!related(s,opener.page.site)) targets.delete(d.tabId);
+      else if(!opener.shown) {opener.shown=true;opener.until=Date.now()+FOLLOW;}
+    }
     if(!s) {pages.delete(d.tabId);tests.delete(d.tabId);badge(d.tabId);}
     else {
+      fixes.shown(d.tabId,s);
       const page=begin(d.tabId,s);
       if(cleaned.get(d.tabId)?.site===s) page.cleaned=1;
       ready.then(()=>{if(pages.get(d.tabId)===page) inject(d.tabId,page);});
@@ -427,58 +624,129 @@
     if(!config.popups || d.tabId===d.sourceTabId) return;
     const p=pages.get(d.sourceTabId), h=Engine.host(d.url);
     if(!p || mode(p.site)==='off') return;
-    if(!h && (!d.url || d.url==='about:blank')) {
+    // Firefox reports a javascript: address as it is. The tab is blank then too.
+    if(!d.url || /^(?:about:blank(?:[?#]|$)|javascript:)/.test(d.url)) {
       targets.set(d.tabId,{id:d.sourceTabId,page:p,until:Date.now()+2500});return;
     }
-    if(!h || h===p.site || mode(h)==='off') return;
-    const hit=decide({url:d.url,type:'popup',thirdParty:true},p.site,'balanced');
-    if(!hit?.cancel || currentTest(d.sourceTabId,p.site)?.key===h+'|popup') return;
+    if(!h || mode(h)==='off') return;
+    const hit=h!==p.site && decide({url:d.url,type:'popup',thirdParty:true},p.site,'balanced');
+    if(!hit?.cancel) {
+      if(related(h,p.site)) follow(d.tabId,{id:d.sourceTabId,page:p});
+      return;
+    }
+    if(currentTest(d.sourceTabId,p.site)?.key===h+'|popup') return;
+    // Usually the request comes next and popupRequest closes the tab. If the
+    // request came before this report, or there is none, it closes here.
+    const target={id:d.sourceTabId,page:p,host:h};
+    targets.set(d.tabId,target);
     try {
       const tab=await api.tabs.get(d.tabId);
+      if(target.closing) return;
+      targets.delete(d.tabId);
       if(!config.popups || p!==pages.get(d.sourceTabId) || mode(p.site)==='off' ||
          mode(h)==='off' || currentTest(d.sourceTabId,p.site)?.key===h+'|popup') return;
-      if(tab.pinned || (tab.url!=='about:blank' && Engine.host(tab.url)!==h)) return;
+      if(tab.pinned || (tab.url && tab.url!=='about:blank' && Engine.host(tab.url)!==h)) return;
+      target.closing=true;targets.set(d.tabId,target);
       await api.tabs.remove(d.tabId);
       record(d.sourceTabId,p,h,'popup',hit);
-    } catch {}
+    } catch {targets.delete(d.tabId);}
   });
+  const DAY=86400000;
   async function schedule() {
     await api.alarms.clear('list');
-    if(!config.auto) return;
+    if(!config.auto) return db.remove(['retry']);
     const now=Date.now(), {nextUpdate}=await db.get('nextUpdate');
     const when=Number.isFinite(nextUpdate)?Math.min(now+86400000,Math.max(now+1000,nextUpdate)):now+86400000;
     await db.set({nextUpdate:when});
     api.alarms.create('list',{when,periodInMinutes:1440});
   }
-  async function refreshMalware() {
-    const text=await Feeds.downloadMalware(), next=Feeds.readMalware(text);
-    if(next.updated<=danger.updated) return;
-    await db.set({malware:text});danger={...next,source:'downloaded'};compile();
+  // After a check: the next one a day later, or sooner for the lists that
+  // couldn't be downloaded, after 1, 2 and 4 hours. retry: those lists, the
+  // tries so far, and when the daily check is due.
+  async function plan(failed,last) {
+    if(!config.auto) return;
+    const now=Date.now(), tries=last?.tries>0?last.tries:0, daily=last?.daily>now && last.daily<now+DAY?last.daily:now+DAY;
+    const soon=failed.length && tries<3?now+3600000*2**tries:0, when=soon && soon<daily?soon:daily;
+    if(when===daily) await db.remove(['retry']);
+    await db.set({nextUpdate:when,...(when===daily?{}:{retry:{names:failed,tries:tries+1,daily}})});
+    if(config.auto) api.alarms.create('list',{when,periodInMinutes:1440});
   }
-  async function update(reset=false) {
+  // The domain or malware list in use, to keep when another takes its place.
+  async function domainCopy(name) {
+    const version=name==='HaGeZi'?pack.version:danger.updated, of=name==='HaGeZi'?domainVersion:text=>/^# Updated:\s*(\S+)/m.exec(text.slice(0,2000))?.[1];
+    const key=name==='HaGeZi'?'list':'malware', stored=(await db.get(key))[key];
+    return {text:typeof stored==='string' && of(stored)===version?stored:name==='HaGeZi'?builtInList:await read('malware.txt'),version,date:Feeds.published(version)};
+  }
+  const notLeft=(name,version)=>{
+    if(checks.earlier[name]?.undo && checks.earlier[name].version===version) throw Error('The publisher still has the copy you went back from');
+  };
+  // Saves a domain or malware list and the copy it replaced (was). over counts
+  // only once the list itself is saved.
+  async function saveDomains(name,text,was,options) {
+    const domains=name==='HaGeZi', over=Feeds.surpassed(known()[domains?0:1],known());
+    await Feeds.keep(db,checks,x=>db.set({[domains?'list':'malware']:text,...x,checks:{...checks,over:{...checks.over,[name]:over}}}),{[name]:was},options);
+    checks.over[name]=over;
+  }
+  async function backDomains(name) {
     writable();
     if(updating) throw Error('Update in progress');
     updating=true;
     try {
+      const {text,undo}=await earlierCopy(name), was=await domainCopy(name), domains=name==='HaGeZi';
+      const next=domains?Engine.list(text):{...Feeds.readMalware(text),source:'downloaded'};
+      delete checks.refused[name];
+      await saveDomains(name,text,was,{undo:!undo}).catch(unsaved);
+      if(domains) pack=next; else danger=next;
+      compile();announce('config');return info();
+    } finally {updating=false;}
+  }
+  async function refreshMalware(refused) {
+    const text=await Feeds.downloadMalware(), next=Feeds.readMalware(text);
+    if(next.updated===danger.updated) {delete refused.malware;return;}
+    notLeft('malware',next.updated);
+    if(!Feeds.takes('malware',next.updated,danger.updated,known(),refused)) return;
+    const was=await domainCopy('malware');
+    await saveDomains('malware',text,was);danger={...next,source:'downloaded'};compile();
+  }
+  // only: just these two lists or one of them. failed gets the names of those
+  // that couldn't be downloaded.
+  const update=(reset,only,failed)=>judged(refused=>updateDomains(refused,reset,only,failed));
+  // The reply says why the malware list wasn't updated, when it wasn't.
+  async function updateDomains(refused,reset=false,only=['HaGeZi','malware'],failed=[]) {
+    writable();
+    if(updating) throw Error('Update in progress');
+    updating=true;
+    let unchanged;
+    try {
       // Use built-in list restores the domain list only. The malware list
       // keeps its newer download.
-      if(reset) {await db.remove(['list']);pack=builtIn();}
+      if(reset) {
+        // Emptied in the same call as what is known about them, so that a browser
+        // that stops halfway leaves no button for a copy that is gone. A full
+        // storage may still be able to remove them.
+        const copy=Feeds.copyKey('HaGeZi'), emptied=await db.set({list:null,[copy]:null,checks:Feeds.without(checks,'HaGeZi')}).then(()=>true,()=>false);
+        await db.remove(['list',copy]).catch(e=>{if(!emptied) throw e;});
+        pack=builtIn();for(const map of Object.values(checks)) delete map.HaGeZi;
+      }
       else {
         // The domain list and the malware list update independently, so one
         // failing never holds back the other. Each is downloaded once.
-        const domains=(async()=>{
+        const note=name=>e=>{if(e.download) failed.push(name);throw e;};
+        const domains=!only.includes('HaGeZi')?null:(async()=>{
           const raw=await Feeds.readBase();
           const candidate=Engine.list(raw);
-          if(candidate.version<pack.version) throw Error('Older list rejected');
           // The same version again: nothing to store.
-          if(candidate.version===pack.version) return;
-          await db.set({list:raw});pack=candidate;
-        })();
-        const malware=config.malware?refreshMalware().catch(e=>console.warn('Malware list unchanged',e.message)):null;
+          if(candidate.version===pack.version) {delete refused.HaGeZi;return;}
+          notLeft('HaGeZi',candidate.version);
+          if(!Feeds.takes('HaGeZi',candidate.version,pack.version,known(),refused)) throw Error('Older list rejected');
+          const was=await domainCopy('HaGeZi');
+          await saveDomains('HaGeZi',raw,was).catch(unsaved);pack=candidate;
+        })().catch(note('HaGeZi'));
+        const malware=config.malware && only.includes('malware')?refreshMalware(refused).catch(note('malware')).catch(e=>{console.warn('Malware list unchanged',e.message);unchanged=e.message;}):null;
         const [result]=await Promise.allSettled([domains,malware]);
         if(result.status==='rejected') {compile();throw result.reason;}
       }
-      compile();announce('config');return info();
+      compile();announce('config');return {...info(),unchanged};
     } finally {updating=false;}
   }
   async function changeLists(m) {
@@ -490,9 +758,13 @@
       return {conflict:true,custom:saved.custom};
     writing=true;
     try {
-      const {index,next,unchanged}=await Feeds.edit(await whole(),m,rules);
+      const texts=await whole();
+      const copy=m.action==='goBack'?await earlierCopy(m.name):undefined;
+      const {index,next,unchanged,replaced}=await judged(async refused=>Feeds.edit(texts,{...m,copy},rules,refused,await leftCopies()));
       if(unchanged) return report();
-      await db.set({filters:next,prepared:null});
+      await replace(()=>Feeds.keep(db,checks,x=>db.set({filters:m.action==='rules'?next:kept(next),prepared:null,...x}),replaced,
+        {gone:['drop','removeLink'].includes(m.action)?[m.name]:[],...(copy?{undo:!copy.undo}:{})})).catch(unsaved);
+      if(m.action==='rules') unread=undefined;
       saved=next;rules=index;facts=Feeds.facts(next);compile();prepareSoon();
       for(const page of pages.values()) delete page.injection;
       announce('filters');
@@ -500,34 +772,44 @@
     } finally {writing=false;}
   }
   // Downloads every list that is on and compiles once at the end.
-  async function refreshLists(scheduled=false) {
+  async function refreshLists(scheduled=false,only) {
     writable();
     if(writing) throw Error('Another filter update is running');
     writing=true;
     try {
-      const {index,next,errors,updated}=await Feeds.refresh(await whole(),rules,undefined,scheduled?()=>!config.auto:undefined);
+      const texts=await whole();
+      const {index,next,errors,failed,updated,replaced}=await judged(async refused=>
+        Feeds.refresh(texts,rules,undefined,scheduled?()=>!config.auto:undefined,{refused,only,left:await leftCopies()}));
       if(updated.length) {
-        await db.set({filters:next,prepared:null});
+        await replace(()=>Feeds.keep(db,checks,x=>db.set({filters:kept(next),prepared:null,...x}),replaced)).catch(unsaved);
         saved=next;rules=index;facts=Feeds.facts(next);compile();prepareSoon();
         for(const page of pages.values()) delete page.injection;
         announce('filters');
       }
-      return {...report(),errors,updated};
+      return {...report(),errors,failed,updated};
     } finally {writing=false;}
   }
   api.alarms.onAlarm.addListener(async a=>{
     if(a.name==='recover') return recover();
     if(a.name!=='list' || unreadable || !config.auto) return;
-    await db.set({nextUpdate:Date.now()+86400000});
-    await update().catch(e=>console.warn('List unchanged',e.message));
-    if(config.auto) await refreshLists(true).catch(e=>console.warn('Lists unchanged',e.message));
+    // A check that is cut short is followed by a full one a day later.
+    // A retry that comes when the daily check is due as well, because the browser
+    // was closed, is a full check.
+    const {retry}=await db.get('retry'), failed=[], last=retry?.daily>Date.now()?retry:undefined;
+    const names=Array.isArray(last?.names) && last.names.length?last.names:undefined;
+    await db.set({nextUpdate:Date.now()+DAY});await db.remove(['retry']);
+    await update(false,names,failed).catch(e=>console.warn('List unchanged',e.message));
+    if(config.auto) await refreshLists(true,names).then(r=>failed.push(...r.failed),e=>console.warn('Lists unchanged',e.message));
+    await plan(failed,last);
   });
   const info=()=>({version:pack?.version || 'Unavailable',count:pack?.set.size || 0,config,
-    malware:{count:danger.set.size,updated:danger.updated,source:danger.source},scams:facts?.scams||[],recovery:unreadable});
-  async function save(next) {
+    malware:{count:danger.set.size,updated:danger.updated,source:danger.source},scams:facts?.scams||[],recovery:unreadable,earlier:checks.earlier});
+  // extra: what is saved in the same call. then puts it to use. gone: lists that
+  // are off with this change.
+  async function save(next,extra,then,gone) {
     writable();
     const previous=config.auto;
-    await db.set({config:next});config=next;compile();
+    await Feeds.keep(db,checks,x=>db.set({config:next,...extra,...x}),{},{gone}).catch(unsaved);config=next;then?.();compile();
     if(!config.cname) Aliases.clear();
     if(config.auto!==previous) await schedule();
     for(const id of pages.keys()) badge(id);
@@ -536,6 +818,26 @@
   function domains(s) {
     if(typeof s!=='string' || s.length>200000) throw Error('Rule list too long');
     return [...Engine.list(s,false).set];
+  }
+  // What a settings file would change in the domain lists, and what else it
+  // holds that can be used (file). warned: the sites that get the warning page
+  // today, or have one below them, and wouldn't with this file.
+  function review({block,allow,data={}}) {
+    const file=Backup.read(data);
+    // Lines that don't fit together are refused here, not after the review.
+    if(file.custom) Filters.compile({Personal:file.custom});
+    const change=(now,text)=>{
+      const next=domains(text), before=new Set(now), after=new Set(next);
+      return {added:next.filter(d=>!before.has(d)),removed:now.filter(d=>!after.has(d))};
+    };
+    const blocked=change(config.block,block), allowed=change(config.allow,allow);
+    const malware=danger.set, scams=facts?.scams||[], listed=new Set([...malware,...scams]), was=Backup.open(config,saved.custom);
+    const fresh=new Set([...Backup.open({...Backup.merge(config,file),allow:domains(allow)},file.custom??saved.custom)].filter(d=>!was.has(d)));
+    const warned=new Set([...fresh].filter(d=>Engine.suffix(d,listed)));
+    if(fresh.size) for(const h of listed) {const d=Engine.suffix(h,fresh);if(d) warned.add(d);}
+    // Scam sites that only Fari List names, when the file turns it off.
+    if(file.lists && !file.lists.includes('Georgian')) for(const h of scams) if(!Engine.suffix(h,malware) && !Engine.suffix(h,was)) warned.add(h);
+    return {block:blocked,allow:allowed,warned:[...warned],file};
   }
   // Applies one editor's changes to a saved domain list: what was added and
   // removed there since it loaded (was). Changes saved elsewhere stay.
@@ -549,6 +851,41 @@
     next.block=block;next.allow=allow;
     const allowed=new Set(allow);
     if(block.some(x=>allowed.has(x))) throw Error('Remove domains present in both lists');
+  }
+  // Changes to the settings, one after the other.
+  let queue=Promise.resolve();
+  const inTurn=run=>queue=queue.then(run,run);
+  // A settings file, reviewed by the person. Switches it doesn't name, and parts
+  // it doesn't have, keep what is saved. Lists that aren't here yet download
+  // first. Then all of it is saved in one go, or none of it.
+  async function importFile(m) {
+    writable();
+    const file=Backup.read(m.data||{}), block=domains(m.block), allow=domains(m.allow);
+    setDomains({},block,allow);
+    const filters=file.custom!==undefined || !!file.lists || !!file.links;
+    if(filters && writing) throw Error('Another filter update is running');
+    if(filters) writing=true;
+    try {
+      const lists=filters?await judged(async refused=>Feeds.adopt(await whole(),file,rules,refused)):null;
+      return await inTurn(async()=>{
+        const next=normalize(Backup.merge(structuredClone(config),file)), extra=file.language?{language:file.language}:{};
+        for(const key of flagKeys) if(typeof m.flags?.[key]==='boolean') next[key]=m.flags[key];
+        setDomains(next,block,allow);
+        if(lists) Object.assign(extra,{filters:file.custom===undefined?kept(lists.next):lists.next,prepared:null});
+        const put=()=>save(next,extra,()=>{
+          if(!lists) return;
+          if(file.custom!==undefined) unread=undefined;
+          saved=lists.next;rules=lists.index;facts=Feeds.facts(saved);
+        },lists?.gone);
+        await (lists?replace(put):put());
+        if(lists) {
+          prepareSoon();
+          for(const page of pages.values()) delete page.injection;
+          announce('filters');
+        }
+        return {...info(),failed:Object.entries(lists?.errors||{}).map(([name,why])=>({name:Feeds.about(saved,name).label,why}))};
+      });
+    } finally {if(filters) writing=false;}
   }
   const flagKeys=['auto','clean','cosmetic','popups','fonts','badge','cname','redirects','documents','malware'];
   async function handle(m,sender) {
@@ -565,9 +902,11 @@
       if(!passes.has(tabId)) passes.set(tabId,new Set());
       passes.get(tabId).add(h);return {ok:true};
     }
-    if(internal && ['rules','fetchList','drop','enable','addLink','removeLink'].includes(m.action)) return changeLists(m);
+    if(internal && m.action==='goBack' && ['HaGeZi','malware'].includes(m.name)) return backDomains(m.name);
+    if(internal && ['rules','fetchList','goBack','drop','enable','addLink','removeLink'].includes(m.action)) return changeLists(m);
     if(internal && m.action==='refreshLists') return refreshLists();
-    const next=['styles','info','read','update','rollback'].includes(m.action)?null:normalize(structuredClone(config));
+    if(internal && m.action==='import') return importFile(m);
+    const next=['styles','again','info','read','update','rollback'].includes(m.action)?null:normalize(structuredClone(config));
     if(internal) {
       if(m.action==='info') return info();
       if(m.action==='update' || m.action==='rollback') return update(m.action==='rollback');
@@ -583,11 +922,11 @@
         setDomains(next,merged(config.block,m.block,m.was?.block),merged(config.allow,m.allow,m.was?.allow));
         await save(next);return info();
       }
-      // A settings file, reviewed by the person. Switches it doesn't name keep
-      // their saved value.
-      if(m.action==='import') {
-        for(const key of flagKeys) if(typeof m.flags?.[key]==='boolean') next[key]=m.flags[key];
-        setDomains(next,domains(m.block),domains(m.allow));
+      if(m.action==='review') return review(m);
+      // One hidden item comes back, whatever else changed since the page loaded.
+      if(m.action==='show') {
+        const left=(next.hidden[m.site]||[]).filter(s=>s!==m.selector);
+        if(left.length) next.hidden[m.site]=left; else delete next.hidden[m.site];
         await save(next);return info();
       }
       if(m.action==='forget') {
@@ -599,20 +938,21 @@
     }
     const id=internal ? m.id : sender.tab?.id;
     if(!Number.isInteger(id) || id<0) throw Error('No active tab');
-    const tab=await api.tabs.get(id), site=Engine.host(tab.url);
+    // The popup sends the tab along when it opens.
+    const tab=internal && m.action==='read' && m.tab || await api.tabs.get(id), site=Engine.host(tab.url);
     if(!site || Object.hasOwn(Object.prototype,site) || (m.site && site!==m.site)) throw Error('Open a regular website and try again.');
     if(!internal && (sender.frameId!==0 || Engine.host(sender.url)!==site)) return;
     // Nothing from a private window is written to disk, and saved changes
     // would store the site's name. Temporary tests still work there.
     if(tab.incognito && ['hide','profile','keep','block','remove','unhide'].includes(m.action))
       throw Error('Changes can’t be saved from a private window. Open this site in a normal window to change its settings.');
+    if(!internal && m.action==='again') return fixes.again(id,site,scriptsFor(site));
     if(!internal && m.action==='styles') {
-      const page=pages.get(id);
-      if(page?.site===site) return inject(id,page);
-      return inject(id,{site});
+      const page=pages.get(id), styles=await inject(id,page?.site===site?page:{site});
+      return targets.get(id)?.own?{...styles,followed:true}:styles;
     }
     if(!internal && m.action==='hide') {
-      if(typeof m.selector!=='string' || !m.selector || m.selector.length>800 || /[{}@;\\]|\/\*|\*\//.test(m.selector)) throw Error('Invalid selector');
+      if(typeof m.selector!=='string' || !m.selector || m.selector.length>800 || /[{}@;\\]|\/\*|\*\//.test(m.selector)) throw Error('This item can’t be hidden');
       const saved=next.hidden[site]||[];
       if(saved.length>=100) throw Error('100 hidden items reached');
       next.hidden[site]=[...new Set([...saved,m.selector])];
@@ -651,17 +991,24 @@
       case 'block':
         if(pref.rules[m.key]!=='allow') throw Error('Select a saved exception');
         pref.rules[m.key]='block';next.sites[site]=pref;break;
-      case 'remove': delete pref.rules[m.key];next.sites[site]=pref;break;
+      case 'remove':
+        delete pref.rules[m.key];next.sites[site]=pref;
+        // Nothing is left to save for this site.
+        if(!pref.mode && !Object.keys(pref.rules).length) delete next.sites[site];
+        break;
       case 'unhide':
         next.hidden[site]?.pop();if(!next.hidden[site]?.length) delete next.hidden[site];break;
       default: throw Error('Unknown request');
     }
     await save(next);return {ok:true};
   }
-  let queue=Promise.resolve();
+  // What the popup and Settings ask when they open, without a message. Only
+  // Fari Guard's own pages can reach this.
+  globalThis.answer=m=>['read','info','filters'].includes(m.action)?handle(m,{url:api.runtime.getURL('')}).catch(e=>({error:e.message})):undefined;
   api.runtime.onMessage.addListener((m,sender)=>{
+    if(m.action==='touched') {if(sender.frameId===0) touched(sender.tab?.id);return;}
     const run=()=>handle(m,sender).catch(e=>({error:e.message}));
-    if(['read','styles','info','update','rollback','filters','fetchList','drop','enable','rules','refreshLists','pass','addLink','removeLink'].includes(m.action)) return run();
-    queue=queue.then(run,run);return queue;
+    if(['read','styles','again','info','update','rollback','filters','import','goBack','fetchList','drop','enable','rules','refreshLists','pass','addLink','removeLink'].includes(m.action)) return run();
+    return inTurn(run);
   });
 })();

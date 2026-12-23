@@ -46,6 +46,34 @@ const Engine = (() => {
     if(requireHeader && set.size!==count) throw Error('Incomplete list');
     return {set,version};
   }
+  // Saved settings as they were read. A part that is damaged falls back to its
+  // default, and everything else stays in use.
+  const plain=x=>!!x && typeof x==='object' && !Array.isArray(x);
+  function tidy(saved) {
+    if(saved===undefined) return {};
+    const c=plain(saved)?{...saved}:{};
+    const strings=(list,fits=x=>x)=>Array.isArray(list)?list.filter(x=>typeof x==='string' && fits(x)):[];
+    const each=(map,fix)=>Object.fromEntries(Object.entries(plain(map)?map:{}).map(([site,x])=>[site,fix(x)]).filter(([,x])=>x));
+    const profile=x=>{
+      if(!plain(x)) return;
+      const p={...x};
+      if(!modes.includes(p.mode)) delete p.mode;
+      if('types' in p) p.types=strings(p.types);
+      if(typeof p.clean!=='boolean') delete p.clean;
+      return p;
+    };
+    const fixes={
+      block:list=>strings(list,h=>domain(h)===h),allow:list=>strings(list,h=>domain(h)===h),
+      sites:map=>each(map,x=>profile(x) && {...profile(x),rules:each(x.rules,v=>['allow','block'].includes(v) && v)}),
+      families:map=>each(map,x=>{const p=profile(x);return p?.mode && p;}),
+      hidden:map=>each(map,x=>{const list=strings(x);return list.length && list;}),
+      mode:x=>modes.includes(x)?x:defaults.mode
+    };
+    for(const [key,usual] of Object.entries(defaults)) if(Object.hasOwn(c,key))
+      c[key]=fixes[key]?fixes[key](c[key]):typeof c[key]===typeof usual?c[key]:usual;
+    if(Object.hasOwn(c,'autoDefault') && typeof c.autoDefault!=='boolean') c.autoDefault=true;
+    return c;
+  }
   function suffix(h,set) {
     if (!set?.size) return '';
     while(h) {
@@ -70,6 +98,18 @@ const Engine = (() => {
     if(keep.length===parts.length) return url;
     return base.slice(0,i)+(keep.length?'?'+keep.join('&'):'')+(url.includes('#')?'#'+hash:'');
   }
+  // Hosts that My filters lets through although a scam or malware list names
+  // them. @@||host^$document opens the site, and @@||host^ loads its files on
+  // other pages. Chrome's rules for those lists can only leave out whole
+  // hosts, so an exception with more conditions than that doesn't count.
+  function exceptions(custom) {
+    const visits=new Set(), files=new Set();
+    if(custom.includes('@@||')) for(const [,h,options='all files'] of custom.matchAll(/^@@\|\|([a-z\d-]+(?:\.[a-z\d-]+)+)\^(?:\$(\S+))?[ \t]*\r?$/gim)) {
+      if(/^(?:document|doc|all)$/i.test(options)) visits.add(h.toLowerCase());
+      else if(options==='all files') files.add(h.toLowerCase());
+    }
+    return {visits,files};
+  }
   // Local stand-ins for already blocked tag scripts live in stand-ins.js.
   // Base protection keeps working if that file is missing.
   const standIns=typeof module!=='undefined'?require('./stand-ins.js'):
@@ -77,11 +117,13 @@ const Engine = (() => {
   const ipv4=/^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/;
   // Known malware hosts: a domain also covers its subdomains, an IP address
   // matches only itself. scams: the scam sites named by Fari List.
-  function compile(config,pack,extra,profile=site=>config.sites[site],danger,scams=[]) {
+  // mine: what exceptions() found in My filters.
+  function compile(config,pack,extra,profile=site=>config.sites[site],danger,scams=[],mine) {
     const allow=new Set(config.allow), block=new Set(config.block);
     const fake=new Set(scams);
     // The reason and kind of danger, or null.
-    const risky=h=>!config.malware?null:danger?.size && (ipv4.test(h) ? danger.has(h) : suffix(h,danger))?['Malware site · URLhaus','malware']:
+    const spared=(h,visit)=>!!mine && !!(suffix(h,mine.visits) || !visit && suffix(h,mine.files));
+    const risky=(h,visit)=>!config.malware || spared(h,visit)?null:danger?.size && (ipv4.test(h) ? danger.has(h) : suffix(h,danger))?['Malware site · URLhaus','malware']:
       fake.size && suffix(h,fake)?['Scam site · Fari List','scam']:null;
     function permits(h,type,site) {
       const exception=config.sites[site]?.rules?.[h+'|'+type];
@@ -99,7 +141,7 @@ const Engine = (() => {
       if(!h || !site || mode==='off') return null;
       if(d.type==='main_frame') {
         // A known malware or scam site gets a warning page instead of loading.
-        const risk=passed?null:risky(h);
+        const risk=passed?null:risky(h,true);
         if(risk && !suffix(h,allow) && config.sites[site]?.rules?.[h+'|main_frame']!=='allow')
           return {cancel:true,warn:true,danger:true,reason:risk[0],kind:risk[1]};
         // Only an explicit document filter can stop a page request. The
@@ -124,7 +166,7 @@ const Engine = (() => {
       if(exception==='block') return deny('Site rule','site');
       if(suffix(h,allow)) return null;
       if(suffix(h,block)) return deny('Your blocklist','mine');
-      const risk=passed?null:risky(h);
+      const risk=passed?null:risky(h,d.type==='popup' || d.type==='redirect');
       if(risk) return {...deny(...risk),danger:true};
       // A redirect is a navigation, never an ordinary subresource.
       const matched=d.type==='redirect'?null:extra?.match(d,site,h);
@@ -164,6 +206,6 @@ const Engine = (() => {
     }
     return Object.assign(decide,{alias,permits});
   }
-  return {defaults,modes,builtin,host,domain,list,suffix,clean,compile};
+  return {exceptions,tidy,plain,defaults,modes,builtin,host,domain,list,suffix,clean,compile};
 })();
 if(typeof module!=='undefined') module.exports=Engine;

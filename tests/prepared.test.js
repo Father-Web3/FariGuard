@@ -47,12 +47,12 @@ const builtIn={'easylist.txt':'[Adblock Plus 2.0]\n! Version: 202612190700\n! Ti
   'easyprivacy.txt':'[Adblock Plus 2.0]\n! Version: 202612190700\n! Title: EasyPrivacy\n||bundled-tracker.test^\n',
   'malware.txt':'# Title: Online Malicious Domains Blocklist\n# Updated: 2026-12-20T00:00:00Z\n# Source: https://urlhaus.abuse.ch/api/\n'+
     ['malware-site.test',...Array.from({length:120},(_,i)=>'m'+i+'.test')].join('\n')+'\n'};
-function start(db,{version='1.0',network={},fail=()=>false}={}) {
+function start(db,{version='1.0',network={},fail=()=>false,slow}={}) {
   const listeners={}, files=[], reads=[], warnings=[];
   const event=k=>({addListener:fn=>{(listeners[k]??=[]).push(fn);}});
   const browser={
     storage:{local:{get:async keys=>{reads.push(...[].concat(keys));return structuredClone(Object.fromEntries(Object.entries(db).filter(([k])=>[].concat(keys).includes(k))));},
-      set:async o=>{if(fail(o)) throw Error('disk full');Object.assign(db,structuredClone(o));},remove:async k=>{for(const x of [].concat(k)) delete db[x];}}},
+      set:async o=>{if(fail(o)) throw Error('disk full');Object.assign(db,structuredClone(o));await slow?.(o);},remove:async k=>{for(const x of [].concat(k)) delete db[x];}}},
     runtime:{getURL:p=>'moz-extension://test/'+p,getManifest:()=>({version}),onMessage:event('message'),onInstalled:event('installed'),sendMessage:async()=>{}},
     alarms:{clear:async()=>{},create:()=>{},onAlarm:event('alarm')},
     browserAction:{setBadgeText:async()=>{},setBadgeBackgroundColor:async()=>{}},
@@ -70,7 +70,7 @@ function start(db,{version='1.0',network={},fail=()=>false}={}) {
       if(network[url]===undefined) throw Error('offline');
       return new Response(network[url]);
     }});
-  for(const name of ['syntax','layout','rules','dns','feeds','cosmetics','background']) vm.runInContext(text(name+'.js'),context);
+  for(const name of ['syntax','layout','scriptlets','rules','dns','feeds','backup','cosmetics','page-fixes','fixes','background']) vm.runInContext(text(name+'.js'),context);
   const send=(action,extra={})=>listeners.message[0]({action,...extra},{url:'moz-extension://test/settings.html'});
   const filter=d=>listeners.filter.at(-1)({tabId:1,type:'script',thirdParty:true,incognito:false,documentUrl:'https://news.test/',...d});
   const blocks=async host=>!!(await filter({url:'https://'+host+'/x.js'})).cancel;
@@ -114,6 +114,19 @@ test('a change drops the prepared lists in the same save, and a failed save keep
   db.prepared=null;
   s=start(db);
   assert.ok(await s.blocks('new.test'));
+});
+
+test('lists that were being prepared never go back over newer ones that are being saved',async()=>{
+  const db={}, records=[];
+  // The first start prepares its lists while My filters is being saved.
+  const s=start(db,{fail:o=>{if(o.prepared) records.push(o.prepared.saved.custom);return false;},
+    slow:async o=>{if('filters' in o) await new Promise(done=>setTimeout(done,150));}});
+  const saving=s.send('rules',{custom:'||new.test^'});
+  await saving;
+  assert.ok(!records.includes(''),'nothing from before is written meanwhile');
+  await s.settled();
+  assert.deepEqual(records,['||new.test^']);assert.equal(db.prepared.saved.custom,'||new.test^');
+  assert.ok(await start(db).blocks('new.test'));
 });
 
 test('prepared lists from another version, or older than the saved filters, are not used',async()=>{

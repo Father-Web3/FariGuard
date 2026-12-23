@@ -26,7 +26,7 @@ const context=vm.createContext({Engine:engine,browser,console,structuredClone,se
     const path=u.pathname.slice(1);
     return {text:async()=>builtIn[path]??fs.readFileSync('extension/'+path,'utf8')};
   }});
-for (const name of ['syntax','layout','rules','dns','feeds','cosmetics','background']) vm.runInContext(fs.readFileSync('extension/'+name+'.js','utf8'),context);
+for (const name of ['syntax','layout','scriptlets','rules','dns','feeds','backup','cosmetics','page-fixes','fixes','background']) vm.runInContext(fs.readFileSync('extension/'+name+'.js','utf8'),context);
 const msg=(action,extra={})=>listeners.message({id:1,site:'news.test',action,...extra},{url:'moz-extension://test/popup.html'});
 // Desktop Firefox always says whether a request is third party and private.
 const request=(extra={})=>listeners.filter({tabId:1,url:'https://ads.doubleclick.net/pixel',type:'image',thirdParty:true,incognito:false,...extra});
@@ -172,6 +172,136 @@ test('a pending popup decision cannot close a tab after its opener navigates',as
   } finally {browser.tabs.get=old;delete browser.tabs.remove;}
 });
 
+// Firefox reports a new tab before it asks about the tab's first request, and
+// says which page a request comes from. tab: what Firefox tells about it.
+const newTab=async(tab,work)=>{
+  await settings({});await startPage();
+  const get=browser.tabs.get, removed=[];
+  browser.tabs.get=async id=>id===1?get(id):tab;
+  // Firefox reports a closed tab a moment later.
+  browser.tabs.remove=async id=>{removed.push(id);setTimeout(()=>listeners.closed(id),2);};
+  const visit=(tabId,url,originUrl='https://news.test/')=>request({type:'main_frame',tabId,url,originUrl,thirdParty:false,method:'GET'});
+  try {await work({removed,visit,open:(tabId,url)=>listeners.new({tabId,sourceTabId:1,url})});}
+  finally {browser.tabs.get=get;delete browser.tabs.remove;}
+};
+const quiet=()=>new Promise(done=>setTimeout(done,5));
+test('a blank popup that is stopped leaves no empty tab',()=>newTab({url:'about:blank'},async({removed,visit,open})=>{
+  await open(31,'about:blank');
+  assert.ok(visit(31,'https://doubleclick.net/').cancel);
+  await quiet();
+  assert.deepEqual(removed,[31]);
+  assert.equal((await msg('read')).popups,1);
+}));
+const AD='https://doubleclick.net/';
+const once=async()=>{
+  const {popups,rows}=await msg('read');
+  assert.equal(popups,1);assert.equal(rows.map(r=>r.key+' '+r.count).join(),'doubleclick.net|popup 1');
+};
+test('a popup that goes straight to an ad site is stopped before the site is asked',()=>newTab({},async({removed,visit,open})=>{
+  const closing=open(32,AD), answer=visit(32,AD);
+  assert.ok((await answer).cancel,'the request goes out while the tab closes');
+  assert.ok((await visit(32,AD)).cancel,'a second try too');
+  await closing;await quiet();
+  assert.deepEqual(removed,[32]);await once();
+}));
+test('a straight popup is counted and closed once in either order of events',()=>newTab({},async({removed,visit,open})=>{
+  assert.equal(visit(33,AD).cancel,undefined,'nothing known yet');
+  await open(33,AD);await quiet();
+  assert.deepEqual(removed,[33]);await once();
+  // The report came first, and the request while the tab was already closing.
+  await startPage();removed.length=0;
+  await open(34,AD);
+  assert.ok((await visit(34,AD)).cancel);await quiet();
+  assert.deepEqual(removed,[34]);await once();
+}));
+test('a popup that opens with a longer blank address, or javascript:, counts as blank',async()=>{
+  for(const first of ['','about:blank#x','about:blank?x','javascript:location="'+AD+'"']) await newTab({},async({removed,visit,open})=>{
+    await open(41,first);
+    assert.ok(visit(41,AD).cancel,first);await quiet();
+    assert.deepEqual(removed,[41],first);await once();
+    await open(42,first);
+    assert.equal(visit(42,'https://shop.test/').cancel,undefined,first);await quiet();
+    assert.deepEqual(removed,[41],first);
+  });
+});
+test('an ad address the person types in a blank popup leaves the tab open',()=>newTab({},async({removed,visit,open})=>{
+  await open(43,'about:blank');
+  assert.ok(visit(43,AD,'').cancel);await quiet();
+  assert.deepEqual(removed,[]);
+}));
+test('a pinned tab stays: it loads a straight address, and a blank one is only stopped',()=>newTab({pinned:true},async({removed,visit,open})=>{
+  const opened=open(44,AD);
+  assert.equal((await visit(44,AD))?.cancel,undefined);await opened;
+  assert.equal(visit(45,AD).cancel,undefined);await open(45,AD);
+  assert.equal((await msg('read')).popups,0);
+  await open(46,'about:blank');assert.ok(visit(46,AD).cancel);await quiet();
+  assert.deepEqual(removed,[]);
+}));
+test('a popup stays during a trial from Fix this site and with a saved exception',()=>newTab({},async({removed,visit,open})=>{
+  const stays=async()=>{
+    const opened=open(47,AD);
+    assert.equal((await visit(47,AD)).cancel,undefined);await opened;
+    await open(48,'about:blank');assert.equal(visit(48,AD).cancel,undefined);
+    await open(49,AD);await quiet();assert.deepEqual(removed,[]);
+  };
+  await open(50,AD);assert.deepEqual(removed.splice(0),[50]);
+  assert.ok((await msg('test',{key:'doubleclick.net|popup',seconds:300})).ok);await stays();
+  assert.ok((await msg('keep')).ok);await startPage();await stays();await msg('forget');
+}));
+test('a new tab on a page of the same site is followed, and closes when that goes on to an ad site',()=>newTab({url:'https://news.test/hop'},async({removed,visit,open})=>{
+  const told=[], HOP='https://news.test/hop', SHOP='https://shop.test/';
+  browser.tabs.sendMessage=async(id,m)=>{told.push([id,m.action].join());};
+  const commit=(tabId,url)=>listeners.commit({tabId,frameId:0,url}), styles=id=>listeners.message({action:'styles'},{frameId:0,url:HOP,tab:{id}});
+  const touch=(id,frameId=0)=>listeners.message({action:'touched'},{frameId,url:HOP,tab:{id}});
+  const get=browser.tabs.get;
+  browser.tabs.get=async id=>id>=60?{url:HOP,pinned:id===69}:get(id);
+  const start=async(id,url=HOP)=>{await open(id,url);assert.equal(typeof visit(id,url).then,'undefined','its own page never waits');commit(id,url);};
+  try {
+    await start(60);assert.deepEqual(told,['60,followed']);
+    assert.equal((await styles(60)).followed,true);assert.equal((await styles(1)).followed,undefined);
+    assert.ok((await visit(60,AD,HOP)).cancel);await quiet();
+    assert.deepEqual(removed.splice(0),[60]);await once();await startPage();
+    // By the server, through another site, and after a second page of the site.
+    await open(61,HOP);visit(61,HOP);assert.ok((await visit(61,AD)).cancel);await startPage();
+    await start(62);assert.equal((await visit(62,SHOP,HOP)).cancel,undefined);assert.ok((await visit(62,AD,HOP)).cancel);await startPage();
+    await start(63,'https://www.news.test/a');await start(63,'https://news.test/b');assert.ok((await visit(63,AD,HOP)).cancel);await startPage();
+    await open(64,'about:blank');assert.equal(visit(64,HOP).cancel,undefined);assert.ok((await visit(64,AD,HOP)).cancel);await quiet();
+    assert.deepEqual(removed.splice(0),[61,62,63,64]);await startPage();
+    // These stay: shown another site, clicked, typed an address, pinned.
+    await start(65);await visit(65,SHOP,HOP);commit(65,SHOP);assert.equal(visit(65,AD,SHOP).cancel,undefined);
+    await start(66);touch(66,5);assert.ok((await visit(66,AD,HOP)).cancel,'a frame has no say');await quiet();assert.deepEqual(removed.splice(0),[66]);await startPage();
+    await start(67);touch(67);assert.equal(visit(67,AD,HOP).cancel,undefined);
+    await start(68);assert.equal(visit(68,AD,'').cancel,undefined);
+    await start(69);assert.equal((await visit(69,AD,HOP)).cancel,undefined);
+    await quiet();assert.deepEqual(removed,[]);
+    // Nothing is followed from a site set to Off, or with the switch off.
+    await settings({popups:false});await startPage();told.length=0;await start(70);assert.deepEqual(told,[]);
+  } finally {delete browser.tabs.sendMessage;await settings({});}
+}));
+test('ordinary new tabs are never held up or closed',()=>newTab({url:'about:blank'},async({removed,visit,open})=>{
+  open(34,'https://shop.test/');open(35,'about:blank');open(36,'about:blank');
+  // An answer that isn't a promise: Firefox goes on at once.
+  for(const [id,url,from] of [[34,'https://shop.test/'],[35,'https://shop.test/'],[37,'https://doubleclick.net/',''],[38,'https://doubleclick.net/','https://other.test/']]) {
+    const answer=visit(id,url,from);
+    assert.equal(typeof answer.then,'undefined',url);assert.equal(answer.cancel,undefined,url);
+  }
+  // A blank popup that went to a normal site first is an ordinary tab.
+  assert.equal(visit(35,'https://doubleclick.net/').cancel,undefined);
+  await quiet();
+  assert.deepEqual(removed,[]);
+}));
+test('a popup stays with the switch off, on a site set to Off, and for a site in Allow',()=>newTab({url:'about:blank'},async({removed,visit,open})=>{
+  const both=async()=>{
+    await open(39,'https://doubleclick.net/');await open(40,'about:blank');
+    assert.equal(visit(39,'https://doubleclick.net/').cancel,undefined);assert.equal(visit(40,'https://doubleclick.net/').cancel,undefined);
+    await quiet();assert.deepEqual(removed,[]);
+  };
+  await settings({popups:false});await both();
+  await settings({allow:'doubleclick.net'});await both();
+  await settings({});await msg('profile',{mode:'off',types:[]});await both();
+  await msg('forget');
+}));
+
 test('pending navigation retains old profile, counters and trial until commit', async()=>{
   await msg('forget');await settings({});await startPage();
   const get=browser.tabs.get;
@@ -232,7 +362,7 @@ test('commit inserts user CSS once and fresh same-host commit resets counts', as
   assert.equal(css.fallback,'');
   assert.equal(inserted.length,1);
   assert.equal(inserted[0].cssOrigin,'user');
-  assert.match(inserted[0].code,/\.ad-banner\{display:none!important\}/);
+  assert.match(inserted[0].code,/(^|[,\n])\.ad-banner[,{]/);
   // The shared generic sheet keeps the same text on the next page.
   listeners.commit({tabId:1,frameId:0,url:'https://news.test/'});
   await listeners.message({action:'styles'},{frameId:0,url:'https://news.test/',tab:{id:1}});
@@ -265,10 +395,10 @@ test('text marker stays the same when a page asks before its commit is reported'
     // The new document's content script reaches the background first and
     // receives the cached result for the same host.
     const early=await listeners.message({action:'styles'},{frameId:0,url:'https://news.test/',tab:{id:1}});
-    assert.match(early.marker,/^data-fari-/);
+    assert.match(early.marker,/^data-\d+-\d+$/);
     listeners.commit({tabId:1,frameId:0,url:'https://news.test/'});
     await new Promise(resolve=>setTimeout(resolve,0));
-    const markers=inserted.map(o=>o.code.match(/\[(data-fari-[\d-]+)\]/)?.[1]).filter(Boolean);
+    const markers=inserted.map(o=>o.code.match(/\[(data-[\d-]+)\]/)?.[1]).filter(Boolean);
     assert.ok(markers.length>=2);
     for(const marker of markers) assert.equal(marker,early.marker);
   } finally {delete browser.tabs.insertCSS;await msg('rules',{custom:''});}
@@ -393,7 +523,7 @@ test('each tab gets its own page marker',async()=>{
     request({tabId:8,url:'https://news.test/',type:'main_frame',method:'GET',requestId:'tab8'});
     listeners.commit({tabId:8,frameId:0,url:'https://news.test/'});
     const two=await listeners.message({action:'styles'},{frameId:0,url:'https://news.test/',tab:{id:8}});
-    assert.match(one.marker,/^data-fari-/);assert.match(two.marker,/^data-fari-/);
+    assert.match(one.marker,/^data-\d+-\d+$/);assert.match(two.marker,/^data-\d+-\d+$/);
     assert.notEqual(one.marker,two.marker);
     listeners.closed(8);
   } finally {delete browser.tabs.insertCSS;await msg('rules',{custom:''});}
@@ -450,7 +580,7 @@ test('Use built-in list restores the domain list only and keeps a newer malware 
   ctx.browser={...browser,runtime:{...browser.runtime,onMessage:ev('message')},alarms:{...browser.alarms,onAlarm:ev('alarm')},
     webRequest:{onBeforeRedirect:ev('redirect'),onBeforeRequest:ev('filter')},
     webNavigation:{onCommitted:ev('commit'),onCreatedNavigationTarget:ev('new')},tabs:{...browser.tabs,onRemoved:ev('closed')}};
-  for (const name of ['syntax','layout','rules','dns','feeds','cosmetics','background']) vm.runInContext(fs.readFileSync('extension/'+name+'.js','utf8'),ctx);
+  for (const name of ['syntax','layout','scriptlets','rules','dns','feeds','backup','cosmetics','page-fixes','fixes','background']) vm.runInContext(fs.readFileSync('extension/'+name+'.js','utf8'),ctx);
   const page={url:'moz-extension://test/settings.html'};
   const before=await own.message({action:'info'},page);
   assert.equal(before.malware.source,'downloaded');
@@ -517,4 +647,44 @@ test('a trial that is undone is remembered for that tab and site, and forgotten 
   await msg('forget');request();await msg('test',{key,seconds:300});await msg('undo');
   listeners.closed(1);await startPage();
   assert.deepEqual(await tried(),[]);
+});
+
+test('the manifest asks for exactly these permissions',()=>{
+  const {permissions,optional_permissions}=JSON.parse(fs.readFileSync('extension/manifest.json','utf8'));
+  assert.deepEqual(permissions,['<all_urls>','webRequest','webRequestBlocking','storage','dns','alarms','webNavigation']);
+  assert.equal(optional_permissions,undefined);
+});
+
+test('a frame gets the filters for its own site, once, when hiding is on for the page',async()=>{
+  const inserted=[], parents={7:{url:'https://player.test/',parentFrameId:0},8:{url:'about:srcdoc',parentFrameId:7}};
+  browser.tabs.insertCSS=async(id,o)=>{inserted.push(o);};
+  browser.tabs.executeScript=async()=>[['.ad-banner','.not-an-ad','.ad-banner{}*']];
+  browser.webNavigation.getFrame=async({frameId})=>frameId?parents[frameId]:{url:'https://news.test/'};
+  const frame=async(url,frameId=7,parentFrameId=0)=>{
+    inserted.length=0;
+    listeners.commit({tabId:1,frameId,parentFrameId,url});
+    await new Promise(done=>setTimeout(done,5));
+    return inserted.map(o=>o.code).join('\n');
+  };
+  const before=(await msg('filters')).custom;
+  try {
+    assert.ok(!(await msg('rules',{custom:'news.test##.of-page\nplayer.test##.of-frame\n@@||calm.test^$elemhide'})).error);
+    await startPage();
+    const other=await frame('https://player.test/embed');
+    assert.ok(other.includes('.of-frame') && !other.includes('.of-page') && other.includes('.ad-banner'));
+    assert.ok(inserted.every(o=>o.frameId===7 && o.cssOrigin==='user' && o.matchAboutBlank));
+    assert.deepEqual([inserted.length,inserted.at(-1).code],[2,'.ad-banner{display:none!important}']);
+    for(const url of ['about:blank','about:srcdoc']) assert.ok((await frame(url)).includes('.of-page'),url);
+    assert.ok((await frame('about:srcdoc',9,8)).includes('.of-frame'),'inside a frame of another site');
+    for(const url of ['https://calm.test/','moz-extension://test/x.html','data:text/html,x']) assert.equal(await frame(url),'',url);
+    await msg('import',{block:'',allow:'',flags:{cosmetic:false}});
+    assert.equal(await frame('https://player.test/'),'');
+    await msg('import',{block:'',allow:'',flags:{cosmetic:true}});
+    await msg('profile',{mode:'off',types:[]});
+    assert.equal(await frame('https://player.test/'),'');
+    await msg('forget');
+  } finally {
+    await msg('rules',{custom:before});
+    delete browser.tabs.insertCSS;delete browser.webNavigation.getFrame;
+  }
 });

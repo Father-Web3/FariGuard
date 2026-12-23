@@ -15,11 +15,11 @@ function warningPage({framed,scams=[]}) {
   const nodes=Object.fromEntries(ids.map(id=>[id,element(id)]));
   const sent=[];
   let cleared=false;
-  const window={};
+  const window={addEventListener() {}};
   window.top=framed?{}:window;
   const context=vm.createContext({window,URL,Intl,localStorage:{getItem:()=>null},
     location:{hash:'#'+encodeURIComponent('https://malware-site.test/get.exe')},
-    document:{title:'',documentElement:{style:{}},getElementById:id=>cleared?null:nodes[id],body:{replaceChildren:()=>{cleared=true;}}},
+    performance,document:{title:'',visibilityState:'visible',addEventListener() {},documentElement:{style:{}},getElementById:id=>cleared?null:nodes[id],body:{replaceChildren:()=>{cleared=true;}}},
     history:{length:1},
     browser:{storage:{local:{get:async()=>({})}},runtime:{sendMessage:async m=>{sent.push(m);return {ok:true,scams};}}}});
   vm.runInContext(fs.readFileSync('extension/lang.js','utf8'),context);
@@ -33,6 +33,10 @@ test('the warning page shows its buttons only as the page in a tab',async()=>{
   assert.equal(typeof page.nodes.continue.onclick,'function');
   await new Promise(done=>setTimeout(done,5));
   assert.equal(page.title(),'Fari Guard stopped malware-site.test');assert.equal(page.nodes.title.textContent,'');
+  // A click meant for what was there before does nothing.
+  await page.nodes.continue.onclick();
+  assert.deepEqual(page.sent.map(m=>m.action),['info']);
+  await new Promise(done=>setTimeout(done,550));
   await page.nodes.continue.onclick();
   assert.deepEqual(page.sent.map(m=>m.action),['info','pass']);
 });

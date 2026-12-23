@@ -2,29 +2,30 @@ name: Chromium checks
 # The Chromium build lives in chromium/ and never touches extension/. These
 # checks run its unit tests, build the package and load it in Chromium.
 on:
+  # Every pull request, whatever it changes: GitHub waits forever for a
+  # required check that a path filter skipped.
   pull_request:
-    paths:
-      - 'chromium/**'
-      - 'tests/shared/**'
-      - '.github/workflows/chromium*.yml'
-      - '.github/workflows/release.yml'
-      - '.github/publish-release.sh'
   push:
     branches: [main]
     paths:
       - 'chromium/**'
       - 'tests/shared/**'
-      - '.github/workflows/chromium*.yml'
+      - '.github/workflows/chromium.yml'
   workflow_dispatch:
+    inputs:
+      only:
+        description: Only these small tests, in the oldest supported Chrome (names from chromium/tests/browser)
+        required: false
 concurrency:
   group: chromium-checks-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read
 jobs:
+  # A repository rule can require this check by its name.
   chromium:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -43,10 +44,11 @@ jobs:
           .venv/bin/pip install -q playwright==1.66.1
           .venv/bin/python -m playwright install --with-deps chromium
       - name: Block, hide, fix, Off, malware page, stand-ins and lists by link in Chromium
-        run: |
-          # The test serves made-up sites on ports 80 and 443 of 127.0.0.1.
-          sudo sysctl -w net.ipv4.ip_unprivileged_port_start=0
-          .venv/bin/python chromium/tests/chrome.py
+        if: ${{ !inputs.only }}
+        run: .venv/bin/python chromium/tests/chrome.py
+      - name: Small tests, each in its own Chromium
+        if: ${{ !inputs.only }}
+        run: .venv/bin/python chromium/tests/browser/run.py --jobs 2
       - name: The same checks in the oldest supported Chrome
         # Chrome for Testing in the version manifest.json names as its minimum.
         run: |
@@ -54,10 +56,20 @@ jobs:
           test "$oldest" = "${CHROME_OLDEST%%.*}"
           curl --proto '=https' -fsSL --retry 2 -o "$RUNNER_TEMP/chrome.zip" \
             "https://storage.googleapis.com/chrome-for-testing-public/$CHROME_OLDEST/linux64/chrome-linux64.zip"
+          echo "$CHROME_SHA256  $RUNNER_TEMP/chrome.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/chrome.zip" -d "$RUNNER_TEMP"
-          FARI_CHROME="$RUNNER_TEMP/chrome-linux64/chrome" .venv/bin/python chromium/tests/chrome.py
+          export FARI_CHROME="$RUNNER_TEMP/chrome-linux64/chrome"
+          if [ -n "$ONLY" ]; then
+            read -ra names <<< "$ONLY"
+            .venv/bin/python chromium/tests/browser/run.py --jobs 2 "${names[@]}"
+            exit
+          fi
+          .venv/bin/python chromium/tests/chrome.py
+          .venv/bin/python chromium/tests/browser/run.py --jobs 2
         env:
+          ONLY: ${{ inputs.only }}
           CHROME_OLDEST: 145.0.7632.117
+          CHROME_SHA256: b373fbc7cc71922082febe41fe413e02bb6c4ae31b6b6626ddb2c764289ef15d
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: FariGuard-chromium-test-build

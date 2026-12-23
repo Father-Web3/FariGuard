@@ -5,6 +5,7 @@ from threading import Thread
 from urllib.parse import unquote
 import base64
 import json
+import os
 import ssl
 import subprocess
 import zipfile
@@ -86,6 +87,8 @@ addon_id = '{cf7140b7-59ab-4586-b3d5-f633bf9f31cb}'
 options = Options()
 options.add_argument('-headless')
 options.accept_insecure_certs = True
+if os.getenv('FARI_FIREFOX'):
+    options.binary_location = os.environ['FARI_FIREFOX']
 with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, ThreadingHTTPServer(('127.0.0.1', 0), Lists) as lists, \
         tempfile.TemporaryDirectory() as td:
     Thread(target=server.serve_forever, daemon=True).start()
@@ -125,7 +128,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, ThreadingHTTPServ
                     manifest['background']['scripts'] += ['shared-cases.js', 'open-settings.js']
                     data = json.dumps(manifest)
                 if name == 'settings.html':
-                    data = data.replace(b'</body>',b'<script src="check-settings.js"></script></body>')
+                    data = data.replace(b'</body>',b'<script src="check-settings.js" defer></script></body>')
                 if name == 'malware.txt':
                     # A stand-in malware list naming one test host.
                     data = ('# Title: Online Malicious Domains Blocklist\n# Updated: 2099-01-01T00:00:00Z\n'
@@ -151,7 +154,9 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, ThreadingHTTPServ
     throw Error('Settings did not reach the expected state');
   };
   const id=k=>document.getElementById(k);
-  // Every catalog list, Fari List included, grouped.
+  // Every catalog list, Fari List included, grouped. A section is drawn when it
+  // is open.
+  location.hash='#lists';
   await until(()=>document.querySelectorAll('#sources [data-list]').length>=26 &&
     document.querySelectorAll('#sources .group').length===6);
   const logo=document.querySelector('header img'), toolbar=new Image();
@@ -200,6 +205,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, ThreadingHTTPServ
     '127.0.0.1#@$#.keep { display:none !important; }',
     '127.0.0.1#$##legitimate { color:red; display:none !important; }'
   ].join('\n');
+  location.hash='#filters';
   id('saveRules').click();
   await until(()=>id('report').textContent.includes('27 active') && id('report').textContent.includes('2 skipped'));
   // Fix this site, for a page in another tab: the filter behind each block.
@@ -213,6 +219,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, ThreadingHTTPServ
   if(by!=='Fari Guard’s ad addresses ,My filters /campaign-[0-9]+\\.js$/$script,My filters /fixture-tracker.js$script,important') throw Error('Fix this site shows '+by);
   await browser.tabs.remove(page.id);
   // A list added by link in Settings, and one that would leave HTTPS.
+  location.hash='#lists';
   id('linkUrl').value=listURL+'list.txt';id('addLink').click();
   await until(()=>document.querySelector('[data-list=Link1]')?.textContent.includes('Fixture list'));
   const added=await browser.runtime.sendMessage({action:'filters'});
@@ -342,6 +349,8 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, ThreadingHTTPServ
     # Private browsing: every window in this profile is private. The unmodified
     # release must block requests and hide elements there too.
     private = Options()
+    if os.getenv('FARI_FIREFOX'):
+        private.binary_location = os.environ['FARI_FIREFOX']
     private.add_argument('-headless')
     private.set_preference('browser.privatebrowsing.autostart', True)
     with webdriver.Firefox(options=private) as driver:

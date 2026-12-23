@@ -22,7 +22,7 @@ jobs:
     # Only main is released, whether by a [release] merge or by hand.
     if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, '[release]'))
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     outputs:
       digest: ${{ steps.build.outputs.digest }}
     steps:
@@ -48,13 +48,29 @@ jobs:
             sudo apt-get install -y -qq --no-install-recommends ffmpeg
           fi
           .venv/bin/python tests/firefox.py
+          .venv/bin/python tests/browser/run.py --jobs 2
           .venv/bin/python tests/effectiveness.py
           .venv/bin/python tests/interaction.py
           .venv/bin/python tests/video.py
+      - name: Test the package in the oldest supported Firefox
+        # The release manifest.json names as its minimum, from Mozilla's archive.
+        run: |
+          oldest=$(python3 -c "import json;print(json.load(open('extension/manifest.json'))['browser_specific_settings']['gecko']['strict_min_version'])")
+          test "$oldest" = "$FIREFOX_OLDEST"
+          curl --proto '=https' -fsSL --retry 2 -o "$RUNNER_TEMP/firefox.tar.xz" \
+            "https://archive.mozilla.org/pub/firefox/releases/$FIREFOX_OLDEST/linux-x86_64/en-US/firefox-$FIREFOX_OLDEST.tar.xz"
+          echo "$FIREFOX_SHA256  $RUNNER_TEMP/firefox.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/firefox.tar.xz" -C "$RUNNER_TEMP"
+          export FARI_FIREFOX="$RUNNER_TEMP/firefox/firefox"
+          .venv/bin/python tests/firefox.py
+          .venv/bin/python tests/browser/run.py --jobs 2
+        env:
+          FIREFOX_OLDEST: '140.0'
+          FIREFOX_SHA256: ca3469774734743b878bca2cfb7efb7b8a8eb4a3c15c2f1f427fbc0472ad3f6e
   chromium:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, '[release]'))
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     outputs:
       digest: ${{ steps.build.outputs.digest }}
     steps:
@@ -74,8 +90,8 @@ jobs:
           python3 -m venv .venv
           .venv/bin/pip install -q playwright==1.66.1
           .venv/bin/python -m playwright install --with-deps chromium
-          sudo sysctl -w net.ipv4.ip_unprivileged_port_start=0
           .venv/bin/python chromium/tests/chrome.py
+          .venv/bin/python chromium/tests/browser/run.py --jobs 2
       - name: Test the package in the oldest supported Chrome
         # Chrome for Testing in the version manifest.json names as its minimum.
         run: |
@@ -83,10 +99,14 @@ jobs:
           test "$oldest" = "${CHROME_OLDEST%%.*}"
           curl --proto '=https' -fsSL --retry 2 -o "$RUNNER_TEMP/chrome.zip" \
             "https://storage.googleapis.com/chrome-for-testing-public/$CHROME_OLDEST/linux64/chrome-linux64.zip"
+          echo "$CHROME_SHA256  $RUNNER_TEMP/chrome.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/chrome.zip" -d "$RUNNER_TEMP"
-          FARI_CHROME="$RUNNER_TEMP/chrome-linux64/chrome" .venv/bin/python chromium/tests/chrome.py
+          export FARI_CHROME="$RUNNER_TEMP/chrome-linux64/chrome"
+          .venv/bin/python chromium/tests/chrome.py
+          .venv/bin/python chromium/tests/browser/run.py --jobs 2
         env:
           CHROME_OLDEST: 145.0.7632.117
+          CHROME_SHA256: b373fbc7cc71922082febe41fe413e02bb6c4ae31b6b6626ddb2c764289ef15d
   release:
     needs: [firefox, chromium]
     runs-on: ubuntu-latest

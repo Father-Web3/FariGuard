@@ -1,4 +1,5 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Fari Guard · Settings</title><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/svg+xml" href="toolbar.svg"><link rel="stylesheet" href="style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Fari Guard · Settings</title><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/svg+xml" href="toolbar.svg"><script src="opening.js"></script><link rel="stylesheet" href="style.css">
+<script src="lang.js" defer blocking="render"></script><script src="settings.js" defer blocking="render"></script></head>
 <body class="settings">
 <svg width="0" height="0" aria-hidden="true" style="position:absolute">
 <symbol id="i-shield" viewBox="0 0 20 20"><path d="M10 1.8 16.4 4.3V9.4C16.4 13.5 13.8 16.5 10 18.2 6.2 16.5 3.6 13.5 3.6 9.4V4.3Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m7.2 9.8 2 2 3.8-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
@@ -28,7 +29,7 @@
 <p class="tail">Rules stay in this browser profile. <a href="https://github.com/Father-Web3/FariGuard" target="_blank" rel="noreferrer">GitHub</a></p>
 </aside>
 <main class="content">
-<div id="banner" class="banner" role="alert" hidden><p id="bannerText"></p><div class="actions" id="bannerActions"></div></div>
+<div id="banner" class="banner" role="alert" hidden><div class="said"><p id="bannerText"></p><ul id="bannerList" hidden></ul></div><div class="actions" id="bannerActions"></div></div>
 
 <section class="pane" data-pane="protection" aria-labelledby="t-protection">
 <div class="pane-head big h-protection"><span class="tile"><svg><use href="#i-shield"/></svg></span><h1 id="t-protection">Protection</h1></div>
@@ -37,26 +38,28 @@
 <div class="fact"><b id="count">…</b><span id="listVersion"></span></div>
 <p>HaGeZi Multi Light, GPLv3. <a href="https://github.com/hagezi/dns-blocklists" target="_blank" rel="noreferrer">Source</a></p>
 <div class="actions"><button id="update">Check for updates</button><button id="rollback">Use built-in list</button></div>
+<button class="back" id="backHaGeZi" hidden></button>
 </div></div>
 <div class="block">
 <label class="setting"><div><b>Check daily for list updates</b><p>On by default. Refreshes the domain list, the malware list and every filter list that is on, built-in ones included. Turn it off to stop contacting list sites. Every list then stays at the copy it has now.</p></div><input class="switch" type="checkbox" id="auto"></label>
 </div>
 </section>
 
-<section class="pane h-lists" data-pane="lists" id="subscriptions" aria-labelledby="t-lists" hidden>
+<section class="pane h-lists" data-pane="lists" aria-labelledby="t-lists" hidden>
 <div class="pane-head big h-lists"><span class="tile"><svg><use href="#i-lists"/></svg></span><h1 id="t-lists">Filter lists</h1></div>
-<p>EasyList, EasyPrivacy and Fari List, for Georgian websites, are built in and on. Turn on more lists below, or add one by its link. They download over HTTPS, and the browser turns each one into its own blocking rules. Unsupported rules are skipped, and nothing from a list can run code on a page.</p>
+<p>EasyList, EasyPrivacy and Fari List, for Georgian websites, are built in and on. Turn on more lists below, or add one by its link. They download over HTTPS, and the browser turns each one into its own blocking rules. Unsupported rules are skipped. A list can’t run code of its own on a page. It can only pick from small fixes that are part of Fari Guard.</p>
 <div class="block"><h2>Add a list by link</h2><div class="body">
-<div class="listbar"><label class="search"><svg><use href="#i-lists"/></svg><input id="linkUrl" type="url" inputmode="url" spellcheck="false" placeholder="https://example.org/filters.txt" aria-label="Link to a filter list"></label><button id="addLink" class="primary">Add list</button></div>
-<p class="hint" id="linkHint">Adblock-style lists, hosts files and domain lists, from an HTTPS link to the raw text file. Up to 10. Added lists update with the daily check. Only add lists from publishers you trust.</p>
+<div class="listbar"><label class="search"><svg><use href="#i-lists"/></svg><input id="linkUrl" type="url" inputmode="url" spellcheck="false" placeholder="https://example.org/list.txt" aria-label="Link to a filter list"></label><button id="addLink" class="primary">Add list</button></div>
+<p class="hint">Adblock-style lists, hosts files and domain lists, from an HTTPS link to the raw text file. Up to 10. Added lists update with the daily check. Only add lists from publishers you trust.</p>
 </div></div>
 <p class="hint" id="budget"></p>
 <div class="listbar">
-<label class="search"><svg><use href="#i-search"/></svg><input id="listSearch" type="search" placeholder="Search lists, for example German or cookie" aria-label="Search filter lists"></label>
+<label class="search"><svg><use href="#i-search"/></svg><input id="listSearch" type="search" placeholder="Search lists" aria-label="Search filter lists"></label>
 <button id="updateAll">Update all lists</button>
 </div>
+<p class="hint" id="searchHint">Search for a language or a topic, for example German or cookie.</p>
 <div id="sources" aria-live="polite"></div>
-<p class="hint">Cookie lists hide consent banners without answering them, so sites treat you as not having agreed.</p>
+<p class="hint">Cookie lists hide cookie notices. AdGuard Cookie Notices and Fanboy’s Annoyances also answer them on many sites, by saving a cookie or a note there. About a third of these answers refuse or allow only what is needed. The others say that you saw the notice, and some accept. To stop this, turn the list off and clear the site’s data.</p>
 </section>
 
 <section class="pane" data-pane="malware" aria-labelledby="t-malware" hidden>
@@ -64,7 +67,7 @@
 <p>A warning page before known malware and scam sites open.</p>
 <div class="block">
 <label class="setting"><div><b>Warn before opening known malware and scam sites</b><p>These sites show a warning first, with Go back and Continue anyway. Scripts, frames and downloads from them are blocked on every page. Scam sites come from Fari List, while that list is on.</p></div><input class="switch" type="checkbox" id="malware"></label>
-<div class="setting"><div><b id="malwareInfo">Malware list</b><p>Malicious URL Blocklist from abuse.ch URLhaus data, CC0 and MIT. The list changes every few hours, and daily checks keep it current. <a href="https://gitlab.com/malware-filter/urlhaus-filter" target="_blank" rel="noreferrer">Source</a></p></div></div>
+<div class="setting"><div><b id="malwareInfo">Malware list</b><p>Malicious URL Blocklist from abuse.ch URLhaus data, CC0 and MIT. The list changes every few hours, and daily checks keep it current. <a href="https://gitlab.com/malware-filter/urlhaus-filter" target="_blank" rel="noreferrer">Source</a></p><button class="back" id="backMalware" hidden></button></div></div>
 </div>
 </section>
 
@@ -73,7 +76,7 @@
 <p>How Fari Guard behaves on every site. Changes save right away. Reload open pages to see them.</p>
 <div class="block"><div class="body"><p id="privateAccess"></p></div></div>
 <div class="block">
-<label class="setting"><div><b>Hide common ad containers</b><p>Hides empty ad slots and placements named by the filter lists.</p></div><input class="switch" type="checkbox" id="cosmetic"></label>
+<label class="setting"><div><b>Hide common ad containers</b><p>Hides empty ad slots and placements named by the filter lists. The lists’ page fixes run only while this is on.</p></div><input class="switch" type="checkbox" id="cosmetic"></label>
 <label class="setting"><div><b>Close new tabs that open blocked sites</b><p>Stops pop-under and pop-up ads.</p></div><input class="switch" type="checkbox" id="popups"></label>
 <label class="setting"><div><b>Clean tracking parameters from links</b><p>Removes tags like utm_source. Can break special links. A profile saved on a site overrides this.</p></div><input class="switch" type="checkbox" id="clean"></label>
 <label class="setting"><div><b>Block third-party fonts</b><p>Pages fall back to fonts on this computer.</p></div><input class="switch" type="checkbox" id="fonts"></label>
@@ -106,7 +109,7 @@
 <div class="actions"><button class="primary" id="save">Save settings</button></div>
 </div></div>
 <div class="block"><h2>Back up settings</h2><div class="body">
-<p>The file holds the switches on these pages and both domain lists. Filter lists, saved sites and activity stay on this device.</p>
+<p>The file holds what you set in Fari Guard: the switches, both domain lists, saved sites with their exceptions and hidden items, My filters, the filter lists that are on, and the language. It names those sites, so share it with care. When you load a file, you first see what it changes. Lists you don’t have yet download when you save.</p>
 <div class="actions"><button id="export">Export settings</button><button id="import">Load settings file</button></div><input type="file" id="file" accept=".json" hidden>
 </div></div>
 </section>
@@ -121,10 +124,11 @@
 <div class="pane-head big h-support"><span class="tile"><svg><use href="#i-support"/></svg></span><h1 id="t-support">Support</h1></div>
 <p>Fari Guard is free and stays free. Donations are optional, help keep it updated and don’t unlock anything.</p>
 <div class="block"><div class="body"><div class="actions"><a class="button-link" href="https://fatherlab.dev/donate" target="_blank" rel="noreferrer">Support Father Lab</a></div>
-<p>Found a site Fari Guard breaks, or an ad it misses? <a href="https://github.com/Father-Web3/FariGuard/issues" target="_blank" rel="noreferrer">Report it on GitHub</a>.</p></div></div>
+<p>Found a site Fari Guard breaks, or an ad it misses? <a href="https://github.com/Father-Web3/FariGuard/issues" target="_blank" rel="noreferrer">Report it on GitHub.</a></p>
+<div class="actions"><button id="problem">Report a problem</button></div><p>For a page with a problem, press this button in the popup instead, under Fix this site. That report says what was blocked there.</p><div id="reportBox"></div></div></div>
 </section>
 
 </main>
 </div>
 <p id="status" role="status" hidden></p>
-<script src="compat.js"></script><script src="lang.js"></script><script src="settings.js"></script></body></html>
+</body></html>

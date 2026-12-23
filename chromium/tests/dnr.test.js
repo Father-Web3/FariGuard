@@ -42,7 +42,7 @@ test('priorities follow the Firefox engine: allow beats block, important beats a
   const p=type=>out.filter(r=>r.action.type===type).map(r=>r.priority);
   assert.ok(Math.min(...p('allow'))>Math.max(...p('redirect')));
   assert.ok(p('redirect')[0]>Dnr.P.list);
-  assert.equal(out.find(r=>r.action.type==='redirect').action.redirect.extensionPath,'/resources/noopjs.js');
+  assert.equal(out.find(r=>r.action.redirect?.extensionPath).action.redirect.extensionPath,'/resources/noopjs.js');
   assert.ok(Math.max(...p('block'))>Math.min(...p('allow')));
 });
 
@@ -87,9 +87,11 @@ test('settings: Off, profiles, exceptions, Block and allow, cleaning, malware pa
   const warning=out.find(r=>r.priority===Dnr.P.malware);
   assert.equal(warning.action.redirect.regexSubstitution,'chrome-extension://id/blocked.html#\\0');
   assert.deepEqual(warning.condition.requestDomains,['1.2.3.4','evil.test']);
-  // Scam sites from Fari List: the same page, and their own block rule.
+  // Scam sites from Fari List: the same page. The list's ||host^ filters block their files.
   const both=Dnr.settings(config,{warningUrl:'chrome-extension://id/blocked.html',malware:['evil.test'],scams:['fake-bank.test']}).filter(r=>r.priority===Dnr.P.malware);
-  assert.deepEqual(both.map(r=>[r.action.type,r.condition.requestDomains]),[['block',['fake-bank.test']],['redirect',['evil.test','fake-bank.test']]]);
+  assert.deepEqual(both.map(r=>[r.action.type,r.condition.requestDomains]),[['redirect',['evil.test','fake-bank.test']]]);
+  const open=Dnr.settings(config,{warningUrl:'x',malware:['evil.test'],scams:['fake-bank.test'],visits:['fake-bank.test']}).find(r=>r.priority===Dnr.P.malware);
+  assert.deepEqual(open.condition.excludedRequestDomains,['fake-bank.test']);
   assert.ok(!Dnr.settings({...config,malware:false},{warningUrl:'x',scams:['fake-bank.test']}).some(r=>r.priority===Dnr.P.malware));
   const clean=out.find(r=>r.priority===Dnr.P.clean);
   assert.ok(clean.action.redirect.transform.queryTransform.removeParams.includes('utm_source'));
@@ -216,24 +218,14 @@ test('stand-ins replace a plain block but lose to an exception',()=>{
   assert.ok(Dnr.P.standIn>Dnr.P.list && Dnr.P.standIn<Dnr.P.list+2);
 });
 
-test('||name.*/path becomes a regular expression for any top-level domain',()=>{
-  const re=new RegExp(Dnr.entityRegex(Filters.parse('||mykadri.*/preroll/')),'i');
-  assert.ok(re.test('https://mykadri.com/preroll/a.mp4'));
-  assert.ok(re.test('https://www.mykadri.tv/preroll/'));
-  assert.ok(re.test('https://mykadri.co.uk/preroll/a.mp4'));
-  assert.ok(re.test('https://mykadri.com.ge/preroll/a.mp4'));
-  assert.ok(!re.test('https://notmykadri.com/preroll/'));
-  assert.ok(!re.test('https://mykadri.unrelated.com/preroll/a.mp4'));
-  assert.ok(!re.test('https://mykadri.co.uk.evil.com/preroll/a.mp4'));
-  assert.ok(!re.test('https://x.test/?u=https://mykadri.com/preroll/'));
-  const star=new RegExp(Dnr.entityRegex(Filters.parse('||star-entity.*/custompath/*.js')),'i');
-  assert.ok(star.test('https://star-entity.com/custompath/foo.js'));
-  assert.ok(star.test('https://cdn.star-entity.co.uk/custompath/a/b.js'));
-  assert.ok(!star.test('https://star-entity.com/custompath/foo.css'));
-  assert.ok(!star.test('https://star-entity.unrelated.com/custompath/foo.js'));
-  const {rules:out}=rules('||mykadri.*/preroll/');
-  assert.equal(out.length,1);
-  assert.ok(out[0].condition.regexFilter);
+test('a filter with a * in its host goes to Chrome as it is written',()=>{
+  for(const [line,urlFilter=line] of [['||mykadri.*/preroll/'],['||site.test*/sp.js|'],['||ad*.site.test^'],['||name.'],['||*.site.test^','*.site.test^']]) {
+    const {rules:out}=rules(line);
+    assert.equal(out.length,1,line);
+    assert.equal(out[0].condition.urlFilter,urlFilter);assert.equal(out[0].condition.regexFilter,undefined);
+  }
+  for(const url of ['https://mykadri.com/preroll/a.mp4','https://www.mykadri.co.uk/v/preroll/','https://mykadri.other.com/preroll/a.mp4']) assert.equal(acts('||mykadri.*/preroll/',{url}),'block',url);
+  for(const url of ['https://notmykadri.com/preroll/','https://x.test/?u=https://mykadri.com/preroll/']) assert.equal(acts('||mykadri.*/preroll/',{url}),undefined,url);
 });
 
 test('badfilters respects conditional branches',()=>{
@@ -318,11 +310,11 @@ test('case-sensitive regular expressions stay case-sensitive',()=>{
   assert.equal(acts(line.replace(',match-case',''),{url:'https://site.test/promo7.js'}),'block');
 });
 
-test('a wildcard in a host label matches that label only, never the path',()=>{
+test('a wildcard in a host label stands for anything after a name in the host',()=>{
   for(const [line,yes,no] of [
-    ['||ads*.cdn.test^',['https://ads.cdn.test/x','https://ads7.cdn.test/','https://a.ads7.cdn.test:8443/x'],
-      ['https://ads.other.test/?u=https://x.cdn.test/','https://ads.other.test/x.cdn.test/','https://ads.one.cdn.test/x','https://img.cdn.test/x']],
-    ['||collector-*.cdn.test/js/*.js',['https://collector-eu.cdn.test/js/a.js'],['https://collector-eu.cdn.test/css/a.js','https://collector-x.test/a.cdn.test/js/a.js']]
+    ['||ads*.cdn.test^',['https://ads.cdn.test/x','https://ads7.cdn.test/','https://a.ads7.cdn.test:8443/x','https://ads.one.cdn.test/x','https://ads.other.test/x.cdn.test/'],
+      ['https://bads.cdn.test/x','https://img.cdn.test/ads.cdn.test/','https://img.cdn.test/x']],
+    ['||collector-*.cdn.test/js/*.js',['https://collector-eu.cdn.test/js/a.js'],['https://collector-eu.cdn.test/css/a.js','https://x.test/collector-eu.cdn.test/js/a.js']]
   ]) {
     for(const url of yes) assert.equal(acts(line,{url}),'block',line+' '+url);
     for(const url of no) assert.equal(acts(line,{url}),undefined,line+' '+url);
@@ -423,4 +415,14 @@ test('a filter for one site in a linked list never blocks the site',()=>{
   const out=read('ads.test # comment\ntrack.test#comment\n0.0.0.0 more.test # x\nplain.test\nnews.test##.ad\n'+Array.from({length:9},(_,i)=>'h'+i+'.test').join('\n'));
   for(const h of ['ads.test','track.test','more.test','plain.test']) assert.ok(out.includes('||'+h+'^\n'),h);
   assert.ok(out.includes('\nnews.test##.ad\n') && !out.includes('||news.test^'));
+});
+
+test('a request for data gets an empty copy itself, everything else gets the file',()=>{
+  const rules=text=>Dnr.compileLists(Filters,{A:text},resources).lists.A.rules.filter(r=>r.action.type==='redirect')
+    .map(({action:{redirect:{url,extensionPath}},condition:{resourceTypes,excludedResourceTypes}})=>[url||extensionPath,resourceTypes,excludedResourceTypes]);
+  assert.deepEqual(rules('||a.test/x$xhr,redirect=noopjson'),[['data:application/json,%7B%7D',['xmlhttprequest'],undefined]]);
+  assert.deepEqual(rules('||a.test/x$script,redirect=noopjs'),[['/resources/noopjs.js',['script'],undefined]]);
+  assert.deepEqual(rules('||a.test/x$script,xhr,redirect=noopjs'),[['data:application/javascript,%2F%2A%20%2A%2F',['xmlhttprequest'],undefined],['/resources/noopjs.js',['script'],undefined]]);
+  assert.deepEqual(rules('||a.test/x$~image,redirect=nooptext'),[['data:text/plain,',['xmlhttprequest'],undefined],['/resources/nooptext.txt',undefined,['main_frame','image','xmlhttprequest']]]);
+  assert.deepEqual(rules('||a.test/x$~xhr,redirect=nooptext'),[['/resources/nooptext.txt',undefined,['main_frame','xmlhttprequest']]]);
 });

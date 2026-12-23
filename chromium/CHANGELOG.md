@@ -2,6 +2,45 @@
 
 The Firefox changelog is in [CHANGELOG.md](../CHANGELOG.md) at the top of the repository. Since 0.5.0 both builds share a version and a release.
 
+## 0.7.0 · December 23, 2026
+
+- **Scriptlets, the small page fixes in filter lists.** 21 fixed functions that are part of Fari Guard. A line in a built-in list, a list from Settings or My filters can pick one by name for one site and give it a few checked values. A list still can't run code of its own. They get past many walls against ad blockers. `#@#+js(...)` turns one off for a site.
+- **Cookie notices are answered on many sites.** AdGuard Cookie Notices and Fanboy's Annoyances do that by saving a cookie or a note on the site. About a third of these answers refuse or allow only what is needed, about half say that you saw the notice, and some accept. Settings says so next to the lists. Answers whose name speaks of age or terms are skipped.
+- **Ads inside frames are hidden too**, by the filters for the frame's own site. To save memory, Fari Guard looks what is in a frame, up to 10 seconds after it opened, and hides only what the filters name.
+- **More pop-ups close.** Also those that first open a page of the same site and then go to an ad site. A tab you clicked, typed in or pinned stays open.
+- **Full backup.** Export settings saves everything you set: switches, domain lists, saved sites with their exceptions and hidden items, My filters, the lists that are on and the language. Loading a file shows every change before it is saved, what takes away protection first, and what isn't taken from the file.
+- **Bring back hidden items one by one**, in Settings under Saved sites.
+- **Go back to the last copy of a list**, with a button at each list after its next update.
+- **Your language.** A new install asks once whether to use the browser's language. Nothing switches by itself.
+- **Report a problem** writes a GitHub report with the version, the browser, the lists in use and what was blocked. You see all of it first, and the site isn't named unless you tick the box.
+- **Scriptlets start a few milliseconds after the page.** A script written into the top of the page can run before them. Firefox can hold the page back, Chrome and Edge can't.
+- **The popup and Settings open faster.** Each by about 2 ms. Another language no longer waits for its file each time. They no longer show a moment of English first.
+
+Corrected since 0.6.0:
+
+- **Lists follow their publisher again.** A copy with a date in the future, or one that was far too long, no longer keeps the right copies after it out. If a publisher goes back to an earlier version, Fari Guard follows about a day later.
+- **A failed daily check is tried again the same day**, after 1, 2 and 4 hours, and only for the lists that failed. Before, the next try came a day later.
+- **Your exceptions open sites with a warning.** `@@||example.com^$document` in My filters opens a site that Fari List or the malware list names, and `@@||example.com^` lets its files load on other pages. The warning page is for single sites, never for a whole ending such as com.ge or a very well-known site, with its www. and sign-in addresses.
+- **Filters with a `*` in the site name** work as written: `||site.com*/file` in every folder, and `||name.*/path` with any ending and port. 68 built-in filters that did nothing now work.
+- **Pop-ups to addresses that end in a lone `?`** are matched as they are, so filters that end in `?` or `|` decide the same in both builds.
+- **Long lists stay fast.** Filters without a clear part to look for are matched much faster, and there is now a limit on how many slow ones a list can have, far above what real lists use. Each list is counted on its own.
+- **Pop-ups that open blank and then go to an ad site** now close.
+- **After replacing the files of an unpacked copy**, Settings says when the browser still runs the version from before, with a button to restart Fari Guard.
+- **Damaged saved data.** If a part can't be read, everything else keeps working and protecting.
+- **Continue anyway** on the warning page works after half a second, so a double click doesn't press it by accident.
+- **Double clicks** on Undo hide, Block, Keep on site and Check for updates do the job once, and a double click with the hide tool no longer opens what it hides.
+- **Messages.** Fari Guard says when a language can't be saved, an item can't be hidden or the malware list can't be downloaded. Connection errors and messages about filter conditions are now in all 12 languages.
+- **Languages.** Corrected texts, most of them in Georgian, Russian, Ukrainian, French and Spanish. When you change the language quickly or in two tabs, the last choice stays, and so does text you haven't saved.
+- **Popup and phones.** The profiles stand in three columns on computers again, so the popup rarely scrolls. On phones, the list search hint is no longer cut off.
+- **Text filters and the hide tool** go on working when a page makes its own events.
+- **Empty frames.** A frame that a filter answers with an empty page now shows one, not an error page.
+- **The popup's state** is no longer cut off when protection was turned off for the site above.
+- **A list that couldn't be saved** no longer brings back an older saved copy after a restart.
+- **Rule counts in Settings** are right when it opens together with the browser, and after an update of Fari Guard.
+- **Empty answers.** A data request that a filter answers with an empty copy now gets it as a `data:` address. On a site whose own policy doesn't allow those, the request ends with an error.
+- **Fix this site** no longer misses the first files of a page in Chrome 145. There, for the same short moment, the browser itself can still go by the page before: if a file is blocked right after you turn a site Off, reload once.
+- **The same lists in both builds.** Both now come with the same copies of EasyList and EasyPrivacy.
+
 ## 0.6.0 · December 22, 2026
 
 - **Fari List for Georgian websites.** [Fari List](https://github.com/Father-Web3/fari-list) replaces the small Georgian list Fari Guard came with. It is built in, on by default and updates once a day like EasyList. It blocks more ads, video ads, pop-ups and trackers on .ge websites and Georgian movie sites, and it no longer stops the players on films that mykadri, kinolab and others embed. If you had turned the Georgian filters off, they stay off.

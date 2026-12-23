@@ -11,8 +11,9 @@ async function sharedCases({groups}) {
   for(const {name,filters=[],settings={},off=[],requests} of groups) {
     const config={...structuredClone(Engine.defaults),...settings};
     const profile=site=>config.sites[site]?.mode?config.sites[site]:config.families[FilterSyntax.registrable(site)];
-    const index=Filters.compile({Personal:filters.map(fill).join('\n'),...Object.fromEntries(Object.entries(lists).filter(([list])=>!off.includes(list)))});
-    const decide=Engine.compile(config,new Set(),index,profile,new Set(['malware-site.test']));
+    const personal=filters.map(fill).join('\n');
+    const index=Filters.compile({Personal:personal,...Object.fromEntries(Object.entries(lists).filter(([list])=>!off.includes(list)))});
+    const decide=Engine.compile(config,new Set(),index,profile,new Set(['malware-site.test']),[],Engine.exceptions(personal));
     for(const {url:address,type,page='https://news.test/',frame,method='GET',classified,expect} of requests) {
       const url=fill(address), host=Engine.host(url), site=type==='main_frame'?host:Engine.host(page);
       const thirdParty=type!=='main_frame' && [page,frame].some(u=>u && party(Engine.host(u))!==party(host));

@@ -23,7 +23,7 @@ const stored=v=>Array.isArray(v)?v.map(stored):v && typeof v==='object'?Object.f
 // clears storage.session and the session rules.
 function profile() {
   const p={db:{},kept:{},files:[],reads:[],calls:[],dynamic:new Map(),session:new Map(),rulesets:new Set(['core','easylist','easyprivacy','georgian','hagezi','malware']),
-    url:'https://news.test/',alarms:[],downloads:[],failRead:()=>false,failWrite:()=>false,writes:[]};
+    url:'https://news.test/',alarms:[],downloads:[],failRead:()=>false,failWrite:()=>false,writes:[],removed:[],said:[]};
   p.quit=()=>{p.kept={};p.session.clear();};
   p.start=()=>{
     const listeners={};p.files=[];p.reads=[];p.calls=[];
@@ -36,7 +36,7 @@ function profile() {
     };
     const chrome={
       runtime:{id:'ext',dynamicId:'dyn',getManifest:()=>({version:p.version||'1.0'}),getURL:f=>'chrome-extension://ext/'+f,onMessage:event('message'),onInstalled:event('installed'),
-        onStartup:event('startup'),sendMessage:async()=>{}},
+        onStartup:event('startup'),sendMessage:async m=>{p.said.push(m.changed);}},
       storage:{local:{
         get:async keys=>{
           if(p.failRead(keys)) throw Error('storage broken');
@@ -54,10 +54,10 @@ function profile() {
         isRegexSupported:async()=>({isSupported:true})},
       alarms:{clear:async()=>{},create:name=>{p.alarms.push(name);},onAlarm:event('alarm')},
       action:{setBadgeText:async()=>{},setBadgeBackgroundColor:async()=>{}},
-      webRequest:{onErrorOccurred:event('error'),onBeforeRedirect:event('redirect')},
-      webNavigation:{onCommitted:event('commit'),onCreatedNavigationTarget:event('new'),onBeforeNavigate:event('before')},
-      tabs:{onCreated:event('created'),onRemoved:event('closed'),get:async id=>({id,active:true,url:p.url})},
-      scripting:{insertCSS:async()=>{}}
+      webRequest:{onErrorOccurred:event('error'),onBeforeRedirect:event('redirect'),onBeforeRequest:event('request'),onResponseStarted:event('response')},
+      webNavigation:{onCommitted:event('commit'),onCreatedNavigationTarget:event('new'),getFrame:async({documentId})=>p.frames?.[documentId]},
+      tabs:{onCreated:event('created'),onRemoved:event('closed'),get:async id=>({id,active:true,url:p.url}),remove:async id=>{p.removed.push(id);},sendMessage:async(id,m)=>{p.told?.push([id,m.action].join());}},
+      scripting:{executeScript:async()=>[{result:['.ad-banner','.not-an-ad','.ad-banner{}*']}],insertCSS:async o=>{p.inserted?.push(o);}}
     };
     const context=vm.createContext({chrome,console:{...console,error(){},warn(){}},structuredClone,setTimeout,clearTimeout,URL,TextEncoder,TextDecoder,atob,
       crypto:globalThis.crypto,AbortSignal,
@@ -360,6 +360,40 @@ const reports=(w,tabId,page,docId='doc')=>{
 };
 const named=r=>Object.fromEntries(r.rows.map(({key,by})=>[key,by.map(({kind,list,filter,best})=>[kind,list,filter,!!best])]));
 
+test('a file that Chrome reports under the page before is in the list of the page that asked for it',async()=>{
+  const p=profile(), w=p.start(), page='https://news.test/', old=reports(w,1,page,'old');
+  const next=(url,docId,time)=>w.listeners.commit({tabId:1,frameId:0,url,documentId:docId,timeStamp:time});
+  const answer=(type={})=>w.listeners.response({tabId:1,frameId:0,type:'main_frame',url:page,documentLifecycle:'active',...type});
+  const keys=async url=>(await w.read(url)).rows.map(r=>r.key+' '+r.count);
+  await w.read(page);old.commit();
+  old.block('https://of-old.test/a.js','script',{timeStamp:900});
+  answer();
+  old.block('https://early.test/a.js','script',{timeStamp:1000});
+  next(page,'new',1010);
+  old.block('https://just-after.test/a.js','script',{timeStamp:1020});
+  old.block('https://of-old.test/late.js','script',{timeStamp:3000});
+  old.block('https://of-old.test/other.js','script',{timeStamp:1030,initiator:'https://other.test'});
+  await w.settled();
+  assert.deepEqual(await keys(page),['early.test|script 1','just-after.test|script 1']);
+  // Named correctly by newer versions: once, and only there.
+  answer();
+  reports(w,1,page,'third').block('https://early.test/a.js','script',{timeStamp:4000,frameId:4,documentLifecycle:undefined});
+  next(page,'third',4010);await w.settled();
+  assert.deepEqual(await keys(page),['early.test|script 1']);
+  // Another site gets nothing of it, and neither does one that is Off.
+  answer();reports(w,1,page,'third').block('https://early.test/a.js','script',{timeStamp:5000});
+  next('https://else.test/','fourth',5010);await w.settled();
+  assert.deepEqual(await keys('https://else.test/'),[]);
+  // In a new tab they come under the empty page it starts with.
+  const first='https://first.test/', blank=reports(w,2,first,'blank');
+  w.listeners.response({tabId:2,frameId:0,type:'main_frame',url:first});
+  blank.block('https://early.test/a.js','script',{timeStamp:6000});
+  w.listeners.commit({tabId:2,frameId:0,url:first,documentId:'fifth',timeStamp:6010});
+  blank.block('https://just-after.test/a.js','script',{timeStamp:6020});
+  reports(w,2,first,'fifth').block('https://later.test/a.js','script',{timeStamp:6030});await w.settled();
+  assert.deepEqual((await w.visit('read',first,{id:2},2)).rows.map(r=>r.key),['early.test|script','just-after.test|script','later.test|script']);
+});
+
 test('Fix this site finds the filter behind each block, says it is a best match, and stores no address',async()=>{
   const p=profile(), w=p.start(), page='https://news.test/', at=reports(w,1,page);
   await w.send('rules',{custom:'||svc.test/lib-$script\n/widget-*.js$third-party\n||frame-only.test^$domain=widget.test\n||swap.test/x.js$script,redirect=noopjs\n||swap.test^\n@@||svc.test/lib-ok'});
@@ -369,6 +403,7 @@ test('Fix this site finds the filter behind each block, says it is a best match,
   at.block('https://bundled-tracker.test/collect','ping');at.block('https://a.bundled-ad.test/x.png','image');at.block('https://a.mine.test/x.png','image');
   at.block('https://cdn.hagezi-ad.test/x.gif','image');at.block('https://frame-only.test/x.js','script',{frameId:3,parentFrameId:0,initiator:'https://widget.test'});
   at.block('https://elsewhere.test/x.js','script');at.block('https://swap.test/y.js','script');at.redirect('https://swap.test/x.js','image','chrome-extension://ext/resources/noopjs.js');
+  at.redirect('https://json.test/a','xmlhttprequest','data:application/json,%7B%7D');at.redirect('https://site.test/a','xmlhttprequest','data:text/plain,other');
   at.redirect('https://www.google-analytics.com/analytics.js','script','chrome-extension://ext/stand-ins/ga.js');
   at.redirect('https://www.googletagmanager.com/gtm.js','script','chrome-extension://ext/stand-ins/gtm.js');at.block('https://www.googletagmanager.com/other.js','script');
   await w.settled();
@@ -389,6 +424,8 @@ test('Fix this site finds the filter behind each block, says it is a best match,
   // Chrome reports what replaced a request itself, so a stand-in is certain.
   assert.deepEqual(by['www.google-analytics.com|script'],[['standin','','',false]]);
   assert.deepEqual(by['www.googletagmanager.com|script'],[['standin','','',false]]);
+  assert.deepEqual(by['json.test|xmlhttprequest'],[['substitute','A filter list','',false]]);assert.ok(!by['site.test|xmlhttprequest']);
+  assert.equal(r.rows.find(x=>x.key==='json.test|xmlhttprequest').count,1);
   assert.ok(r.rows.every(x=>x.named));
   await new Promise(done=>setTimeout(done,400));
   const kept=JSON.stringify([p.kept,p.db.wake,r]);
@@ -414,6 +451,121 @@ test('once the browser stopped the worker, only filters for a whole host are sti
   const fresh=reports(again,1,page,'doc2');
   fresh.commit();fresh.block('https://cdn.plain.test/a/widget-7.js','script');await again.settled();
   assert.deepEqual(named(await again.visit('explain',page))['cdn.plain.test|script'],[['linked','Linked','/widget-*.js$third-party',true]]);
+});
+
+// The order of events in Chrome 145, 159 and 161 for window.open('about:blank')
+// with an address set later: the new tab, a commit of about:blank, then the
+// request, which names the page that made it, and its commit. by: 'page', the
+// 'person' in the address bar, or 'worker' for a site whose own service worker
+// answers, where Chrome reports no request.
+const popups=async()=>{
+  const p=profile(), w=p.start();
+  const start=()=>w.listeners.commit({tabId:1,frameId:0,url:'https://news.test/',documentId:'news'});
+  await w.send('info');start();await w.settled();
+  const go=async(url,worker=w,by='page')=>{
+    const tab={tabId:9,frameId:0,url};
+    p.url=/^http/.test(url)?url:undefined;
+    if(p.url && by!=='worker') worker.listeners.request({...tab,type:'main_frame',...(by==='page'?{initiator:'https://news.test'}:{})});
+    await worker.settled();
+    worker.listeners.commit({...tab,documentId:url,transitionType:'link',transitionQualifiers:by==='person'?['from_address_bar']:[]});await worker.settled();
+  };
+  const open=async(url='about:blank')=>{w.listeners.new({tabId:9,sourceTabId:1,url});await w.settled();await go(url||'about:blank');};
+  return {p,w,go,open};
+};
+test('a pop-up that opens blank and then goes to an ad site closes',async()=>{
+  for(const first of ['about:blank','','about:blank#x','about:blank?x']) for(const by of ['page','worker']) {
+    const {p,w,go,open}=await popups();
+    await open(first);
+    assert.deepEqual(p.removed,[],'blank so far');
+    await go('https://doubleclick.net/',w,by);
+    assert.deepEqual(p.removed,[9],first+' '+by);
+    const {popups:count,rows}=await w.read('https://news.test/');
+    assert.equal(count,1);assert.deepEqual(rows.map(r=>r.key),['doubleclick.net|popup']);
+  }
+});
+test('it closes too when Chrome stopped the worker while it was blank',async()=>{
+  const {p,go,open}=await popups();
+  await open();
+  await new Promise(done=>setTimeout(done,350));
+  const next=p.start();
+  await go('https://doubleclick.net/',next);
+  assert.deepEqual(p.removed,[9]);
+});
+test('a blank pop-up stays when the person goes to an ad site in it',async()=>{
+  const {p,w,go,open}=await popups();
+  await open();await go('https://doubleclick.net/',w,'person');
+  assert.deepEqual(p.removed,[]);
+});
+test('a blank pop-up to a site on the warning list closes, also once Chrome shows the warning page',async()=>{
+  const url='https://malware-site.test/', {p,w,open}=await popups();
+  await open();
+  p.url='chrome-extension://ext/blocked.html#'+url;
+  w.listeners.request({tabId:9,frameId:0,url,type:'main_frame',initiator:'https://news.test'});await w.settled();
+  assert.deepEqual(p.removed,[9]);
+  await open();
+  p.url='chrome-extension://ext/blocked.html#https://other.test/';
+  w.listeners.request({tabId:9,frameId:0,url,type:'main_frame',initiator:'https://news.test'});await w.settled();
+  assert.deepEqual(p.removed,[9],'the warning page of another address');
+});
+test('what is saved about blank pop-ups never comes back once used, closed, too old or damaged',async()=>{
+  const {p,w,go,open}=await popups(), wait=()=>new Promise(done=>setTimeout(done,350));
+  const kept=()=>p.kept.targets.map(([id])=>id);
+  await open();assert.deepEqual(kept(),[9]);
+  await go('https://shop.test/');assert.deepEqual(kept(),[],'used');
+  await wait();assert.deepEqual(kept(),[],'also after the other parts were saved');
+  await go('https://doubleclick.net/',p.start());assert.deepEqual(p.removed,[]);
+  await open();w.listeners.closed(9);await w.settled();assert.deepEqual(kept(),[],'the tab closed');
+  await open();w.listeners.closed(1);await w.settled();assert.deepEqual(kept(),[],'its opener closed');
+  w.listeners.commit({tabId:1,frameId:0,url:'https://news.test/',documentId:'news'});await w.settled();await wait();
+  // Only a complete, fresh record of the same page counts.
+  const good={id:1,docId:'news',until:Date.now()+2000};
+  for(const [targets,closes] of [[[[9,good]],[9]],[[[9,{...good,until:Date.now()-1}]],[]],[[[9,{...good,docId:'other'}]],[]],[[[9,{...good,id:2}]],[]],
+    [[[9,{id:1,docId:'news'}]],[]],[[null,7,[9],[9,null],['9',good]],[]],['x',[]],[{a:1},[]],[null,[]]]) {
+    p.kept.targets=targets;p.removed.length=0;
+    const next=p.start();
+    await go('https://doubleclick.net/',next);
+    assert.deepEqual(p.removed,closes,JSON.stringify(targets));
+  }
+});
+test('a blank pop-up stays when it goes to a normal site, also when that leaves for an ad site later',async()=>{
+  const {p,go,open}=await popups();
+  await open();await go('https://shop.test/');await go('https://doubleclick.net/');
+  assert.deepEqual(p.removed,[]);
+});
+test('a new tab on a page of the same site is followed, and closes when that goes on to an ad site',async()=>{
+  const HOP='https://news.test/hop', AD='https://doubleclick.net/', SHOP='https://shop.test/';
+  // tab.url is the page that shows, and stays so until the next one commits.
+  const start=async(first=HOP)=>{
+    const x=await popups(), {p,w,go,open}=x;
+    p.told=[];await open(first);
+    const ask=async(url,worker=w,initiator='https://news.test')=>{worker.listeners.request({tabId:9,frameId:0,url,type:'main_frame',initiator});await worker.settled();};
+    const touch=async(frameId=0,worker=w)=>{worker.listeners.message({action:'touched'},{id:'ext',frameId,url:HOP,tab:{id:9}},()=>{});await worker.settled();};
+    return {...x,ask,touch};
+  };
+  const closes=async(work,first)=>{const x=await start(first);await work(x);assert.deepEqual(x.p.removed,[9],String(work));};
+  const stays=async(work,first)=>{const x=await start(first);await work(x);assert.deepEqual(x.p.removed,[],String(work));};
+  const x=await start();
+  assert.deepEqual(x.p.told,['9,followed']);
+  await x.ask(AD);
+  const {popups:count,rows}=await x.w.read('https://news.test/');
+  assert.deepEqual([x.p.removed,count,rows.map(r=>r.key)],[[9],1,['doubleclick.net|popup']]);
+  await closes(async({ask})=>{await ask(SHOP);await ask(AD);});
+  await closes(async({go,ask})=>{await go('https://www.news.test/b');await ask(AD);});
+  await closes(async({go,ask})=>{await go(HOP);await ask(AD);},'about:blank');
+  await closes(async({go})=>go(AD,undefined,'worker'));
+  await closes(async({p,ask})=>{await new Promise(done=>setTimeout(done,350));await ask(AD,p.start());});
+  await closes(async({touch,ask})=>{await touch(5);await ask(AD);});
+  await stays(async({touch,ask})=>{await touch();await ask(AD);});
+  await stays(async({go,ask})=>{await go(SHOP);await ask(AD);});
+  await stays(async({ask})=>ask(AD),SHOP);
+  await stays(async({go})=>go(AD,undefined,'person'));
+  await stays(async({w,ask})=>{w.listeners.commit({tabId:1,frameId:0,url:'https://news.test/next',documentId:'next'});await w.settled();await ask(AD);});
+});
+test('a blank pop-up stays when the page that opened it is gone',async()=>{
+  const {p,w,go,open}=await popups();
+  await open();w.listeners.commit({tabId:1,frameId:0,url:'https://news.test/next',documentId:'next'});await w.settled();
+  await go('https://doubleclick.net/');
+  assert.deepEqual(p.removed,[]);
 });
 
 test('a profile shows as the cause only when no list matches, and a trial that didn’t help is remembered',async()=>{
@@ -448,4 +600,88 @@ test('a packaged list is searched without the $badfilter lines of My filters, a 
   assert.deepEqual(by['bundled-ad.test|image'],[['ads','EasyList','||bundled-ad.test^',true]]);
   assert.deepEqual(by['linked-ad.test|image'],[['linked','Linked','||linked-ad.test^',true]]);
   assert.deepEqual(by['gone.test|image'],[]);
+});
+
+test('the manifest asks for exactly these permissions',()=>{
+  const {permissions,host_permissions,optional_permissions,optional_host_permissions}=JSON.parse(text('manifest.json'));
+  assert.deepEqual(permissions,['declarativeNetRequest','storage','unlimitedStorage','alarms','webNavigation','webRequest','scripting']);
+  assert.deepEqual(host_permissions,['<all_urls>']);
+  assert.deepEqual([optional_permissions,optional_host_permissions],[undefined,undefined]);
+});
+test('the worker names its own version, the one in the manifest, and no other one uses its record',async()=>{
+  const {version}=JSON.parse(text('manifest.json'));
+  const p=profile();p.version=version;
+  let w=p.start();
+  assert.equal((await w.send('info')).code,version);assert.deepEqual(await w.send('idle'),{ok:true});
+  await w.settled();await new Promise(done=>setTimeout(done,50));
+  // Scripts from before that saved the record under the new manifest.
+  p.db.filters={lists:{},custom:'',dates:{},off:{},links:{}};
+  p.db.wake={...p.db.wake,version,saved:{...p.db.wake.saved,custom:'||mine.test^'}};delete p.db.wake.filed;
+  p.quit();w=p.start();await w.send('info');
+  assert.equal((await w.send('filters')).custom,'');
+});
+
+test('a frame gets the filters for its own site, once, when hiding is on for the page',async()=>{
+  const p=profile(), w=p.start();
+  p.inserted=[];
+  p.frames={top:{url:'https://news.test/',parentFrameId:-1},player:{url:'https://player.test/',parentFrameId:0,parentDocumentId:'top'},ahead:{url:'https://off.test/',parentFrameId:-1}};
+  assert.ok(!(await w.send('rules',{custom:'news.test##.of-page\nplayer.test##.of-frame\n@@||calm.test^$elemhide'})).error);
+  await w.set('https://off.test/',{mode:'off'});
+  const commit=async d=>{
+    p.inserted.length=0;
+    w.listeners.commit({tabId:9,documentLifecycle:'active',...d});
+    await w.settled();
+    return p.inserted.map(o=>o.css).join('\n');
+  };
+  const page=url=>commit({frameId:0,parentFrameId:-1,url,documentId:'top'});
+  const frame=(url,extra)=>commit({frameId:7,parentFrameId:0,parentDocumentId:'top',documentId:'d',url,...extra});
+  await page('https://news.test/');
+  const other=await frame('https://player.test/embed');
+  assert.ok(other.includes('.of-frame') && !other.includes('.of-page') && other.includes('.ad-banner'));
+  assert.equal(p.inserted.at(-1).css,'.ad-banner{display:none!important}');
+  assert.ok(p.inserted.length===2 && p.inserted.every(o=>o.origin==='USER' && o.target.documentIds[0]==='d' && !o.target.frameIds));
+  for(const url of ['about:blank','about:srcdoc','blob:https://news.test/1','data:text/html,x']) assert.ok((await frame(url)).includes('.of-page'),url);
+  assert.ok((await frame('about:srcdoc',{parentFrameId:7,parentDocumentId:'player'})).includes('.of-frame'),'inside a frame of another site');
+  for(const url of ['https://calm.test/','chrome-error://chromewebdata/']) assert.equal(await frame(url),'',url);
+  // A page that Chrome loads ahead has its own site, whatever the tab shows.
+  assert.equal(await frame('https://player.test/',{documentLifecycle:'prerender',parentDocumentId:'ahead'}),'');
+  assert.equal(await commit({frameId:12,parentFrameId:-1,documentLifecycle:'prerender',documentId:'ahead',url:'https://news.test/'}),'','the page itself waits for the visit');
+  await page('https://off.test/');
+  assert.equal(await frame('https://player.test/'),'');
+  assert.ok((await frame('https://player.test/',{documentLifecycle:'prerender'})).includes('.of-frame'));
+  await page('https://news.test/');
+  await w.send('flag',{key:'cosmetic',value:false});
+  assert.equal(await frame('https://player.test/'),'');
+});
+
+test('Settings that opened with the browser hears when the rules are ready',async()=>{
+  const p=profile();p.db.filters=downloaded('||mine.test^');
+  let w=p.start();await w.send('info');await w.settled();
+  const {used}=(await w.send('info')).rules;
+  assert.ok(used>0);
+  p.quit();p.said=[];
+  w=p.start();
+  const early=(await w.send('info')).rules.used;
+  await w.settled();
+  assert.equal((await w.send('info')).rules.used,used);
+  assert.deepEqual(p.said,['config','filters'],early+' rules at first');
+  // Later workers of the same browser session know it already.
+  p.said=[];w=p.start();
+  assert.equal((await w.send('info')).rules.used,used);await w.settled();assert.deepEqual(p.said,[]);
+});
+
+test('after an update the counts of each list are made again, with what this version can use',async()=>{
+  const p=profile();p.db.filters=downloaded('||mine.test^\n||also-mine.test^');
+  let w=p.start();await w.send('info');await w.settled();
+  // As a version left them that could use fewer filters.
+  const old={network:0,cosmetic:0,duplicates:0,skipped:2,examples:['||mine.test^']};
+  p.db.listStats={EasyList:old,Personal:old};
+  p.quit();p.version='2.0';w=p.start();
+  for(const again of [false,true]) {
+    if(again) {p.quit();w=p.start();}
+    const {stats}=await w.send('filters');
+    assert.deepEqual([stats.Personal.network,stats.Personal.skipped,stats.Personal.examples],[2,0,[]],again?'after a restart':'');
+    assert.ok(stats.EasyList.network>100 && stats.EasyList.cosmetic===1 && !stats.EasyList.skipped,JSON.stringify(stats.EasyList));
+    await w.settled();
+  }
 });

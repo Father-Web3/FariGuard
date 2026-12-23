@@ -33,7 +33,7 @@ function start({db={},broken={read:false,write:false}}={}) {
       const path=u.pathname.slice(1);
       return {text:async()=>builtIn[path]??fs.readFileSync('extension/'+path,'utf8')};
     }});
-  for(const name of ['syntax','layout','rules','dns','feeds','cosmetics','background'])
+  for(const name of ['syntax','layout','scriptlets','rules','dns','feeds','backup','cosmetics','page-fixes','fixes','background'])
     vm.runInContext(fs.readFileSync('extension/'+name+'.js','utf8'),context);
   const send=(action,extra={})=>listeners.message({action,...extra},{url:'moz-extension://test/settings.html'});
   const blocks=host=>!!listeners.filter({tabId:1,url:'https://'+host+'/x.js',type:'script',thirdParty:true,documentUrl:'https://news.test/'})?.cancel;

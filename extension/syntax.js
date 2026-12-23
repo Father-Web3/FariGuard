@@ -58,25 +58,25 @@ const FilterSyntax = (() => {
       get unknown() { return unknown; },
       directive(line) {
         if (/^!#if\b/.test(line)) {
-          if (stack.length>=16) throw Error('Filter conditions are nested too deeply');
+          if (stack.length>=16) throw Error('Too many !#if lines inside one another');
           const value=condition(line.slice(4));
           stack.push({parent:active,unknown,value,alternate:false});
           unknown=unknown || (active && value===undefined);
           active=active && value===true;
         } else if (/^!#else\b/.test(line)) {
           const frame=stack.at(-1);
-          if (line!=='!#else' || !frame || frame.alternate) throw Error('Invalid filter else');
+          if (line!=='!#else' || !frame || frame.alternate) throw Error('An !#else line is in the wrong place. It goes between !#if and !#endif');
           frame.alternate=true;
           active=frame.parent && frame.value===false;
         } else if (/^!#endif\b/.test(line)) {
-          if (line!=='!#endif' || !stack.length) throw Error('Invalid filter endif');
+          if (line!=='!#endif' || !stack.length) throw Error('An !#endif line has no !#if before it');
           const frame=stack.pop();
           active=frame.parent;
           unknown=frame.unknown;
-        } else if (/^!#(?:elif|elseif)\b/.test(line)) throw Error('Unsupported conditional directive');
+        } else if (/^!#(?:elif|elseif)\b/.test(line)) throw Error('Fari Guard can’t read !#elif lines. Use !#else and another !#if');
       },
       finish() {
-        if (stack.length) throw Error('Unclosed filter condition');
+        if (stack.length) throw Error('An !#if line has no !#endif after it');
       }
     };
   }
@@ -213,6 +213,8 @@ const FilterSyntax = (() => {
     const label=key.slice(0,-2);
     return host.slice(label.lastIndexOf('.')+1);
   }
-  return {branches,condition,pattern,installSuffixes,entity,registrable,get ready(){return !!suffixRules;}};
+  // Whether a name is itself a public suffix, such as com or co.uk.
+  const known=host=>!!suffixRules?.has(host);
+  return {branches,condition,pattern,installSuffixes,entity,registrable,known,get ready(){return !!suffixRules;}};
 })();
 if (typeof module!=='undefined') module.exports=FilterSyntax;

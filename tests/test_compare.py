@@ -1,4 +1,4 @@
-"""Offline checks for the Stage 4 comparison report. No browser or network."""
+"""Offline checks for compare.py: which pages count, and the report. No browser or network."""
 import json
 import tempfile
 from pathlib import Path
@@ -30,7 +30,25 @@ def write(folder, name, text):
     return path
 
 
+def page_checks():
+    sites = compare.corpus()
+    assert len(sites) >= 500 and compare.select(50)[0][1] == compare.SITES[0]
+    page = dict(state='visible', host='paper.test', status=200, challenge=False, marker=True, links=28, content=True, dom=180)
+    # A page that plain Firefox didn't load says nothing about a blocker.
+    for changes in [dict(status=403), dict(status=0), dict(challenge=True), dict(marker=False, links=2, content=False)]:
+        state = compare.classify('paper.test', 'paper.test', dict(page, **changes))
+        assert compare.verdict(dict(page, state=state), page) == 'inconclusive', changes
+    assert compare.classify('paper.test', 'paper.test.bad', page) == 'redirect'
+    assert compare.classify('paper.test', 'www.paper.test', page) == 'visible'
+    for sample, after in [(None, 'paper.test'), (page, 'other.test')]:
+        assert compare.observation('paper.test', 'paper.test', sample, after) == {'state': 'navigation-changed'}
+    assert compare.verdict(page, page) == 'pass'
+    for changes in [dict(marker=False), dict(links=2), dict(host='www.paper.test'), dict(state='timeout')]:
+        assert compare.verdict(page, dict(page, **changes)) == 'review', changes
+
+
 def main():
+    page_checks()
     good = {'control': row(10, 4), 'fari': row(2, 1), 'ubo': row(1, 1)}
     entries = [line(f's{i}.test', good) for i in range(12)]
     # FariGuard lost most links here, so it is a page to review, not a paired site.
@@ -83,7 +101,7 @@ def main():
         small = write(folder, 'compare-2.log', build_log(entries[:3]))
         text, ok = compare.report([small])
         assert not ok and 'Insufficient sample' in text
-    print('Stage 4 report checks passed')
+    print('Comparison checks passed')
 
 
 if __name__ == '__main__':

@@ -1,5 +1,6 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fari Guard</title><link rel="icon" type="image/svg+xml" href="toolbar.svg"><link rel="stylesheet" href="style.css"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fari Guard</title><link rel="icon" type="image/svg+xml" href="toolbar.svg"><link rel="stylesheet" href="style.css">
+<script src="lang.js" defer blocking="render"></script><script src="popup.js" defer blocking="render"></script><script src="causes.js" defer></script></head>
 <body class="panel">
 <svg width="0" height="0" aria-hidden="true" style="position:absolute">
 <defs><clipPath id="shieldClip"><path d="M10 1.6 16.6 4.2V9.4C16.6 13.6 13.9 16.7 10 18.4 6.1 16.7 3.4 13.6 3.4 9.4V4.2Z"/></clipPath></defs>
@@ -20,7 +21,7 @@
 </div>
 </div>
 <p id="privateNote" class="note" hidden>Private window: Fari Guard blocks here too and keeps nothing after you close it. Site changes can only be saved from a normal window.</p>
-<nav class="tabs" role="tablist"><button id="protect" role="tab" aria-pressed="true">Protection</button><button id="repair" role="tab" aria-pressed="false">Fix this site</button></nav>
+<nav class="tabs" role="tablist"><button id="protect" role="tab" aria-selected="true">Protection</button><button id="repair" role="tab" aria-selected="false">Fix this site</button></nav>
 <div id="protection">
 <h2 id="modeLabel" class="label">Site profile</h2>
 <div id="modes" class="modes" role="radiogroup" aria-labelledby="modeLabel">
@@ -44,8 +45,9 @@
 <p class="hint">Try one blocked request type at a time. This reloads the page and may let a tracker connect.</p>
 <div id="rows"></div>
 <div id="saved"></div>
+<button id="report" class="quiet">Report a problem</button><div id="reportBox"></div>
 </div>
 <footer id="list"></footer>
 </section>
 </main>
-<script src="lang.js"></script><script src="causes.js"></script><script src="popup.js"></script></body></html>
+</body></html>

@@ -67,11 +67,12 @@ const Explain=(()=>{
   // for one can't have made the other.
   // Of several that rank the same, the one for the longest host name wins, as
   // on Firefox: it says the most.
-  const length=r=>!r.host || r.glob?0:r.host.endsWith('.*')?1:1+r.host.length;
-  const index=(filters,fits,ordered=[...filters].sort((a,b)=>length(b)-length(a)))=>({match(d,site,host) {
+  const length=r=>r.host?.length||0;
+  const index=(filters,{asked,fits},ordered=[...filters].sort((a,b)=>length(b)-length(a)))=>({match(d,site,host) {
+    const ctx=asked(d,d.from||site,host);
     let best=null;
     for(const rule of ordered) if(!(best?.priority>=rule.priority) && (rule.allow || !!rule.substitute===!!d.replaced) &&
-      (d.known || hostOnly(rule)) && fits(rule,d,d.from||site,host)) best=rule;
+      (d.known || hostOnly(rule)) && fits(rule,ctx)) best=rule;
     return best;
   }});
   return {pick,index};
