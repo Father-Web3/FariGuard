@@ -28,16 +28,24 @@ const difference=(now,next)=>{
   const before=new Set(now), after=new Set(next);
   return {added:[...after].filter(x=>!before.has(x)),removed:[...before].filter(x=>!after.has(x))};
 };
+// Request types by the names the popup has for them. A file can come from the
+// other build, so these are the types of both.
+const typeNames={script:'Scripts',sub_frame:'Frames',image:'Images',media:'Media',font:'Fonts',
+  xmlhttprequest:'API calls',websocket:'WebSockets',beacon:'Beacons',ping:'Pings',object:'Plug-ins',main_frame:'Page visits',popup:'Popups',redirect:'Redirects',
+  stylesheet:'Stylesheets',csp_report:'Error reports',webtransport:'WebTransport',webbundle:'Bundles',other:'Other requests'};
+const typeName=type=>t(typeNames[type]||type);
 const profileName=mode=>t(profiles[mode]);
 // The sites and families of a configuration, their exceptions and hidden items.
 const kinds={
   profiles:c=>[...Object.entries(c.sites).filter(([,p])=>p.mode).map(([site,p])=>describe(site,p)),
     ...Object.entries(c.families).map(([name,p])=>describe(t('{domain} and subdomains',{domain:name}),p))],
-  exceptions:c=>Object.entries(c.sites).flatMap(([site,p])=>Object.entries(p.rules||{}).map(([key,value])=>
-    site+' · '+t(value==='allow'?'Allow':'Block')+' · '+key.replace('|',' · '))),
+  exceptions:c=>Object.entries(c.sites).flatMap(([site,p])=>Object.entries(p.rules||{}).map(([key,value])=>{
+    const [host,type]=key.split('|');
+    return site+' · '+t(value==='allow'?'Allow':'Block')+' · '+host+' · '+typeName(type);
+  })),
   hidden:c=>Object.entries(c.hidden).flatMap(([site,list])=>list.map(selector=>site+' · '+readable(selector)))
 };
-const describe=(name,{mode,types=[],clean})=>[name,profileName(mode),...(mode==='custom'?types:[]),...(clean?[t('Clean tracking parameters from links')]:[])].join(' · ');
+const describe=(name,{mode,types=[],clean})=>[name,profileName(mode),...(mode==='custom'?types.map(typeName):[]),...(clean?[t('Clean tracking parameters from links')]:[])].join(' · ');
 const lineList=text=>text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
 // What the settings file changes, each switch by its own name. What takes away
 // protection, or asks another site for a list, comes first.

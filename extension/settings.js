@@ -237,7 +237,8 @@ const using=(name,work)=>part(name).then(work).catch(e=>note(Lang.said(e.message
 $('export').onclick=()=>using('restore.js',()=>exportFile());
 $('import').onclick=()=>$('file').click();
 $('file').onchange=()=>using('restore.js',()=>openFile());
-$('problem').onclick=()=>using('report.js',()=>Report.show($('reportBox')));
+let reportWords;
+$('problem').onclick=()=>using('report.js',async()=>{reportWords=await Report.show($('reportBox'));});
 
 // ---------- Filter lists ----------
 function el(tag,label,parent) {
@@ -449,6 +450,7 @@ function words() {
   if(allowedInPrivate!==undefined) showPrivate();
   if(answered) apply(answered,'follow');
   if(last) render(last);
+  reportWords?.();
 }
 $('language').onchange=async()=>{
   const next=$('language').value;

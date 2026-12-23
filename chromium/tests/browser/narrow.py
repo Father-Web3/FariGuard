@@ -43,6 +43,10 @@ while(walk.nextNode()) {
 if(doc.documentElement.scrollWidth>doc.documentElement.clientWidth+1) found.add('the page scrolls sideways');
 return [...found];'''
 
+# Where the heading of each section is.
+TOPS = """[...view.document.querySelectorAll('.pane')].map(p=>{view.location.hash=p.dataset.pane;view.show();
+  return Math.round(p.querySelector('h1').getBoundingClientRect().top+view.scrollY);})"""
+
 
 def judge(width, page, cut):
     check(not cut, f'{page} at {width} px: nothing is cut off in any language' + ''.join(f'\n     {code}: {"; ".join(what)}' for code, what in cut.items()))
@@ -64,6 +68,9 @@ with Chrome(pages, storage=storage) as chrome:
             page = chrome.open('settings.html#lists')
             page.set_viewport_size({'width': width, 'height': 740})
             assert chrome.until(lambda: page.evaluate("document.querySelectorAll('#sources .list').length>5 && !document.getElementById('save').disabled")), 'Settings is not ready'
+            if code == 'en':
+                tops = page.evaluate('()=>{const view=window;return %s;}' % TOPS)
+                check(len(set(tops)) == 1, f'the sections of Settings start at the same height at {width} px ({tops})')
             for pane in PANES:
                 look('Settings', page, 'view.location.hash="%s";view.document.querySelectorAll(\'details\').forEach(d=>{d.open=true;});await new Promise(done=>setTimeout(done,60));' % pane + MORE.get(pane, ''))
             page.close()

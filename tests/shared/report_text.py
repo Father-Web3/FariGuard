@@ -2,6 +2,8 @@
 run(js) in the popup for the page at PAGE, settings(js) in Settings, stored()
 what storage.local holds, and hits, every address that was asked for. GitHub is
 the test's own server here."""
+import json
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 SITE, PAGE = 'www.myvideo.ge', 'https://www.myvideo.ge/films/one?token=abc#part'
@@ -40,3 +42,13 @@ def judge(check, name, run, settings, stored, hits, until):
     check(name in text and 'Blocked' not in text and 'Profile' not in text and not asked(), 'Settings has a report without a page')
     settings("setTimeout(()=>{%s},50)" % OPEN)
     check(bool(until(asked)), 'and opens it the same way')
+    # Another language, while the report is open. Not from English: what the page
+    # shows at its first change is translated with the page itself.
+    ka = json.loads((Path(__file__).resolve().parents[2] / 'extension/language-ka.json').read_text())
+    choose = ("const menu=document.getElementById('language');menu.value='%s';menu.dispatchEvent(new Event('change'));"
+              "for(let i=0;i<100 && document.documentElement.lang!=='%s';i++) await new Promise(done=>setTimeout(done,30));await new Promise(done=>setTimeout(done,100));")
+    settings(choose % ('de', 'de'))
+    settings("document.getElementById('problem').click();await new Promise(done=>setTimeout(done,500));" + READ)
+    said = settings(choose % ('ka', 'ka') + "const box=document.getElementById('reportBox');return [box.querySelector('p').textContent,box.querySelector('button').textContent,box.querySelector('pre').textContent];")
+    check(said == [ka['This text opens as a new report on GitHub. GitHub gets it when the page opens, and it is public once you submit it there.'], ka['Open on GitHub'], text],
+          f'an open report follows the language of Settings, and its text stays ({said[1]})')

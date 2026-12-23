@@ -60,7 +60,7 @@ def judge(check, run, stored, web, hits, break_storage, again):
     missing = [w for w in wanted if w not in found['lines']]
     check(not missing, 'the review shows every part of the file' + (f' (not {missing})' if missing else ''))
     check(found['red'] == 4 and found['lines'][:4] == wanted[:4], 'what takes away protection, and new addresses, come first')
-    check(all(x in found['more'] for x in ('+ ads.example.org', 'example.com', 'cdn.example.net · script', '#side', '+ @@||fine.example.org^$document', '+ German', '− EasyPrivacy')), 'every single change can be opened')
+    check(all(x in found['more'] for x in ('+ ads.example.org', 'example.com', 'news.example.org · Custom profile · Scripts · Fonts', 'cdn.example.net · Scripts', '#side', '+ @@||fine.example.org^$document', '+ German', '− EasyPrivacy')), 'every single change can be opened')
     check(settings() == before and len(hits) == asked, 'nothing is saved or downloaded before Save settings')
     press(1)
     check(settings() == before and run("return document.getElementById('block').value") == '', 'Discard leaves everything as it was')

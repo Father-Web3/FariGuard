@@ -83,23 +83,33 @@ const Report=(()=>{
       links:r.enabled.filter(n=>!labels.has(n)).length,known:[...labels.values()]};
   };
   // Draws the report into a box. page: what the popup knows about the tab.
+  // Answers with a function that writes the words around it again, for another
+  // language.
   async function show(box,page) {
     const about={...await load(),page}, t=Lang.t, add=(tag,text='',parent=box)=>{const e=document.createElement(tag);e.textContent=text;parent.append(e);return e;};
     box.replaceChildren();box.className='report';
-    add('p',t('This text opens as a new report on GitHub. GitHub gets it when the page opens, and it is public once you submit it there.'));
+    const intro=add('p');
     let tick;
     if(page) {
       const line=add('label');line.className='check';
       tick=document.createElement('input');tick.type='checkbox';
-      line.append(tick,t('Add the address of this page'));
+      line.append(tick,'');
     }
-    const text=add('pre'), open=add('button',t('Open on GitHub'));
+    const text=add('pre'), open=add('button');
+    // The words around the report. Its own text and the tick stay as they are.
+    const words=()=>{
+      intro.textContent=t('This text opens as a new report on GitHub. GitHub gets it when the page opens, and it is public once you submit it there.');
+      if(tick) tick.nextSibling.data=t('Add the address of this page');
+      open.textContent=t('Open on GitHub');
+    };
+    words();
     text.tabIndex=0;open.className='primary';
     const draw=()=>{const r=make(about,!!tick?.checked);text.textContent=r.title+'\n\n'+r.text;return r;};
     if(tick) tick.onchange=draw;
     draw();
     open.onclick=async()=>{await browser.tabs.create({url:draw().url});if(page) window.close();};
     box.scrollIntoView({block:'nearest'});
+    return words;
   }
   return {make,show,namesSite,LIMIT};
 })();

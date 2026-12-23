@@ -20,7 +20,7 @@ The build writes `chromium/dist/unpacked/`. To install it, open `chrome://extens
 The Chromium build is separate from the Firefox build. Everything is in `chromium/`, plus its workflow and what it shares with Firefox: the test cases (`tests/shared/`), the release workflow, and `update_lists.py`, which writes the same built-in lists to both builds. The Chromium source began as a copy of `extension/`. To see every line that differs from the Firefox files, most of them in the service worker, run this from the repository root:
 
 ```sh
-for f in background.js blocked.html blocked.js engine.js feeds.js manifest.json popup.html popup.js rules.js settings.html settings.js stand-ins.js style.css syntax.js; do
+for f in background.js blocked.html blocked.js engine.js feeds.js fixes.js manifest.json popup.html popup.js rules.js settings.html settings.js stand-ins.js style.css syntax.js; do
   git diff --no-index extension/$f chromium/src/$f
 done
 ```
@@ -37,8 +37,8 @@ done
 | `settings.html`, `settings.js` | The rule-budget line, Chrome wording. DNS-alias and redirect switches removed. |
 | `rules.js` | An `onRule` callback in `compile`, one index over several parts (`join`), a check of one filter alone (`fits`). |
 | `stand-ins.js` | `source(key)` writes each stand-in as a file. |
-| `popup.*`, `style.css` | Best matches, inherited profiles and their one style, the shim script tag. |
-| `engine.js`, `syntax.js`, `blocked.*` | Small changes: an export, `env_chromium`, prepared suffixes, how the warning page reads the address. |
+| `popup.*`, `style.css` | Best matches, inherited profiles and their one style, the `opening.js` tag. |
+| `engine.js`, `syntax.js`, `blocked.*` | Small changes: an export, `env_chromium`, prepared suffixes, the `compat.js` tag and how the warning page reads the address. |
 | `manifest.json` | Manifest V3. |
 | `backup.js`, `causes.js`, `content.js`, `cosmetics.js`, `lang.js`, `layout.js`, `page-fixes.js`, `report.js`, `restore.js`, `scriptlets.js`, `welcome.js`, `language-*.json`, lists | Identical to Firefox. `dns.js` isn't included. |
 
