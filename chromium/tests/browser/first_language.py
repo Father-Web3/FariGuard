@@ -10,8 +10,8 @@ PRESS = "document.querySelectorAll('#offer button')[%d].click();await new Promis
 KA = ['გსურთ Fari Guard ქართულად?', 'Show Fari Guard in this language?', 'ქართული', 'English']
 
 
-def start(languages, storage=None):
-    return Chrome({'news.test/': '<title>News</title>'}, storage=storage, args=['--accept-lang=' + languages])
+def start(languages, storage=None, change=None):
+    return Chrome({'news.test/': '<title>News</title>'}, storage=storage, change=change, args=['--accept-lang=' + languages])
 
 
 def popup(chrome, js):
@@ -27,9 +27,7 @@ def popup(chrome, js):
 
 
 def begin(chrome):
-    # The kit's own page opened in the same instant as the installation.
     chrome.until(lambda: chrome.ask("return (await chrome.storage.local.get('offer')).offer"))
-    chrome.ask("localStorage.removeItem('language')")
     chrome.news = chrome.tab('http://news.test/')
 
 
@@ -70,4 +68,12 @@ for languages, name in (('en-US,ka', 'an English browser'), ('sv-SE', 'a languag
 with start('ka', {'config': {'autoDefault': True, 'fonts': True}}) as chrome:
     found = look(settings_page(chrome))
     check(not found['offer'] and found['lang'] == 'en', 'someone who has used Fari Guard before isn’t asked')
+# The popup or Settings can open before the worker has started for the first time,
+# as the kit's own page does.
+SLOW = lambda name, text: text.replace('const ready=(async()=>{', 'const ready=(async()=>{await new Promise(done=>setTimeout(done,3000));', 1) if name == 'background.js' else text
+with start('ka', change=SLOW) as chrome:
+    offered = chrome.until(lambda: chrome.ask("return !!document.getElementById('offer')"), 8)
+    kept = chrome.ask("return localStorage.getItem('language')")
+    check(offered and not kept, f'Settings that opened before anything was saved asks too: {offered} {kept}')
+    check(look(settings_page(chrome))['offer'] == KA, 'and so does the next page')
 finish()
