@@ -20,7 +20,7 @@ The Firefox changelog is in [CHANGELOG.md](../CHANGELOG.md) at the top of the re
 
 - **Lists follow their publisher again.** A copy with a date in the future, or one that was far too long, no longer keeps the right copies after it out. If a publisher goes back to an earlier version, Fari Guard follows about a day later.
 - **A failed daily check is tried again the same day**, after 1, 2 and 4 hours, and only for the lists that failed. Before, the next try came a day later.
-- **Your exceptions open sites with a warning.** `@@||example.com^$document` in My filters opens a site that Fari List or the malware list names, and `@@||example.com^` lets its files load on other pages. The warning page is for single sites, never for a whole ending such as com.ge or a very well-known site.
+- **Your exceptions open sites with a warning.** `@@||example.com^$document` in My filters opens a site that Fari List or the malware list names, and `@@||example.com^` lets its files load on other pages. The warning page is for single sites, never for a whole ending such as com.ge or a very well-known site, with its www. and sign-in addresses.
 - **Filters with a `*` in the site name** work as written: `||site.com*/file` in every folder, and `||name.*/path` with any ending and port. 68 built-in filters that did nothing now work.
 - **Pop-ups to addresses that end in a lone `?`** are matched as they are, so filters that end in `?` or `|` decide the same in both builds.
 - **Long lists stay fast.** Filters without a clear part to look for are matched much faster, and there is now a limit on how many slow ones a list can have, far above what real lists use. Each list is counted on its own.
@@ -32,6 +32,9 @@ The Firefox changelog is in [CHANGELOG.md](../CHANGELOG.md) at the top of the re
 - **Messages.** Fari Guard says when a language can't be saved, an item can't be hidden or the malware list can't be downloaded. Connection errors and messages about filter conditions are now in all 12 languages.
 - **Languages.** Corrected texts in Georgian, Russian and Ukrainian. When you change the language quickly or in two tabs, the last choice stays, and so does text you haven't saved.
 - **Popup and phones.** The profiles stand in three columns on computers again, so the popup rarely scrolls. On phones, the list search hint is no longer cut off.
+- **Text filters and the hide tool** go on working when a page makes its own events.
+- **Empty frames.** A frame that a filter answers with an empty page now shows one, not an error page.
+- **The popup's state** is no longer cut off when protection was turned off for the site above.
 - **The same lists in both builds.** Both now come with the same copies of EasyList and EasyPrivacy.
 
 ## 0.6.0 · December 22, 2026
