@@ -5,6 +5,7 @@ Each case has an opener page of its own, clicked once, and an ad address of its
 own, so they all run in one browser. NOTE lines only say what happens.
 """
 import time
+import sys
 
 from selenium.common.exceptions import TimeoutException, WebDriverException
 from selenium.webdriver.common.action_chains import ActionChains
@@ -185,7 +186,7 @@ with Fox(PAGES, storage=SETTINGS, prefs=PREFS) as fox:
     # Signing in: blank first, then the service, then back.
     _, _, signing = openers.click("addEventListener('message',e=>{window.got=e.data});const w=window.open('about:blank','_blank','width=500,height=600');"
                                   "setTimeout(()=>{w.location='https://accounts.test/authorize'},30)")
-    by_hand = {'a middle click': openers.click('', act=middle), 'a click with Command': openers.click('', act=held(Keys.COMMAND)), 'a click with Shift': openers.click('', act=held(Keys.SHIFT))}
+    by_hand = {'a middle click': openers.click('', act=middle), 'a click with Command, or Ctrl': openers.click('', act=held(Keys.COMMAND if sys.platform == 'darwin' else Keys.CONTROL)), 'a click with Shift': openers.click('', act=held(Keys.SHIFT))}
     blanks, straight, stays, undecided = (openers.run(cases) for cases in (OPENS_BLANK, STRAIGHT, STAYS, UNDECIDED))
     own_first = openers.run(OWN_FIRST)
     ended = time.time() + 7.5
