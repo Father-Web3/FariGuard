@@ -63,3 +63,14 @@ test('rules are shared only by selectors that no browser refuses',()=>{
   assert.equal(shared.flat().filter(s=>s.startsWith('.box-')).length,1200);
   assert.equal(new Set(shared.flat()).size,shared.flat().length);
 });
+
+test('a frame gets what is in it, and together with the rest nothing is lost',()=>{
+  const other=['a.tagged','#one.two','.lead > .in','.esc\\:aped','.p, .q','[data-ad]','.val[title="a,b"]','div[id^="x"]'];
+  const index=Filters.compile({A:['##.box','##.not-here',...other.map(s=>'##'+s),'shown.test#@#.box','shown.test#@#a.tagged','@@||nogeneric.test^$generichide'].join('\n')});
+  const light=site=>Cosmetics.light(index.styles(site)), rest=light('a.test').rest.split('\n');
+  for(const s of ['.esc\\:aped','.p, .q','[data-ad]','.val[title="a,b"]','div[id^="x"]']) assert.ok(rest.includes(s+'{display:none!important}'),s);
+  const names=['.box','.tagged','#one','.lead','.esc','.val','.nothing','.x{}*','.val[title="a,b"]'];
+  assert.deepEqual(light('a.test').pick(names).split('\n').sort(),['.box','a.tagged','#one.two','.lead > .in'].map(s=>s+'{display:none!important}').sort());
+  assert.ok(!/\.box|tagged/.test(light('shown.test').pick(names)));
+  assert.equal(light('nogeneric.test'),null);
+});

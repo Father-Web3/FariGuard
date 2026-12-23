@@ -53,15 +53,24 @@ const Cosmetics=(()=>{
     const {entry,shown}=common(extra);
     return shown.size ? sheet([...entry.all].filter(s=>!shown.has(s))) : entry.css;
   }
-  // The same for a frame, where a full copy costs too much. rest: the few
-  // selectors that are more than one class or ID. pick: of the classes and IDs
-  // that are in the frame, a stylesheet for the ones to hide.
+  // The same for a frame, where a full copy costs too much. pick: a
+  // stylesheet for the classes and IDs that are in the frame, those that hide and
+  // those that a longer selector starts with. rest: the few other selectors.
+  const start=/^[a-z]*([.#][a-z_][\w-]*)(?![\w\\-]|[^\x00-\x7f])/i;
   function light(extra) {
     if(extra.skipGeneric) return null;
     const {entry,shown}=common(extra);
-    entry.rest??=[...entry.all].filter(s=>!plain.test(s));
+    if(!entry.rest) {
+      entry.rest=[];entry.longer=new Map();
+      for(const s of entry.all) if(!plain.test(s)) {
+        const name=!s.includes(',') && start.exec(s)?.[1];
+        if(!name) entry.rest.push(s);
+        else if(entry.longer.has(name)) entry.longer.get(name).push(s);
+        else entry.longer.set(name,[s]);
+      }
+    }
     return {rest:sheet(entry.rest.filter(s=>!shown.has(s))),
-      pick:names=>sheet(names.filter(s=>plain.test(s) && entry.all.has(s) && !shown.has(s)))};
+      pick:names=>sheet(names.flatMap(s=>[...plain.test(s) && entry.all.has(s)?[s]:[],...entry.longer.get(s)||[]]).filter(s=>!shown.has(s)))};
   }
   // Runs in a frame: the classes and IDs in it, once it has been read. Reads the
   // first 10,000 elements that have any.
