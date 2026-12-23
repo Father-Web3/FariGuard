@@ -423,6 +423,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     // Settings may be open already, with the counts from before.
     announce('config');announce('filters');
     if(first && recalled) await verify().catch(e=>console.warn('Saved lists not checked',e.message));
+    if(!recalled && !unreadable) await counts().catch(e=>console.warn('Lists not counted',e.message));
   }
   // Puts stored settings and lists to use, at startup and again when storage
   // that failed can be read after all. null means they couldn't be read: the
@@ -1151,18 +1152,31 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     } finally {updating=false;}
   }
   // Rule counts per list, from the build and from the last full compile. Only
-  // Settings shows them.
+  // Settings shows them. made: the version of Fari Guard and its lists that
+  // counted. Another one may use lines of the same texts that this one skips.
+  const maker=()=>VERSION+'/'+packagedId;
   const counts=once(async()=>{
     const [built,{listStats}]=await Promise.all([read('rules/stats.json').then(JSON.parse).catch(()=>({})),db.get('listStats')]);
-    const whole=s=>texts(s?.examples) && ['network','cosmetic','duplicates','skipped'].every(k=>Number.isFinite(s[k]));
-    stats={...built,...Object.fromEntries(Object.entries(plain(listStats)?listStats:{}).filter(([,s])=>whole(s))),...stats};
+    const full=s=>texts(s?.examples) && ['network','cosmetic','duplicates','skipped'].every(k=>Number.isFinite(s[k]));
+    const old=!unreadable && listStats?.made!==maker(), known=old?await recount():listStats;
+    stats={...built,...Object.fromEntries(Object.entries(plain(known)?known:{}).filter(([,s])=>full(s))),...stats};
+    if(old && Object.keys(known).length) await db.set({listStats:{...stats,made:maker()}}).catch(()=>{});
   });
+  // Counts the lists that the build has no counts for: downloaded ones and My filters.
+  async function recount() {
+    const mine=saved.custom && !failures.Personal?['Personal']:[], others=facts.used.filter(([name,f])=>!f.packaged && !failures[name]).map(([name])=>name);
+    if(!mine.length && !others.length) return {};
+    const input=others.length?Feeds.sources(await whole()):{Personal:saved.custom};
+    for(const name of Object.keys(failures)) delete input[name];
+    const {stats}=Filters.compile(input);
+    return Object.fromEntries([...mine,...others].map(name=>[name,stats[name]]));
+  }
   async function keepStats(changed) {
     await counts();
     // Counts of lists that were removed go with them.
     const known=[...(saved.custom?['Personal']:[]),...facts.used.map(([name])=>name),...Object.keys(Feeds.bundled)];
     stats=Object.fromEntries(Object.entries({...stats,...changed}).filter(([name])=>known.includes(name)));
-    await db.set({listStats:stats});
+    await db.set({listStats:{...stats,made:maker()}});
   }
   // Puts changed lists to use only when Chrome took their rules and they are
   // saved. If either fails, the lists and rules from before come back.

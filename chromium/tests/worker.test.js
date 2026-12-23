@@ -573,3 +573,19 @@ test('Settings that opened with the browser hears when the rules are ready',asyn
   p.said=[];w=p.start();
   assert.equal((await w.send('info')).rules.used,used);await w.settled();assert.deepEqual(p.said,[]);
 });
+
+test('after an update the counts of each list are made again, with what this version can use',async()=>{
+  const p=profile();p.db.filters=downloaded('||mine.test^\n||also-mine.test^');
+  let w=p.start();await w.send('info');await w.settled();
+  // As a version left them that could use fewer filters.
+  const old={network:0,cosmetic:0,duplicates:0,skipped:2,examples:['||mine.test^']};
+  p.db.listStats={EasyList:old,Personal:old};
+  p.quit();p.version='2.0';w=p.start();
+  for(const again of [false,true]) {
+    if(again) {p.quit();w=p.start();}
+    const {stats}=await w.send('filters');
+    assert.deepEqual([stats.Personal.network,stats.Personal.skipped,stats.Personal.examples],[2,0,[]],again?'after a restart':'');
+    assert.ok(stats.EasyList.network>100 && stats.EasyList.cosmetic===1 && !stats.EasyList.skipped,JSON.stringify(stats.EasyList));
+    await w.settled();
+  }
+});
