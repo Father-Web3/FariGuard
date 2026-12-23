@@ -9,7 +9,10 @@ const fs=require('fs'), file=process.env.FAKE, s=JSON.parse(fs.readFileSync(file
 const save=()=>fs.writeFileSync(file,JSON.stringify(s)), fail=text=>{console.error('gh: '+text);process.exit(1);};
 if(s.down) fail('Bad gateway (HTTP 502)');
 if(what==='api') {
+  if(/releases\\?/.test(verb)) {for(const [name,r] of Object.entries(s.releases)) if(r.draft && rest.join(' ').includes('"'+name+'"')) console.log(7);process.exit(0);}
   const [,kind,name]=/(releases\\/tags|git\\/ref\\/tags|commits\\/tags)\\/(.+)$/.exec(verb);
+  // As GitHub answers for a tag that isn't there.
+  if(kind==='commits/tags' && !s.tags[name]) fail('No commit found for SHA: tags/'+name+' (HTTP 422)');
   if(kind==='releases/tags' ? s.releases[name]&&!s.releases[name].draft : s.tags[name]) console.log(s.tags[name]||'found'); else fail('Not Found (HTTP 404)');
 } else {
   const name=rest[0], has=flag=>rest.includes(flag), value=flag=>rest[rest.indexOf(flag)+1];
@@ -43,7 +46,7 @@ test('a release gets all its files as a draft and is public afterwards',()=>{
 });
 test('nothing is published over a release or a tag, or when GitHub gives no answer',()=>{
   for(const [state,text] of [[{releases:{'v1.2.3':{draft:false}},tags:{'v1.2.3':'good'}},/already released/],
-    [{tags:{'v1.2.3':'other'}},/already points at other/],[{down:true},/Nothing was published/]]) {
+    [{tags:{'v1.2.3':'other'}},/already points at other/],[{releases:{'v1.2.3':{draft:true}}},/draft/],[{down:true},/Nothing was published/]]) {
     const r=publish(state);
     assert.equal(r.code,1);assert.match(r.text,text);assert.equal(r.calls,'');
   }

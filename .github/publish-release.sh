@@ -21,8 +21,12 @@ lookup() {
   return 2
 }
 # The commit a tag stands for. An annotated tag is an object of its own, so
-# its ref alone doesn't say.
-tagged_commit() { lookup "repos/$GITHUB_REPOSITORY/commits/tags/$tag" .sha; }
+# its ref alone doesn't say. The ref is asked for first: only there does GitHub
+# answer 404 when there is no tag.
+tagged_commit() {
+  lookup "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" .ref >/dev/null || return
+  lookup "repos/$GITHUB_REPOSITORY/commits/tags/$tag" .sha || return 2
+}
 
 state=0; lookup "repos/$GITHUB_REPOSITORY/releases/tags/$tag" .id >/dev/null || state=$?
 case $state in
@@ -31,10 +35,17 @@ case $state in
   *) echo "GitHub didn't say whether $tag is released. Nothing was published." >&2; exit 1 ;;
 esac
 
-state=0; lookup "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" .ref >/dev/null || state=$?
+# A draft from an earlier try has no tag yet and isn't found by its name.
+draft=$(lookup "repos/$GITHUB_REPOSITORY/releases?per_page=100" ".[]|select(.draft and .tag_name==\"$tag\").id") ||
+  { echo "GitHub didn't say whether there is a draft of $tag. Nothing was published." >&2; exit 1; }
+if [ -n "$draft" ]; then
+  echo "There is a draft of $tag from an earlier try. Look at it, delete it and run this again." >&2
+  exit 1
+fi
+
+state=0; commit=$(tagged_commit) || state=$?
 case $state in
   0)
-    commit=$(tagged_commit) || { echo "Can't tell which commit $tag stands for. Nothing was published." >&2; exit 1; }
     if [ "$commit" != "$GITHUB_SHA" ]; then
       echo "$tag already points at $commit, not $GITHUB_SHA. Bump the version." >&2
       exit 1
