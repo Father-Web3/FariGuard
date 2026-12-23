@@ -73,15 +73,22 @@ const Cosmetics=(()=>{
       pick:names=>sheet(names.flatMap(s=>[...plain.test(s) && entry.all.has(s)?[s]:[],...entry.longer.get(s)||[]]).filter(s=>!shown.has(s)))};
   }
   // Runs in a frame: the classes and IDs in it, once it has been read. Reads the
-  // first 10,000 elements that have any.
+  // first 10,000 elements that have any, and up to 5,000 names. Nothing in the
+  // frame decides how long that takes, or stops it.
   function names() {
     const read=()=>{
-      const found=new Set();let left=10000;
+      const found=new Set(), get=Element.prototype.getAttribute, old=document.compatMode==='BackCompat';let left=10000;
+      const add=name=>{
+        if(name.length<2 || name.length>100) return;
+        found.add(name);
+        // Without a doctype, capitals don't count in classes and IDs.
+        if(old) found.add(name.toLowerCase());
+      };
       for(const e of document.querySelectorAll('[class],[id]')) {
         if(!left-- || found.size>5000) break;
-        const id=e.getAttribute('id');
-        if(id) found.add('#'+id);
-        for(const c of e.classList) found.add('.'+c);
+        const id=get.call(e,'id'), classes=get.call(e,'class');
+        if(id) add('#'+id);
+        if(classes) for(const c of classes.slice(0,2000).split(/[ \t\n\f\r]+/)) add('.'+c);
       }
       return [...found];
     };

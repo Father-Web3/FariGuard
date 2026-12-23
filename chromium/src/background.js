@@ -1329,7 +1329,8 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
   // copies: the ones this change replaces or drops, for Feeds.keep.
   async function apply(next,change,counted,{copies,...extra}={}) {
     const before={saved,rules,facts,failures,base,filed,config};
-    const back=()=>{({saved,rules,facts,failures,base,filed,config}=before);compile();};
+    // The settings only when this change set them: they can be saved meanwhile.
+    const back=()=>{({saved,rules,facts,failures,base,filed}=before);if(extra.config) config=before.config;compile();};
     const light=!holdsTexts(next);
     // My filters also goes into the saved filters while those are small.
     // A text that is damaged in storage, so that My filters shows none, stays

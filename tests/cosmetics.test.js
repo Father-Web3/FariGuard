@@ -74,3 +74,20 @@ test('a frame gets what is in it, and together with the rest nothing is lost',()
   assert.ok(!/\.box|tagged/.test(light('shown.test').pick(names)));
   assert.equal(light('nogeneric.test'),null);
 });
+
+test('the look into a frame is short whatever is in it, and nothing in it stops the look',()=>{
+  const look=(list,compatMode='CSS1Compat')=>{
+    global.document={compatMode,readyState:'complete',querySelectorAll:()=>list};
+    global.Element={prototype:{getAttribute(name) {return this.has[name]??null;}}};
+    try {return Cosmetics.names();} finally {delete global.document;delete global.Element;}
+  };
+  const box=(has,own)=>({has,...own});
+  assert.deepEqual(look([box({id:'one',class:' a  b\n'}),box({class:'Ad-Box'})]),['#one','.a','.b','.Ad-Box']);
+  // Fields of a form take the place of what the form itself has.
+  assert.deepEqual(look([box({class:'ad'},{classList:{},getAttribute:{}})]),['.ad']);
+  // Without a doctype, .ad-box also means Ad-Box.
+  assert.deepEqual(look([box({class:'Ad-Box'})],'BackCompat'),['.Ad-Box','.ad-box']);
+  const many='x'.repeat(200)+' '+Array.from({length:300000},(_,i)=>'c'+i).join(' ');
+  const found=look(Array.from({length:20000},()=>box({class:many})));
+  assert.ok(found.length<6000 && found.every(s=>s.length<=100),found.length+' names');
+});
