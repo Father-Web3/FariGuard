@@ -9,6 +9,8 @@
 //   restart()            the browser starts again with the same storage
 //   upgrade(files)       so does a newer Fari Guard with these lists inside
 //   db                   what is in storage
+//   full                 set to a function: true for the keys that can't be saved
+//   stop                 storage takes this many changes more, as when the browser stops
 //   serve                address: text, a status number, or null for no connection
 //   asked, next()        what was downloaded, and when the next alarm is due
 const assert=require('node:assert/strict');
@@ -145,6 +147,63 @@ module.exports=(test,start)=>{
     await t.test('its next version is used at once',()=>{for(const kind of builtIn) assert.equal(inUse(g,kind),'next',kind);});
     await g.upgrade(packaged(now+3*DAY));
     await t.test('a newer built-in copy',()=>{for(const kind of builtIn) assert.equal(inUse(g,kind),'packaged',kind);});
+  });
+
+  test('an update that can’t be saved leaves the newer built-in copy in use, also after a restart',async t=>{
+    const now=Date.now(), text=k=>lists[k].text(now-9*DAY,hostOf(k,'old')), named=builtIn.filter(k=>lists[k].name);
+    const g=await start({now,files:packaged(now-3*DAY),db:{config:{auto:false,autoDefault:true,malware:true},list:text('HaGeZi Light'),malware:text('the malware list'),
+      filters:{custom:'',off:{},links:{},lists:Object.fromEntries(named.map(k=>[lists[k].name,text(k)])),dates:Object.fromEntries(named.map(k=>[lists[k].name,now-9*DAY]))}}});
+    for(const kind of builtIn) assert.equal(inUse(g,kind),'packaged','set up: '+kind);
+    for(const k of builtIn) g.serve[lists[k].url]=lists[k].text(now,hostOf(k,'next'));
+    g.full=keys=>['list','malware','filters'].some(k=>keys.includes(k));
+    assert.match((await g.send('update')).error,/disk full/);await g.send('refreshLists');
+    for(const kind of named) await g.send('fetchList',{name:lists[kind].name});
+    g.full=undefined;
+    await g.upgrade(packaged(now-3*DAY));
+    await each(t,builtIn,kind=>assert.equal(inUse(g,kind),'packaged'));
+    await g.send('update');await g.send('refreshLists');
+    await t.test('and the next update that can be saved is used',()=>{for(const kind of builtIn) assert.equal(inUse(g,kind),'next',kind);});
+  });
+
+  test('Use built-in list, stopped in the middle, leaves no button for a copy that is gone',async()=>{
+    const now=Date.now(), {url,text}=lists['HaGeZi Light'];
+    for(let n=0;n<8;n++) {
+      const g=await start({now,files:packaged(now-3*DAY),db:{config:{auto:false,autoDefault:true}}});
+      for(const [i,copy] of ['one','two'].entries()) {g.serve[url]=text(now+i*60000,hostOf('HaGeZi Light',copy));await g.send('update');}
+      assert.ok((await g.send('info')).earlier.HaGeZi,'set up');
+      g.stop=n;g.send('rollback');
+      for(let i=0;i<50;i++) await new Promise(done=>setImmediate(done));
+      g.stop=undefined;await g.restart();
+      const {earlier}=await g.send('info'), {earlier:again}=await g.send('filters'), after=' after '+n+' changes';
+      assert.equal('HaGeZi' in {...earlier,...again},typeof g.db['earlier:HaGeZi']==='string','the button and its copy'+after);
+      const copy=inUse(g,'HaGeZi Light');
+      assert.ok(['two','packaged'].includes(copy),copy);
+      if(copy==='packaged') {await g.upgrade(packaged(now-3*DAY));assert.equal(inUse(g,'HaGeZi Light'),'packaged','it stays'+after);}
+    }
+  });
+
+  test('after going back, a built-in copy that is newer than the one that was left is not called the older one',async t=>{
+    const now=Date.now(), g=await start({now,files:packaged(now-9*DAY),db:{config:{auto:false,autoDefault:true,malware:true}}});
+    const key=kind=>lists[kind].name||(kind==='HaGeZi Light'?'HaGeZi':'malware'), publish=(ms,copy)=>{for(const k of builtIn) g.serve[lists[k].url]=lists[k].text(ms,hostOf(k,copy));};
+    const update=async()=>{await g.send('update');await g.send('refreshLists');}, earlier=async kind=>({...(await g.send('info')).earlier,...(await g.send('filters')).earlier})[key(kind)];
+    publish(now-8*DAY,'one');await update();publish(now-5*DAY,'two');await update();
+    for(const kind of builtIn) {assert.equal((await g.send('goBack',{name:key(kind)})).error,undefined);assert.equal(inUse(g,kind),'one',kind);}
+    // Newer than the copy in use, and older than the one that was left.
+    await g.upgrade(packaged(now-6*DAY));
+    await t.test('older than the one that was left',async()=>{for(const kind of builtIn) {assert.equal(inUse(g,kind),'packaged',kind);assert.equal((await earlier(kind)).undo,true,kind);}});
+    await update();
+    await t.test('which still isn’t taken again',()=>{for(const kind of builtIn) assert.equal(inUse(g,kind),'packaged',kind);});
+    await g.upgrade(packaged(now-2*DAY,'next'));
+    await each(t,builtIn,async kind=>{
+      assert.equal(inUse(g,kind),'next');
+      const copy=await earlier(kind);
+      assert.ok(copy);assert.equal(copy.undo,undefined);
+      // It is the earlier copy now, and the built-in one can come back.
+      await g.send('goBack',{name:key(kind)});
+      assert.equal(inUse(g,kind),'two');assert.equal((await earlier(kind)).undo,true);
+      await g.send('goBack',{name:key(kind)});
+      assert.equal(inUse(g,kind),'next');
+    });
   });
 
   // ---------- What must stay as it is ----------

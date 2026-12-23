@@ -108,7 +108,7 @@
   function answer(d) {
     const result=filter(d);
     if(d.type!=='main_frame' || d.tabId<0 || result.cancel || result.redirectUrl) return result;
-    const h=Engine.host(d.url), wait=h && fixes.before(d.tabId,h,d.method,scriptsFor(h));
+    const h=Engine.host(d.url), wait=h && fixes.before(d.tabId,h,d.method,scriptsFor(h),d.requestId);
     return wait?wait.then(()=>result):result;
   }
   function source(d,p) {
@@ -424,6 +424,7 @@
     }
     // Built-in lists apply on a fresh install too, before anything is saved.
     if(!recalled) restore(local.filters,local.prepared?.saved?.custom);
+    Feeds.overtaken(checks.earlier,Feeds.inUse(facts,{HaGeZi:pack?.version===own?own:'',malware:danger===packagedDanger?danger.updated:''}));
     compile();
     if(unreadable) {api.alarms.create('recover',{delayInMinutes:1});return;}
     await schedule().catch(e=>console.warn('Daily check not scheduled',e.message));
@@ -489,6 +490,7 @@
     if(to && to!==Engine.host(d.url)) redirects.set(d.tabId,{id:d.requestId,to,until:Date.now()+10000});
   },{urls:['http://*/*','https://*/*'],types:['main_frame']});
   api.webRequest.onErrorOccurred?.addListener(d=>{
+    fixes.failed(d.tabId,d.requestId);
     if(cleaned.get(d.tabId)?.requestId===d.requestId) cleaned.delete(d.tabId);
   },{urls:['http://*/*','https://*/*'],types:['main_frame']});
   api.tabs.onRemoved.addListener(id=>{
@@ -625,7 +627,8 @@
   // one before it is still there. Its next event comes when it has been read.
   const early=(async()=>parseInt((await api.runtime.getBrowserInfo()).version)<153)().catch(()=>false);
   api.webNavigation.onDOMContentLoaded?.addListener(async d=>{
-    if(d.frameId!==0 && d.tabId>=0 && await early) injectFrame(d);
+    if(d.frameId===0) fixes.read(d.tabId);
+    else if(d.tabId>=0 && await early) injectFrame(d);
   });
   api.webNavigation.onCommitted.addListener(d=>{
     if(d.tabId<0) return;
@@ -637,6 +640,7 @@
     }
     if(!s) {pages.delete(d.tabId);tests.delete(d.tabId);badge(d.tabId);}
     else {
+      fixes.shown(d.tabId,s);
       const page=begin(d.tabId,s);
       pageBack(d.tabId,page);
       if(cleaned.get(d.tabId)?.site===s) page.cleaned=1;
@@ -705,6 +709,13 @@
   const notLeft=(name,version)=>{
     if(checks.earlier[name]?.undo && checks.earlier[name].version===version) throw Error('The publisher still has the copy you went back from');
   };
+  // Saves a domain or malware list and the copy it replaced (was). over counts
+  // only once the list itself is saved.
+  async function saveDomains(name,text,was,options) {
+    const domains=name==='HaGeZi', over=Feeds.surpassed(known()[domains?0:1],known());
+    await Feeds.keep(db,checks,x=>db.set({[domains?'list':'malware']:text,...x,checks:{...checks,over:{...checks.over,[name]:over}}}),{[name]:was},options);
+    checks.over[name]=over;
+  }
   async function backDomains(name) {
     writable();
     if(updating) throw Error('Update in progress');
@@ -712,8 +723,8 @@
     try {
       const {text,undo}=await earlierCopy(name), was=await domainCopy(name), domains=name==='HaGeZi';
       const next=domains?Engine.list(text):{...Feeds.readMalware(text),source:'downloaded'};
-      checks.over[name]=Feeds.surpassed(known()[domains?0:1],known());delete checks.refused[name];
-      await Feeds.keep(db,checks,x=>db.set({[domains?'list':'malware']:text,...x}),{[name]:was},{undo:!undo}).catch(unsaved);
+      delete checks.refused[name];
+      await saveDomains(name,text,was,{undo:!undo}).catch(unsaved);
       if(domains) pack=next; else danger=next;
       compile();announce('config');return info();
     } finally {updating=false;}
@@ -724,8 +735,7 @@
     notLeft('malware',next.updated);
     if(!Feeds.takes('malware',next.updated,danger.updated,known(),refused)) return;
     const was=await domainCopy('malware');
-    checks.over.malware=Feeds.surpassed(packagedDanger.updated,known());
-    await Feeds.keep(db,checks,x=>db.set({malware:text,...x}),{malware:was});danger={...next,source:'downloaded'};compile();
+    await saveDomains('malware',text,was);danger={...next,source:'downloaded'};compile();
   }
   // only: just these two lists or one of them. failed gets the names of those
   // that couldn't be downloaded.
@@ -739,7 +749,14 @@
     try {
       // Use built-in list restores the domain list only. The malware list
       // keeps its newer download.
-      if(reset) {await db.remove(['list',Feeds.copyKey('HaGeZi')]);pack=builtIn();for(const map of Object.values(checks)) delete map.HaGeZi;}
+      if(reset) {
+        // Emptied in the same call as what is known about them, so that a browser
+        // that stops halfway leaves no button for a copy that is gone. A full
+        // storage may still be able to remove them.
+        const copy=Feeds.copyKey('HaGeZi'), emptied=await db.set({list:null,[copy]:null,checks:Feeds.without(checks,'HaGeZi')}).then(()=>true,()=>false);
+        await db.remove(['list',copy]).catch(e=>{if(!emptied) throw e;});
+        pack=builtIn();for(const map of Object.values(checks)) delete map.HaGeZi;
+      }
       else {
         // The domain list and the malware list update independently, so one
         // failing never holds back the other. Each is downloaded once.
@@ -752,8 +769,7 @@
           notLeft('HaGeZi',candidate.version);
           if(!Feeds.takes('HaGeZi',candidate.version,pack.version,known(),refused)) throw Error('Older list rejected');
           const was=await domainCopy('HaGeZi');
-          checks.over.HaGeZi=Feeds.surpassed(domainVersion(builtInList),known());
-          await Feeds.keep(db,checks,x=>db.set({list:raw,...x}),{HaGeZi:was}).catch(unsaved);pack=candidate;
+          await saveDomains('HaGeZi',raw,was).catch(unsaved);pack=candidate;
         })().catch(note('HaGeZi'));
         const malware=config.malware && only.includes('malware')?refreshMalware(refused).catch(note('malware')).catch(e=>{console.warn('Malware list unchanged',e.message);unchanged=e.message;}):null;
         const [result]=await Promise.allSettled([domains,malware]);

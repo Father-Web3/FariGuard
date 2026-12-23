@@ -279,3 +279,29 @@ test('nothing the page replaces later is used, and nothing is handed to it',()=>
     assert.ok(context);
   });
 });
+const web=`class XMLHttpRequest extends EventTarget {
+    open(method,url) {this.asked=url;this.state=1;} send() {this.state=4;this.sent=(this.sent||0)+1;queueMicrotask(()=>this.dispatchEvent(new Event('load')));}
+    get readyState() {return this.state;} get status() {return 201;} get responseText() {return 'real '+this.asked;} get response() {return this.responseText;}
+  }globalThis.XMLHttpRequest=XMLHttpRequest;globalThis.open=()=>'opened';globalThis.fetch=async()=>'asked';document.baseURI='https://news.test/';`;
+test('a request object that got an answer is as before for its next request',async()=>{
+  const {run,js}=world({ProgressEvent:Event,queueMicrotask});
+  js(web);run('page',['answer','xhr',{url:{any:[[false,false,['ads'],[]]]}},'','']);
+  const said=await js(`(async()=>{
+    const x=new XMLHttpRequest(), said=[], go=url=>new Promise(done=>{x.onload=done;x.addEventListener('load',done,{once:true});x.open('GET',url);said.push(x.readyState);x.send();}).then(()=>said.push(x.status+' '+x.responseText));
+    await go('/ads.json');await go('/real.json');await go('/ads.json');await go('/more.json');
+    // Used again before the answer came.
+    x.open('GET','/ads.json');x.send();await go('/last.json');await new Promise(done=>setTimeout(done,20));said.push(x.responseText);
+    return said.join();
+  })()`);
+  assert.equal(said,'1,200 ,1,201 real /real.json,1,200 ,1,201 real /more.json,1,201 real /last.json,real /last.json');
+});
+test('filters for one browser function all count, and one that stops scripts there keeps no other from starting',async()=>{
+  const ads={any:[[false,false,['adwall'],[]]]}, {run,js,context}=world({ProgressEvent:Event,queueMicrotask});
+  js(web);
+  run('page',['stopUse','read',['open']],['stopUse','read',['Request']],['stopScript',['setTimeout'],ads],['stopTimer','setTimeout',{any:[[false,false,['slowad'],[]]]},null],['stopWindow',ads,false],['stopListener',['click'],null],
+    ['answer','fetch',{url:ads},'{}',''],['answer','xhr',{url:ads},'[1]',''],['prune',[['ads']],[]]);
+  assert.throws(()=>js('open("https://own.test/")'));assert.equal(js('JSON.parse(\'{"ads":1,"b":2}\').ads'),undefined);
+  assert.equal(await js(`new Promise(done=>{const x=new XMLHttpRequest();x.addEventListener('load',()=>done(x.responseText));x.open('GET','/adwall');x.send();})`),'[1]');
+  assert.deepEqual(await js(`new Promise(done=>{const seen=[];setTimeout(()=>{'slowad';seen.push('ad');},1);setTimeout(()=>{seen.push('own');},1);setTimeout(()=>done(seen.join()),20);})`),'own');
+  context.document.currentScript={textContent:'has adwall'};assert.throws(()=>js('setTimeout(()=>{},1)'));
+});

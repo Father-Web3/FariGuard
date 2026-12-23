@@ -173,10 +173,10 @@ const Feeds=(()=>{
   const inCatalog=url=>Object.values(catalog).some(c=>c.url===url);
   const known=(saved,name)=>Object.hasOwn(catalog,name) || linked(saved,name);
   // The copy in use, to keep when another takes its place. date: when it was
-  // downloaded, or made for this package.
+  // downloaded, or made for this package. version: its own, if it names one.
   const copyOf=(saved,name)=>{
-    const text=current(saved,name);
-    return {text,date:text===packaged[name]?published(String(version(text)).slice(0,name==='Georgian'?8:12)):saved.dates?.[name]||0};
+    const text=current(saved,name), v=version(text||'');
+    return {text,date:text===packaged[name]?published(String(v).slice(0,name==='Georgian'?8:12)):saved.dates?.[name]||0,...(v?{version:String(v)}:{})};
   };
   const active=saved=>[...Object.keys(catalog),...Object.keys(saved.links||{}).filter(n=>linked(saved,n))]
     .filter(name=>current(saved,name));
@@ -565,10 +565,19 @@ const Feeds=(()=>{
   // One earlier copy of each list, the one its last update replaced. The texts
   // are big and seldom needed, so each has a key of its own in storage. checks
   // holds which there are (earlier). undo: the person went back, and this is the
-  // copy they left. version: of the domain and malware lists.
+  // copy they left.
   const copyKey=name=>'earlier:'+name;
   const copies=map=>Object.fromEntries(Object.entries(plain(map)?map:{}).filter(([,x])=>Number.isFinite(x?.date))
     .map(([name,{date,undo,version}])=>[name,{date,...(undo===true?{undo}:{}),...(typeof version==='string'?{version}:{})}]));
+  // The copy someone left is the newer one (undo) until a newer Fari Guard brings
+  // one that is newer still. Then it is an earlier copy like any other. inUse: the
+  // versions of the built-in copies in use.
+  function overtaken(earlier,inUse) {
+    for(const [name,copy] of Object.entries(earlier)) if(copy.undo && copy.version && moment(inUse[name])>moment(copy.version)) delete copy.undo;
+  }
+  const inUse=({builtIn}={},domains)=>({...domains,...Object.fromEntries(Object.entries(builtIn||{}).filter(([,x])=>x.inUse).map(([name,x])=>[name,x.version]))});
+  // What is kept about the lists (checks), without this one.
+  const without=(checks,name)=>Object.fromEntries(Object.entries(checks).map(([k,{[name]:gone,...rest}])=>[k,rest]));
   // Saves a change with the copies it replaced: write(extra) saves both in one
   // call. If that fails, there may be no room for the copies, and the change is
   // saved without them. Firefox often calls a full storage an unexpected error.
@@ -599,7 +608,7 @@ const Feeds=(()=>{
     }
     await db.remove([...names,...gone].map(copyKey)).catch(()=>{});
   }
-  return {copyKey,copies,keep,published,names:Object.keys(catalog),inCatalog,adopt,build,restore,facts,about,checkPersonal,report,edit,refresh,readBase,install,active,readMalware,downloadMalware,upgrade,tidy,numbers,takes,keeps,surpassed,wellKnown,
+  return {copyKey,copies,overtaken,inUse,without,keep,published,names:Object.keys(catalog),inCatalog,adopt,build,restore,facts,about,checkPersonal,report,edit,refresh,readBase,install,active,readMalware,downloadMalware,upgrade,tidy,numbers,takes,keeps,surpassed,wellKnown,
     sources,current,followRedirects,readLink,linkAddress,bundled:Object.freeze({...bundled}),MAX_LINKS};
 })();
 if(typeof module!=='undefined') module.exports=Feeds;
