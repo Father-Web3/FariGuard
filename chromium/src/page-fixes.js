@@ -39,13 +39,13 @@ const PageFixes=(()=>{
     // An answer from the same fixed words the filters may use. What a site has
     // saved stays, unless it is such a word itself.
     const plain=/^(?:[a-z]{0,12}|-?\d{1,8}|\{\}|\[\])$/i;
-    const cookie=(name,value,{here,domain,reload})=>{
+    const cookie=(name,value,{domain,reload})=>{
       const now=()=>document.cookie.split('; ').filter(c=>c.startsWith(name+'=')).map(c=>c.slice(name.length+1));
       const before=now();
       if(before.includes(value) || !before.every(v=>plain.test(v))) return;
       if(domain && host!==domain && !host.endsWith('.'+domain)) return;
       // Without an end date it goes when the browser closes.
-      document.cookie=name+'='+value+(here?'':'; path=/')+(domain?'; domain='+domain:'')+'; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'');
+      document.cookie=name+'='+value+'; path=/'+(domain?'; domain='+domain:'')+'; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'');
       // The background decides whether the page loads again: once, at most.
       if(reload && now().includes(value)) (globalThis.browser||chrome).runtime.sendMessage({action:'again'}).catch(()=>{});
     };

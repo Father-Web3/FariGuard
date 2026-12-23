@@ -17,11 +17,14 @@ const Scriptlets=(()=>{
   const answer=v=>small.test(v) || words.has(v.toLowerCase());
   // Names that sign-in, payment, encryption or a page's own checks may rest on.
   const guarded=/sess|token|csrf|xsrf|auth|jwt|passw|pwd|secret|credential|wallet|mnemonic|vault|private.?key|api.?key|2fa|mfa|purify|saniti|escap|signature|integrity|nonce|crypto|trusted|(?:^|[^a-z])(?:sid|otp|__host|__secure)(?:$|[^a-z])/i;
+  // Where well-known sites and frameworks keep a sign-in, beside the words above.
+  // A second cookie of that name would go to the site next to its own.
+  const signIn=/^(?:li_at|li_rm|c_user|xs|fr|datr|ct0|twid|kdt|user_id|userid|uid|myacinfo|nid|nid_aut|nid_ses|(?:at|x|sst|ubid)-main|(?:connect\.)?[a-z]{0,6}sid(?:cc|ts)?|remember.?me|remember_\w+|(?:wordpress|wp)_logged_in\w*)$/i;
   // Nobody says for a person how old they are, or that they agree to a contract.
   const personal=n=>/(?:^|[^A-Za-z])age(?:$|[^a-z]|gate|check)|(?:^|[a-z])Age(?:[A-Z]|$)/.test(n) ||
     /(?:^|[^a-z])age.?(?:gate|verif|check|confirm|restrict|is)|adult|over.?18|over.?21|age.?verif|under.?age|mature|major(?!.?ver)|nsfw|is.?legal/i.test(n) ||
     (/terms|termos|(?:^|[^a-z])tos(?:$|[^a-z])|eula|\D18$|(?:^|[^a-z\d])18(?!\d)/i.test(n) || /(?:^|[^A-Za-z])tos[A-Z]/.test(n)) && !/cookie/i.test(n);
-  const cookieName=n=>/^[\w.:|#%!$[\]-]{1,80}$/.test(n) && !guarded.test(n) && !personal(n);
+  const cookieName=n=>/^[\w.:|#%!$[\]-]{1,80}$/.test(n) && !guarded.test(n) && !signIn.test(n) && !personal(n);
   const storageName=n=>/^[\w.:|#@/^ [\]-]{1,100}$/.test(n) && !/^\/.*\/$/.test(n) && !guarded.test(n) && !personal(n);
   // name.name.name, as page scripts write it.
   const chain=(text,guard=guarded)=>{
@@ -96,8 +99,9 @@ const Scriptlets=(()=>{
     const rest=['reload','domain'].includes(path)?a.slice(2):a.slice(3);
     // Written without the word, a fourth value is the domain.
     if(rest.length===1) rest.unshift('domain');
-    if(!['','/','none','reload','domain'].includes(path) || rest.length%2) return;
-    if(path==='none') out.here=true;
+    // Always for the whole site: a cookie of one folder would come before the
+    // site's own of the same name.
+    if(!['','/','reload','domain'].includes(path) || rest.length%2) return;
     if(again) out.reload=true;
     for(let i=0;i<rest.length;i+=2) {
       if(rest[i]==='reload' && rest[i+1]==='1') out.reload=true;

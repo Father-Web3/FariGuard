@@ -57,7 +57,7 @@ The functions are fixed and part of the package. Each value has to fit the stric
 
 | Function, with its short names | What it does | Values |
 | --- | --- | --- |
-| `set-cookie`, `set-cookie-reload` | Saves an answer in a cookie until the browser closes. The second one, and `reload, 1`, then load the page again, once for a site in a tab. | A name, and a word such as `true`, `no`, `rejected` or a number up to four digits. Then a path (`/` or `none`), and a domain the page belongs to. |
+| `set-cookie`, `set-cookie-reload` | Saves an answer in a cookie until the browser closes. The second one, and `reload, 1`, then load the page again, once for a site in a tab. | A name, and a word such as `true`, `no`, `rejected` or a number up to four digits. Then the path `/`, and a domain the page belongs to. |
 | `set-local-storage-item`, `set-session-storage-item` | Saves a note in the site's own storage. | The same, or `{}`, `[]` and nothing. |
 | `set-constant` (`set`) | Gives a name on the page a fixed value. | A path such as `app.ads.found`, and `true`, `false`, `null`, `undefined`, `''`, `{}`, `[]`, a number, `noopFunc`, `trueFunc`, `falseFunc`, `noopPromiseResolve` or `noopPromiseReject`. |
 | `abort-current-script` (`acs`, `acis`) | Stops an inline script when it uses a name and has a text in it. | A path, a text |
@@ -74,7 +74,7 @@ The functions are fixed and part of the package. Each value has to fit the stric
 
 A text to look for is taken as it is, or written as `/one|two.*three/i`: plain pieces with `|`, `.*`, `[\s\S]*`, `^` and `$`. Other regular expressions are refused. `!` in front turns the condition around, where the function allows it. A comma inside a value is written `\,`.
 
-**What is refused.** Names of cookies, notes and constants that look like a sign-in, a session, a token, a password, a wallet or a security check. Names that speak of a person's age, or of agreeing to terms; a filter whose name says nothing about that can't be recognized. Constants in place of what the browser itself provides. A cookie or a note the site has already saved is only replaced when it is one of the plain words itself. Nothing is removed from storage, and no function can read a value out or send it anywhere, change where a page or a link goes, or run other code.
+**What is refused.** Names of cookies, notes and constants that look like a sign-in, a session, a token, a password, a wallet or a security check, and the cookies in which well-known sites keep a sign-in. Names that speak of a person's age, or of agreeing to terms; a filter whose name says nothing about that can't be recognized. Constants in place of what the browser itself provides. A cookie or a note the site has already saved is only replaced when it is one of the plain words itself. Nothing is removed from storage, and no function can read a value out or send it anywhere, change where a page or a link goes, or run other code.
 
 **Where they run.** On the page in the address bar, for the sites a filter names. A filter without a site is skipped. They come from built-in lists, lists from the catalog and My filters, never from a list added by link. A site set to **Off** gets none, and none run while **Hide common ad containers** is off. `news.example#@#+js(set-cookie, cookie_consent, rejected)` cancels one filter, and `news.example#@#+js()` all of them for a site. `$elemhide`, `$generichide` and `$specifichide` are about hiding and leave scriptlets alone. One list may have 40 for a site, and a page gets 60 at most.
 
