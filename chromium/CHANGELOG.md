@@ -6,7 +6,7 @@ The Firefox changelog is in [CHANGELOG.md](../CHANGELOG.md) at the top of the re
 
 - **Scriptlets, the small page fixes in filter lists.** 21 fixed functions that are part of Fari Guard. A line in a built-in list, a list from Settings or My filters can pick one by name for one site and give it a few checked values. A list still can't run code of its own. They get past many walls against ad blockers. `#@#+js(...)` turns one off for a site.
 - **Cookie notices are answered on many sites.** AdGuard Cookie Notices and Fanboy's Annoyances do that by saving a cookie or a note on the site. About a third of these answers refuse or allow only what is needed, about half say that you saw the notice, and some accept. Settings says so next to the lists. Answers whose name speaks of age or terms are skipped.
-- **Ads inside frames are hidden too**, by the filters for the frame's own site. On a page with more than 20 frames, 20 at a time get the general hiding filters.
+- **Ads inside frames are hidden too**, by the filters for the frame's own site. To save memory, only the first one or two frames of a page get all general hiding filters at once. In the others Fari Guard looks what is there, when the frame has loaded and once more 3 seconds later.
 - **More pop-ups close.** Also those that first open a page of the same site and then go to an ad site. A tab you clicked, typed in or pinned stays open.
 - **Full backup.** Export settings saves everything you set: switches, domain lists, saved sites with their exceptions and hidden items, My filters, the lists that are on and the language. Loading a file shows every change before it is saved.
 - **Bring back hidden items one by one**, in Settings under Saved sites.

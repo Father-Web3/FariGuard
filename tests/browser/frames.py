@@ -146,25 +146,39 @@ with Fox(PAGES, storage=SETTINGS, change=lambda name, text: COUNT + text if name
     driver.switch_to.default_content()
     check(fox.until(lambda: driver.execute_script('return window.got'), 3) == 'signed in as nino', 'signing in in a frame works')
 
-    # Many frames: 20 of them at a time get the general styles, and all of them
-    # the styles for their own site.
+    # Many frames: only the first two get all general styles, which cost much. In
+    # the others Fari Guard looks what is there.
     def counted(wanted):
         fox.until(lambda: driver.execute_script('return ' + COUNT_FRAMES) == wanted, 10)
         time.sleep(.3)
         return driver.execute_script('return ' + COUNT_FRAMES)
 
-    driver.get('https://news.test/many?20')
-    check(counted([20, 20, 20]) == [20, 20, 20], 'a page with 20 frames: every one is done')
+    def full():
+        return fox.background('return inserts.filter(x=>x[0]&&x[1]>150000).length')
+
+    fox.background('inserts.length=0')
     driver.get('https://news.test/many?100')
-    now = counted([20, 100, 100])
-    check(now == [20, 100, 100], f'the next page, with 100 frames: 20 hide the general box, and all hide the box of their site ({now})')
+    now, all_styles = counted([100, 100, 100]), full()
+    check(now == [100, 100, 100], f'a page with 100 frames: all of them hide the general box and the box of their site ({now})')
+    check(all_styles == 2, f'and 2 of them got all general styles ({all_styles})')
     driver.execute_script("document.querySelectorAll('iframe').forEach(f=>f.remove())")
     time.sleep(1)
+    fox.background('inserts.length=0')
     driver.execute_script("add(30,'b')")
-    now = counted([20, 30, 30])
-    check(now == [20, 30, 30], f'frames that take the place of others are done too ({now})')
-
+    now, all_styles = counted([30, 30, 30]), full()
+    check(now == [30, 30, 30] and all_styles == 2, f'frames that take the place of others are done the same way ({now}, {all_styles})')
+    # What comes a moment later, and what has more than one class or ID.
+    last = "[...document.querySelectorAll('iframe')].at(-1).contentDocument"
+    driver.execute_script(last + ".body.insertAdjacentHTML('beforeend','<div class=\"ad-container\">late</div><div data-ad-slot=\"1\" class=\"x1\">slot</div><div class=\"mine\">m</div>')")
+    shows = lambda name: driver.execute_script("return !!" + last + f".querySelector('.{name}').offsetHeight")
+    check(fox.until(lambda: not shows('ad-container'), 5) and not shows('x1') and shows('mine'), 'an ad box that comes a second later is hidden there too')
     settings = fox.open('settings.html')
+    fox.page(settings, f'return browser.runtime.sendMessage({json.dumps({'action': 'rules', 'custom': CUSTOM + '\n' + '\n'.join(f'##.big-{i}' for i in range(12000))})})')
+    fox.background('inserts.length=0')
+    driver.get('https://news.test/many?9')
+    now, all_styles = counted([9, 9, 9]), full()
+    check(now == [9, 9, 9] and all_styles == 1, f'with big lists one frame gets all general styles, and the others hide the same ({now}, {all_styles})')
+
     fox.page(settings, "return browser.runtime.sendMessage({action:'flag',key:'cosmetic',value:false})")
     open_page('https://news.test/')
     check(all('ad-banner' in look(path) for path in ('', 'same', 'other', 'empty')), 'nothing is hidden with hiding switched off')
