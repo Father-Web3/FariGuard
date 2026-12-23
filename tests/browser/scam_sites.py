@@ -8,7 +8,8 @@ from kit import Fox, check, finish
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'shared'))
 from copies import LISTS, copy
 
-BROAD = {'google.com': 'www.google.com', 'gov.ge': 'my.gov.ge', 'com.ge': 'a-shop.com.ge'}
+BROAD = {'google.com': 'www.google.com', 'gov.ge': 'my.gov.ge', 'com.ge': 'a-shop.com.ge',
+         'www.tbcbank.ge': 'www.tbcbank.ge', 'accounts.google.com': 'accounts.google.com'}
 SITES = [*BROAD.values(), 'gov.ge', 'adjarabet.top', 'login.adjarabet.top', 'gpost-ge.ink', 'www.roblox.com.ge', 'klubik.ge', 'trustwallet-verify1.klubik.ge']
 FILES = {'script': '<script src="https://%s/app.js"></script>', 'image': '<img src="https://%s/logo.png">', 'frame': '<iframe src="https://%s/widget"></iframe>'}
 PATHS = {'script': '/app.js', 'image': '/logo.png', 'frame': '/widget'}
@@ -71,6 +72,7 @@ with Fox(PAGES) as fox:
     check(opened['www.google.com'] is True, 'www.google.com opens when Fari List has ||google.com^$document')
     check(opened['my.gov.ge'] is True and opened['gov.ge'] is True, 'gov.ge and my.gov.ge open when it has ||gov.ge^$document')
     check(opened['a-shop.com.ge'] is True, 'a-shop.com.ge opens when it has ||com.ge^$document')
+    check(opened['www.tbcbank.ge'] is True and opened['accounts.google.com'] is True, 'www.tbcbank.ge and accounts.google.com open when it has a line for each')
     missing = {host: kinds for host in BROAD.values() if (kinds := files(fox, 'news.test', host))}
     check(not missing, 'their files load on other pages' + (f' (missing: {missing})' if missing else ''))
 

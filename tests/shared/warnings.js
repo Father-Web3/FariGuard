@@ -49,6 +49,17 @@ module.exports=(test,start)=>{
     await t.test('the other sites still get the warning',()=>assert.equal(g.does('https://gpoost-ge.shop/','main_frame'),'warn'));
   });
 
+  // The address most people see there, and where they sign in.
+  const doors=['www.google.com','m.facebook.com','www.tbcbank.ge','accounts.google.com','login.microsoftonline.com','ibank.bog.ge','tbconline.ge','bog.ge'];
+  test('Fari List: a line for the www. or m. address of such a site, or its sign-in page, gives no warning page',async t=>{
+    const g=await using([...doors,'www.gov.ge','www.fake-bank.test','m.fake-bank.example'].map(h=>'||'+h+'^$document'));
+    await each(t,[...doors,'www.gov.ge'],h=>{
+      assert.equal(g.does('https://'+h+'/','main_frame'),'allow');
+      assert.equal(g.does('https://'+h+'/app.js','script'),'allow');
+    });
+    for(const h of ['www.fake-bank.test','m.fake-bank.example']) assert.equal(g.does('https://'+h+'/','main_frame'),'warn',h);
+  });
+
   test('Fari List: no site of the Georgian government gets the warning page',async()=>{
     const g=await using(['||my.gov.ge^$document']);
     assert.equal(g.does('https://my.gov.ge/','main_frame'),'allow');
@@ -63,6 +74,12 @@ module.exports=(test,start)=>{
       assert.equal(g.does('https://'+on[h]+'/app.js','script'),'allow');
     });
     for(const host of ['sites.google.com','school.gov.ge','m1.test']) assert.equal(g.does('https://'+host+'/','main_frame'),'warn',host);
+  });
+
+  test('the malware list: the same for www., m. and sign-in pages',async t=>{
+    const g=await using([],'',{'malware.txt':files['malware.txt']+[...doors,'www.gov.ge','www.school.gov.ge','www.m1.example'].join('\n')+'\n'});
+    await each(t,[...doors,'www.gov.ge'],h=>assert.equal(g.does('https://'+h+'/','main_frame'),'allow'));
+    for(const h of ['www.school.gov.ge','www.m1.example']) assert.equal(g.does('https://'+h+'/','main_frame'),'warn',h);
   });
 
   test('the malware list: an exception in My filters opens a site, or lets its files load',async()=>{
