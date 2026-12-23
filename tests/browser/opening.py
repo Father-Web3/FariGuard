@@ -79,9 +79,9 @@ with Fox({'news.test/': PAGE, 'fari-guard-check.adjarabet.top/': 'x'}, storage=S
     # ---------- Languages ----------
     georgian = lambda texts: bool(texts) and all(ord(text[0]) > 0x1000 for text in texts)
     pages = {'the popup': None, 'Settings': 'settings.html', 'the warning page': 'blocked.html#http%3A%2F%2Ffari-guard-check.adjarabet.top%2F'}
-    # Firefox 140 can paint before a page's scripts ran. That is rare, so there
-    # one of three has to be right.
-    tries = 3 if fox.version.startswith('140.') else 1
+    # Firefox 140 can paint before a page's scripts ran, on a slow computer three
+    # times in a row. So there one of ten has to be right.
+    tries = 10 if fox.version.startswith('140.') else 1
 
     def look(where, **state):
         for _ in range(tries):
