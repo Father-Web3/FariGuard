@@ -1092,12 +1092,18 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
     return {HaGeZi:domains?.version || Dnr.trustedDomains(await read('light.txt')).version,
       malware:hosts?.updated || Feeds.readMalware(await read('malware.txt')).updated};
   });
+  // Saves a domain or malware list. What it replaced (over) counts only once the
+  // list itself is saved.
+  async function saveOver(checks,name,built,save) {
+    const over=Feeds.surpassed(built[name],Object.values(built));
+    await save({...checks,over:{...checks.over,[name]:over}});
+    checks.over[name]=over;
+  }
   async function refreshMalware(checks) {
     const text=await Feeds.downloadMalware(), next=Feeds.readMalware(text), built=await shipped();
     if(next.updated===danger.updated) {delete checks.refused.malware;return;}
     if(!Feeds.takes('malware',next.updated,danger.updated,Object.values(built),checks.refused)) return;
-    checks.over.malware=Feeds.surpassed(built.malware,Object.values(built));
-    await swap('danger',{updated:next.updated,count:next.set.size,source:'downloaded',set:next.set},{malware:text,checks});
+    await saveOver(checks,'malware',built,checks=>swap('danger',{updated:next.updated,count:next.set.size,source:'downloaded',set:next.set},{malware:text,checks}));
   }
   // Uses another domain or malware list, saved together with the record.
   async function swap(which,next,extra) {
@@ -1133,8 +1139,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
           if(candidate.version===pack.version) {delete checks.refused.HaGeZi;return;}
           const built=await shipped();
           if(!Feeds.takes('HaGeZi',candidate.version,pack.version,Object.values(built),checks.refused)) throw Error('Older list rejected');
-          checks.over.HaGeZi=Feeds.surpassed(built.HaGeZi,Object.values(built));
-          await swap('pack',{version:candidate.version,count:candidate.set.size,source:'downloaded',set:candidate.set},{list:raw,checks});
+          await saveOver(checks,'HaGeZi',built,checks=>swap('pack',{version:candidate.version,count:candidate.set.size,source:'downloaded',set:candidate.set},{list:raw,checks}));
         })().catch(note('HaGeZi'));
         const malware=config.malware && only.includes('malware')?refreshMalware(checks).catch(note('malware')).catch(e=>{console.warn('Malware list unchanged',e.message);unchanged=e.message;}):null;
         const [result]=await Promise.allSettled([domains,malware]);

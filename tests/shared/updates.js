@@ -9,6 +9,7 @@
 //   restart()            the browser starts again with the same storage
 //   upgrade(files)       so does a newer Fari Guard with these lists inside
 //   db                   what is in storage
+//   full                 set to a function: true for the keys that can't be saved
 //   serve                address: text, a status number, or null for no connection
 //   asked, next()        what was downloaded, and when the next alarm is due
 const assert=require('node:assert/strict');
@@ -145,6 +146,22 @@ module.exports=(test,start)=>{
     await t.test('its next version is used at once',()=>{for(const kind of builtIn) assert.equal(inUse(g,kind),'next',kind);});
     await g.upgrade(packaged(now+3*DAY));
     await t.test('a newer built-in copy',()=>{for(const kind of builtIn) assert.equal(inUse(g,kind),'packaged',kind);});
+  });
+
+  test('an update that can’t be saved leaves the newer built-in copy in use, also after a restart',async t=>{
+    const now=Date.now(), text=k=>lists[k].text(now-9*DAY,hostOf(k,'old')), named=builtIn.filter(k=>lists[k].name);
+    const g=await start({now,files:packaged(now-3*DAY),db:{config:{auto:false,autoDefault:true,malware:true},list:text('HaGeZi Light'),malware:text('the malware list'),
+      filters:{custom:'',off:{},links:{},lists:Object.fromEntries(named.map(k=>[lists[k].name,text(k)])),dates:Object.fromEntries(named.map(k=>[lists[k].name,now-9*DAY]))}}});
+    for(const kind of builtIn) assert.equal(inUse(g,kind),'packaged','set up: '+kind);
+    for(const k of builtIn) g.serve[lists[k].url]=lists[k].text(now,hostOf(k,'next'));
+    g.full=keys=>['list','malware','filters'].some(k=>keys.includes(k));
+    assert.match((await g.send('update')).error,/disk full/);await g.send('refreshLists');
+    for(const kind of named) await g.send('fetchList',{name:lists[kind].name});
+    g.full=undefined;
+    await g.upgrade(packaged(now-3*DAY));
+    await each(t,builtIn,kind=>assert.equal(inUse(g,kind),'packaged'));
+    await g.send('update');await g.send('refreshLists');
+    await t.test('and the next update that can be saved is used',()=>{for(const kind of builtIn) assert.equal(inUse(g,kind),'next',kind);});
   });
 
   // ---------- What must stay as it is ----------
