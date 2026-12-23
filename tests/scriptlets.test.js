@@ -26,6 +26,8 @@ for(const folder of folders) {
       ['set-cookie, a, 1, /, .news.test',['cookie','a','1',{domain:'news.test'}]],
       ['set-cookie, page_language, 1',['cookie','page_language','1',{}]],['set-cookie, cookie_terms_accepted, 1',['cookie','cookie_terms_accepted','1',{}]],
       ['set-cookie-reload, a, true, none',['cookie','a','true',{here:true,reload:true}]],
+      ['set-cookie, cookies_confirmed_18, 4',['cookie','cookies_confirmed_18','4',{}]],['set-cookie, popup-418, 0',['cookie','popup-418','0',{}]],
+      ['set, page.original, true',['set',['page','original'],['v',true]]],['set, featureFlagEnabled, true',['set',['featureFlagEnabled'],['v',true]]],
       ['set-local-storage-item, a:b, emptyObj',['note','local','a:b','{}']],
       ['set-local-storage-item, a,',['note','local','a','']],
       ['set-session-storage-item, a, 12',['note','session','a','12']],
@@ -51,6 +53,10 @@ for(const folder of folders) {
   test(folder+': everything else is refused',()=>{
     for(const text of ['','eval, alert(1)','trusted-set-cookie, a, b','constructor, a','noeval','href-sanitizer, a, ?url','set-attr, a, href, x',
       'set-cookie','set-cookie, a','set-cookie, a, hello','set-cookie, a, 12345','set-cookie, a, x; domain=b','set-cookie, a b, 1','set-cookie, a=b, 1','set-cookie, a;b, 1',
+      
+      // A person's age, and terms.
+      'set, isAdult, true','set, ageGate.passed, true','set, user.ageVerified, true','set, acceptTerms, trueFunc','set, isOver18, true','set, is_18_plus, true','set, mature.ok, true',
+      'set-cookie, 18plus, 1','set-cookie, .18OK, true','set-cookie, mature_ok, yes','set-cookie, majorConfirmed, 1','set-cookie, underage, false','set-cookie, can_see_nsfw, 1','set-cookie, is_legal, yes','set-cookie, tosChangedAccepted, 1','set-local-storage-item, tosAccepted, true',
       'set-cookie, session_id, 1','set-cookie, XSRF-TOKEN, 1','set-cookie, __Host-a, 1','set-cookie, sid, 1','set-cookie, over18, 1','set-cookie, ageVerified, true','set-cookie, age_gate, 1','set-cookie, _ageVerified, 1','set-local-storage-item, isAnAdult, true','set-cookie, terms-accepted, 1','set-local-storage-item, c_tos, 1','set-cookie, a, 1, /own','set-cookie, a, 1, , domain, b/c','set-cookie, a, 1, , reload','set-cookie, a, 1, , other, 1',
       'set-local-storage-item, a, $remove$','set-local-storage-item, authToken, true','set-local-storage-item, /a/, true','set-local-storage-item, a, <b>','set-local-storage-item, a, 1, x',
       'set, a, hello','set, a','set, a.__proto__.b, true','set, a.constructor, true','set, Object.prototype.a, true','set, navigator.webdriver, false','set, document.cookie, true','set, document.domain, 1','set, location, 1',

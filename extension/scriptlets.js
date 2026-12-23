@@ -19,8 +19,8 @@ const Scriptlets=(()=>{
   const guarded=/sess|token|csrf|xsrf|auth|jwt|passw|pwd|secret|credential|wallet|mnemonic|vault|private.?key|api.?key|2fa|mfa|purify|saniti|escap|signature|integrity|nonce|crypto|trusted|(?:^|[^a-z])(?:sid|otp|__host|__secure)(?:$|[^a-z])/i;
   // Nobody says for a person how old they are, or that they agree to a contract.
   const personal=n=>/(?:^|[^A-Za-z])age(?:$|[^a-z]|gate|check)|(?:^|[a-z])Age(?:[A-Z]|$)/.test(n) ||
-    /(?:^|[^a-z])age.?(?:gate|verif|check|confirm|restrict|is)|adult|over.?18|over.?21|age.?verif/i.test(n) ||
-    /terms|termos|(?:^|[^a-z])tos(?:$|[^a-z])|eula|\D18$/i.test(n) && !/cookie/i.test(n);
+    /(?:^|[^a-z])age.?(?:gate|verif|check|confirm|restrict|is)|adult|over.?18|over.?21|age.?verif|under.?age|mature|major(?!.?ver)|nsfw|is.?legal/i.test(n) ||
+    (/terms|termos|(?:^|[^a-z])tos(?:$|[^a-z])|eula|\D18$|(?:^|[^a-z\d])18(?!\d)/i.test(n) || /(?:^|[^A-Za-z])tos[A-Z]/.test(n)) && !/cookie/i.test(n);
   const cookieName=n=>/^[\w.:|#%!$[\]-]{1,80}$/.test(n) && !guarded.test(n) && !personal(n);
   const storageName=n=>/^[\w.:|#@/^ [\]-]{1,100}$/.test(n) && !/^\/.*\/$/.test(n) && !guarded.test(n) && !personal(n);
   // name.name.name, as page scripts write it.
@@ -191,7 +191,7 @@ const Scriptlets=(()=>{
   add('site','remove-node-text rmnt',text);
   add('page','set-constant set',a=>{
     const names=a.length===2 && chain(a[0]), value=constant(a[1]), whole=names && names.join('.');
-    if(!names || !value) return;
+    if(!names || !value || personal(whole)) return;
     if(whole==='document.hasFocus'?a[1]!=='trueFunc':whole==='open'?a[1]!=='noopFunc':native.test(whole) && !events.test(whole)) return;
     return ['set',names,value];
   });
