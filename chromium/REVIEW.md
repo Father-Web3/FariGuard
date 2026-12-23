@@ -86,6 +86,7 @@ Differences in what happens to a request are listed in [`tests/shared/decisions.
 - Inside a frame, `domain=` and first or third party mean the frame. On Firefox they mean the page in the address bar.
 - A filter for sites under any ending (`domain=name.*`) is skipped, because Chrome has no condition for it.
 - When a filter that blocks and one that asks for an empty copy (`redirect=noopjs`) both match, Chrome uses the copy. Firefox uses whichever comes first.
+- A data request (`fetch` or `XMLHttpRequest`) that a filter answers with an empty copy gets it as a `data:` address. On a site whose own policy (`connect-src`) doesn't allow `data:`, it ends with an error instead. A packaged file would show the page the extension's address. In Firefox such a request always ends with an error.
 - The known tag scripts are swapped for local stand-ins even when the list that blocks them is off. Firefox then lets them load.
 - Fix this site shows a best match, because Chrome doesn't say which filter it used. Firefox shows the filter that decided. See [Changes in 0.5.0](#changes-in-050).
 - Link cleaning removes a fixed list of parameters, every common `utm_` name included. Firefox matches any `utm_` parameter.
