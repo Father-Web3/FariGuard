@@ -140,3 +140,17 @@ def judge_bad(check, run, stored, web, hits):
     found = opened(many)
     said = press()
     check(f'Saved sites: 3,000 added, 0 removed' in found['lines'] and len(stored()['config']['sites']) == 3000, f'3,000 sites are saved: "{said["note"]}"')
+    # Windows line ends, in a settings file, a text file and a paste.
+    opened({**base, 'filters': '||one.example.org^\r\n||two.example.org^\r\n'})
+    press()
+    APPLY = '''const box=document.getElementById('customRules'), wait=ms=>new Promise(done=>setTimeout(done,ms));
+const status=document.getElementById('status'), banner=document.getElementById('banner');status.textContent='';WRITE;await wait(200);status.textContent='';
+document.getElementById('saveRules').click();for(let i=0;i<100 && !status.textContent && banner.hidden;i++) await wait(50);
+return [banner.hidden,(await browser.runtime.sendMessage({action:'filters'})).custom];'''
+    paste = "box.focus();box.select();document.execCommand('insertText',false,'||five.example.org^\\r\\n||six.example.org^')"
+    load = "const f=new DataTransfer();f.items.add(new File(['||three.example.org^\\r\\n||four.example.org^'],'mine.txt'));const pick=document.getElementById('rulesFile');pick.files=f.files;pick.dispatchEvent(new Event('change'))"
+    for name, write, wanted in (('a settings file', "box.value+='||more.example.org^'", '||one.example.org^\n||two.example.org^\n||more.example.org^'),
+                                ('a text file', load, '||three.example.org^\n||four.example.org^'), ('a paste', paste, '||five.example.org^\n||six.example.org^')):
+        for text, again in ((write, wanted), ("box.value+='\\n! end'", wanted + '\n! end')):
+            found = run("location.hash='#filters';" + APPLY.replace('WRITE', text))
+            check(found == [True, again], f'My filters from {name} with Windows line ends can be changed and applied' + ('' if found == [True, again] else f': {found}'))

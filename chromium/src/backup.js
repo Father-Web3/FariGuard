@@ -62,8 +62,9 @@ const Backup=(()=>{
       return items.length?items:null;
     });
     if(has('filters',x=>typeof x==='string')) {
-      if(data.filters.length>200000) throw Error('Personal filters exceed 200,000 characters');
-      out.custom=data.filters;
+      // Line ends as the text box in Settings has them. It compares the two.
+      out.custom=data.filters.replace(/\r\n?/g,'\n');
+      if(out.custom.length>200000) throw Error('Personal filters exceed 200,000 characters');
     }
     if(has('lists',Array.isArray)) {
       out.lists=Feeds.names.filter(name=>data.lists.includes(name));
