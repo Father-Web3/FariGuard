@@ -108,7 +108,7 @@
   function answer(d) {
     const result=filter(d);
     if(d.type!=='main_frame' || d.tabId<0 || result.cancel || result.redirectUrl) return result;
-    const h=Engine.host(d.url), wait=h && fixes.before(d.tabId,h,d.method,scriptsFor(h));
+    const h=Engine.host(d.url), wait=h && fixes.before(d.tabId,h,d.method,scriptsFor(h),d.requestId);
     return wait?wait.then(()=>result):result;
   }
   function source(d,p) {
@@ -490,6 +490,7 @@
     if(to && to!==Engine.host(d.url)) redirects.set(d.tabId,{id:d.requestId,to,until:Date.now()+10000});
   },{urls:['http://*/*','https://*/*'],types:['main_frame']});
   api.webRequest.onErrorOccurred?.addListener(d=>{
+    fixes.failed(d.tabId,d.requestId);
     if(cleaned.get(d.tabId)?.requestId===d.requestId) cleaned.delete(d.tabId);
   },{urls:['http://*/*','https://*/*'],types:['main_frame']});
   api.tabs.onRemoved.addListener(id=>{
@@ -607,7 +608,8 @@
   // one before it is still there. Its next event comes when it has been read.
   const early=(async()=>parseInt((await api.runtime.getBrowserInfo()).version)<153)().catch(()=>false);
   api.webNavigation.onDOMContentLoaded?.addListener(async d=>{
-    if(d.frameId!==0 && d.tabId>=0 && await early) injectFrame(d);
+    if(d.frameId===0) fixes.read(d.tabId);
+    else if(d.tabId>=0 && await early) injectFrame(d);
   });
   api.webNavigation.onCommitted.addListener(d=>{
     if(d.tabId<0) return;
@@ -619,6 +621,7 @@
     }
     if(!s) {pages.delete(d.tabId);tests.delete(d.tabId);badge(d.tabId);}
     else {
+      fixes.shown(d.tabId,s);
       const page=begin(d.tabId,s);
       pageBack(d.tabId,page);
       if(cleaned.get(d.tabId)?.site===s) page.cleaned=1;
