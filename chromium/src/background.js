@@ -420,6 +420,8 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','ru
   // The checks a browser session starts with, after Fari Guard is ready.
   async function settle() {
     await sync().catch(e=>console.error('Rules not updated',e));
+    // Settings may be open already, with the counts from before.
+    announce('config');announce('filters');
     if(first && recalled) await verify().catch(e=>console.warn('Saved lists not checked',e.message));
   }
   // Puts stored settings and lists to use, at startup and again when storage

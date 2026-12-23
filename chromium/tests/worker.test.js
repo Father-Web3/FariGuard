@@ -23,7 +23,7 @@ const stored=v=>Array.isArray(v)?v.map(stored):v && typeof v==='object'?Object.f
 // clears storage.session and the session rules.
 function profile() {
   const p={db:{},kept:{},files:[],reads:[],calls:[],dynamic:new Map(),session:new Map(),rulesets:new Set(['core','easylist','easyprivacy','georgian','hagezi','malware']),
-    url:'https://news.test/',alarms:[],downloads:[],failRead:()=>false,failWrite:()=>false,writes:[],removed:[]};
+    url:'https://news.test/',alarms:[],downloads:[],failRead:()=>false,failWrite:()=>false,writes:[],removed:[],said:[]};
   p.quit=()=>{p.kept={};p.session.clear();};
   p.start=()=>{
     const listeners={};p.files=[];p.reads=[];p.calls=[];
@@ -36,7 +36,7 @@ function profile() {
     };
     const chrome={
       runtime:{id:'ext',dynamicId:'dyn',getManifest:()=>({version:p.version||'1.0'}),getURL:f=>'chrome-extension://ext/'+f,onMessage:event('message'),onInstalled:event('installed'),
-        onStartup:event('startup'),sendMessage:async()=>{}},
+        onStartup:event('startup'),sendMessage:async m=>{p.said.push(m.changed);}},
       storage:{local:{
         get:async keys=>{
           if(p.failRead(keys)) throw Error('storage broken');
@@ -556,4 +556,20 @@ test('the worker names its own version, the one in the manifest, and no other on
   p.db.wake={...p.db.wake,version,saved:{...p.db.wake.saved,custom:'||mine.test^'}};delete p.db.wake.filed;
   p.quit();w=p.start();await w.send('info');
   assert.equal((await w.send('filters')).custom,'');
+});
+
+test('Settings that opened with the browser hears when the rules are ready',async()=>{
+  const p=profile();p.db.filters=downloaded('||mine.test^');
+  let w=p.start();await w.send('info');await w.settled();
+  const {used}=(await w.send('info')).rules;
+  assert.ok(used>0);
+  p.quit();p.said=[];
+  w=p.start();
+  const early=(await w.send('info')).rules.used;
+  await w.settled();
+  assert.equal((await w.send('info')).rules.used,used);
+  assert.deepEqual(p.said,['config','filters'],early+' rules at first');
+  // Later workers of the same browser session know it already.
+  p.said=[];w=p.start();
+  assert.equal((await w.send('info')).rules.used,used);await w.settled();assert.deepEqual(p.said,[]);
 });
