@@ -179,6 +179,8 @@ class Chrome:
         options = dict(headless=not headed, ignore_default_args=self.without, args=[
             f'--disable-extensions-except={self.copy}', f'--load-extension={self.copy}', '--no-proxy-server',
             f'--host-resolver-rules=MAP *:80 127.0.0.1:{http},MAP *:443 127.0.0.1:{https},MAP * 127.0.0.1',
+            # A mouse, also on a computer without one, where old versions name a touch screen.
+            '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4',
             '--ignore-certificate-errors', '--no-first-run', *self.args])
         if os.environ.get('FARI_CHROME'):
             options['executable_path'] = os.environ['FARI_CHROME']

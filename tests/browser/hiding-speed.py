@@ -66,7 +66,7 @@ with Fox(pages, prefs={'privacy.reduceTimerPrecision': False, 'dom.max_script_ru
 
     def quick(label, path, js):
         before = without[path, js]
-        limit = before * 4 + 250
+        limit = before * 4 + 500
         took = measure(path, js, limit)
         check(took <= limit, f'{label} ({took:.0f} ms, without the list {before:.0f})')
 

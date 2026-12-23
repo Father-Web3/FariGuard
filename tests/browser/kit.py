@@ -270,6 +270,8 @@ class Fox:
                 'extensions.webextensions.keepStorageOnUninstall': True, 'extensions.webextensions.keepUuidOnUninstall': True,
                 'network.captive-portal-service.enabled': False, 'network.connectivity-service.enabled': False,
                 'browser.safebrowsing.malware.enabled': False, 'browser.safebrowsing.phishing.enabled': False,
+                # A mouse, also on a computer without one, where old versions name a touch screen.
+                'ui.primaryPointerCapabilities': 6, 'ui.allPointerCapabilities': 6,
                 'dom.disable_open_during_load': False, 'privacy.trackingprotection.annotate_channels': False, **self.prefs}.items():
             options.set_preference(name, value)
         self.driver = webdriver.Firefox(options=options)

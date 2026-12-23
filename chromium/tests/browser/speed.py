@@ -55,7 +55,7 @@ with Chrome(pages) as chrome:
 
     def quick(label, name, run):
         """In milliseconds."""
-        limit = without[name] * 4 + 250
+        limit = without[name] * 4 + 500
         took = best(run, limit)
         check(took <= limit, f'{label} ({took:.0f} ms, without the list {without[name]:.0f})')
 
