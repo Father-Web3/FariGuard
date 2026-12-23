@@ -169,7 +169,13 @@ async function load() {
   $('clean').checked=data.clean;$('unhide').disabled=!data.hidden;
   const off=data.mode==='off';
   const parent=data.from && data.from!==site?data.from:'';
-  $('state').textContent=!off?t('Protected'):parent?t('Off, set on {site}',{site:parent}):t('Off on this site');
+  $('state').textContent=!off?t('Protected'):parent?t('Off'):t('Off on this site');
+  // Where it was set wouldn't fit beside the site's name. The line below the
+  // profiles says it too.
+  if(off && parent) {
+    const whole=$('state').title=t('Off, set on {site}',{site:parent});
+    $('state').setAttribute('role','img');$('state').setAttribute('aria-label',whole);
+  }
   $('inherited').hidden=!parent;$('inherited').textContent=parent?t('This profile is set on {site} and covers this site too.',{site:parent}):'';
   $('state').classList.toggle('off',off);
   $('pick').disabled=data.mode==='off';

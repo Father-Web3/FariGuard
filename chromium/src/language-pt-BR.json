@@ -1,6 +1,6 @@
 {
   "Reading this tab…": "Lendo esta aba…",
-  "blocked": "bloqueados",
+  "blocked": "bloqueios",
   "popups": "pop-ups",
   "links cleaned": "links limpos",
   "Private window: Fari Guard blocks here too and keeps nothing after you close it. Site changes can only be saved from a normal window.": "Janela privativa: o Fari Guard também bloqueia aqui e não guarda nada depois que você a fecha. As mudanças do site só podem ser salvas em uma janela normal.",
@@ -88,7 +88,7 @@
   "Fari Guard is free and stays free. Donations are optional, help keep it updated and don’t unlock anything.": "O Fari Guard é gratuito e continuará assim. As doações são opcionais, ajudam a mantê-lo atualizado e não desbloqueiam nada.",
   "Support Father Lab": "Apoiar o Father Lab",
   "Found a site Fari Guard breaks, or an ad it misses?": "O Fari Guard quebrou um site ou deixou passar um anúncio?",
-  "Report it on GitHub": "Avise no GitHub",
+  "Report it on GitHub.": "Avise no GitHub.",
   "Settings sections": "Seções das configurações",
   "Language": "Idioma",
   "Link to a filter list": "Link para uma lista de filtros",
@@ -399,7 +399,7 @@
   "Turns on: {name}": "Será ativado: {name}",
   "Turns off: {name}": "Será desativado: {name}",
   "Opens without a warning ({n}): {names}": "Abre sem aviso ({n}): {names}",
-  "{list}: {added} added, {removed} removed": "{list}: {added} adicionados, {removed} removidos",
+  "{list}: {added} added, {removed} removed": "{list}: adições: {added}, remoções: {removed}",
   "Not taken from the file: {names}": "Não aproveitado do arquivo: {names}",
   "The files of Fari Guard were replaced, but the browser still runs part of the old version. Restart Fari Guard to finish. This page will close.": "Os arquivos do Fari Guard foram substituídos, mas o navegador ainda executa parte da versão antiga. Reinicie o Fari Guard para concluir. Esta página será fechada.",
   "Restart Fari Guard": "Reiniciar o Fari Guard"
