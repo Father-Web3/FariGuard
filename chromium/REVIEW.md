@@ -4,7 +4,7 @@ The Chromium (Manifest V3) build of Fari Guard, for Chrome, Edge, Brave, Opera a
 
 - First pull request: https://github.com/Father-Web3/FariGuard/pull/27
 - Browse the code: https://github.com/Father-Web3/FariGuard/tree/main/chromium
-- What changed after the review of 0.4.1: see [its section](#changes-after-the-review-of-041). The speed work in 0.4.3 is in [its section](#speed-in-043), 0.5.0 in [its own](#changes-in-050), 0.6.0 in [its own](#changes-in-060), what 0.6.1 changes is in [its own](#changes-in-061), and 0.7.0 is in [the last one](#changes-in-070).
+- What changed after the review of 0.4.1: see [its section](#changes-after-the-review-of-041). The speed work in 0.4.3 is in [its section](#speed-in-043), 0.5.0 in [its own](#changes-in-050), 0.6.0 in [its own](#changes-in-060), what 0.7.0 corrects is in [its own](#corrections-in-070), and what it adds in [the last one](#changes-in-070).
 - Get it locally:
 
 ```sh
@@ -258,7 +258,7 @@ The last row is within the noise (±6 ms). In the worker alone, a page with 40 b
 
 Speed: waking takes 47 ms (47 before) and adding a filter 20 ms (20). The popup is filled in about 3 ms later, 50 ms instead of 47, because it loads one more script, and 6 ms later in another language, which also loads a file. Decisions in Firefox's engine take as long as before.
 
-## Changes in 0.6.1
+## Corrections in 0.7.0
 
 **Lists** (`feeds.js`, `background.js`). A version more than a day ahead of the clock counts as none. An older or much shorter copy is refused at first, and taken when the publisher still serves it 20 hours later (`takes()`, `doubt()`, `insists()`). `checks` keeps since when, and which packaged version a download replaced (`over`). After a failed daily check, `plan()` sets the same alarm to 1, 2 and 4 hours for the lists in `retry`.
 
@@ -284,7 +284,7 @@ Speed: waking takes 47 ms (47 before) and adding a filter 20 ms (20). The popup 
 
 **Pop-ups that open on a page of the same site** (`follow()`, `popupGoes()` and `touched()` in `background.js`, `attend()` in `content.js`). Such a tab is followed for 5 seconds after it shows, in the same `targets` as a blank one, and closes when the page goes on to an ad site. That also counts when a server sends it there, or through another site that shows nothing. It isn't followed any more once it shows another site, or once the person clicks, types or pins it. The page says only that there was a click or a key. Which sites are ad sites is decided as before.
 
-**Settings file** (`backup.js`, `restore.js`, `importFile()` in `background.js`). The export holds the settings of 0.6.1 at the same places, and next to them `sites`, `families`, `hidden`, `filters` (My filters), `lists` (names from the catalog), `links` (address and title) and `language`. `format` is 2. A file is data from anyone, so `Backup.read()` makes every part anew from values Fari Guard could have saved itself: exact host names, no public suffixes, known request types, only the selectors that Hide an element makes, HTTPS links. Entries that don't fit are left out and counted. A part of the wrong kind refuses the whole file. The worker checks twice, for the review and again for the save, and the page only ever writes text. Page blocking and daily checks still can't be turned on by a file. The review downloads nothing. After Save settings the missing lists download, then settings, lists, language and the worker's record go into one `storage.local.set`, once Chrome took the rules. If that fails, all of it stays as it was. A list that can't be downloaded stays off, or keeps its link, and is named.
+**Settings file** (`backup.js`, `restore.js`, `importFile()` in `background.js`). The export holds the settings of 0.6.0 at the same places, and next to them `sites`, `families`, `hidden`, `filters` (My filters), `lists` (names from the catalog), `links` (address and title) and `language`. `format` is 2. A file is data from anyone, so `Backup.read()` makes every part anew from values Fari Guard could have saved itself: exact host names, no public suffixes, known request types, only the selectors that Hide an element makes, HTTPS links. Entries that don't fit are left out and counted. A part of the wrong kind refuses the whole file. The worker checks twice, for the review and again for the save, and the page only ever writes text. Page blocking and daily checks still can't be turned on by a file. The review downloads nothing. After Save settings the missing lists download, then settings, lists, language and the worker's record go into one `storage.local.set`, once Chrome took the rules. If that fails, all of it stays as it was. A list that can't be downloaded stays off, or keeps its link, and is named.
 
 **Hidden items** come back one by one (`show` in `background.js`).
 

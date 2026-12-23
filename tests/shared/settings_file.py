@@ -135,7 +135,7 @@ def judge_bad(check, run, stored, web, hits):
     web['gone.test/list.txt'] = WEB['lists.test/mine.txt']
     run(f"[...{row}.querySelectorAll('button')].find(b=>b.textContent==='Update').click();for(let i=0;i<100 && !{row}?.textContent.includes('30 rules');i++) await new Promise(done=>setTimeout(done,50));")
     check('30 rules' in run(f'return {row}.textContent'), 'and Update brings it when its site is back')
-    # A file from 0.6.1 has only the switches and the domain lists.
+    # A file from before 0.7.0 has only the switches and the domain lists.
     found = opened({'clean': True, 'block': 'old.example.org', 'allow': ''})
     press()
     after = stored()

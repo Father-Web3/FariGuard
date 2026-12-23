@@ -16,7 +16,7 @@ The Firefox changelog is in [CHANGELOG.md](../CHANGELOG.md) at the top of the re
 - **Scriptlets start a few milliseconds after the page.** A script written into the top of the page can run before them. Firefox can hold the page back, Chrome and Edge can't.
 - **The popup and Settings open faster.** Each by about 2 ms. Another language no longer waits for its file each time. They no longer show a moment of English first.
 
-## 0.6.1 · December 22, 2026
+Corrected since 0.6.0:
 
 - **Lists follow their publisher again.** A copy with a date in the future, or one that was far too long, no longer keeps the right copies after it out. If a publisher goes back to an earlier version, Fari Guard follows about a day later.
 - **A failed daily check is tried again the same day**, after 1, 2 and 4 hours, and only for the lists that failed. Before, the next try came a day later.
@@ -30,7 +30,7 @@ The Firefox changelog is in [CHANGELOG.md](../CHANGELOG.md) at the top of the re
 - **Damaged saved data.** If a part can't be read, everything else keeps working and protecting.
 - **Double clicks** on Undo hide, Block, Keep on site and Check for updates do the job once, and a double click with the hide tool no longer opens what it hides.
 - **Messages.** Fari Guard says when a language can't be saved, an item can't be hidden or the malware list can't be downloaded. Connection errors and messages about filter conditions are now in all 12 languages.
-- **Languages.** Corrected texts in Georgian, Russian and Ukrainian. When you change the language quickly or in two tabs, the last choice stays, and so does text you haven't saved.
+- **Languages.** Corrected texts, most of them in Georgian, Russian, Ukrainian, French and Spanish. When you change the language quickly or in two tabs, the last choice stays, and so does text you haven't saved.
 - **Popup and phones.** The profiles stand in three columns on computers again, so the popup rarely scrolls. On phones, the list search hint is no longer cut off.
 - **Text filters and the hide tool** go on working when a page makes its own events.
 - **Empty frames.** A frame that a filter answers with an empty page now shows one, not an error page.
