@@ -25,7 +25,9 @@ for(const folder of folders) {
       ['set-cookie.js, a, 1, , reload, 1',['cookie','a','1',{reload:true}]],
       ['set-cookie, a, 1, /, .news.test',['cookie','a','1',{domain:'news.test'}]],
       ['set-cookie, page_language, 1',['cookie','page_language','1',{}]],['set-cookie, cookie_terms_accepted, 1',['cookie','cookie_terms_accepted','1',{}]],
-      ['set-cookie-reload, a, true, none',['cookie','a','true',{here:true,reload:true}]],
+      ['set-cookie-reload, a, true, /',['cookie','a','true',{reload:true}]],
+      ['set-cookie, cookies_confirmed_18, 4',['cookie','cookies_confirmed_18','4',{}]],['set-cookie, popup-418, 0',['cookie','popup-418','0',{}]],
+      ['set, page.original, true',['set',['page','original'],['v',true]]],['set, featureFlagEnabled, true',['set',['featureFlagEnabled'],['v',true]]],
       ['set-local-storage-item, a:b, emptyObj',['note','local','a:b','{}']],
       ['set-local-storage-item, a,',['note','local','a','']],
       ['set-session-storage-item, a, 12',['note','session','a','12']],
@@ -51,6 +53,13 @@ for(const folder of folders) {
   test(folder+': everything else is refused',()=>{
     for(const text of ['','eval, alert(1)','trusted-set-cookie, a, b','constructor, a','noeval','href-sanitizer, a, ?url','set-attr, a, href, x',
       'set-cookie','set-cookie, a','set-cookie, a, hello','set-cookie, a, 12345','set-cookie, a, x; domain=b','set-cookie, a b, 1','set-cookie, a=b, 1','set-cookie, a;b, 1',
+      'set-cookie, a, 1, none','set-cookie-reload, a, 1, none, reload, 1',
+      // A person's age, and terms.
+      'set, isAdult, true','set, ageGate.passed, true','set, user.ageVerified, true','set, acceptTerms, trueFunc','set, isOver18, true','set, is_18_plus, true','set, mature.ok, true',
+      'set-cookie, 18plus, 1','set-cookie, .18OK, true','set-cookie, mature_ok, yes','set-cookie, majorConfirmed, 1','set-cookie, underage, false','set-cookie, can_see_nsfw, 1','set-cookie, is_legal, yes','set-cookie, tosChangedAccepted, 1','set-local-storage-item, tosAccepted, true',
+      // Where well-known sites keep a sign-in, and checks of origin and markup.
+      ...['li_at','c_user','xs','ct0','twid','SAPISID','HSID','SSID','LSID','OSID','SIDCC','connect.sid','remember_me','rememberMe','wordpress_logged_in_ab12','user_id','at-main','x-main','myacinfo','NID_AUT'].map(n=>'set-cookie, '+n+', 1'),
+      'set, checkOrigin, trueFunc','set, isAllowedOrigin, trueFunc','set, app.originCheck.on, false','set, xssFilter, noopFunc','set, safeHtml, noopFunc',
       'set-cookie, session_id, 1','set-cookie, XSRF-TOKEN, 1','set-cookie, __Host-a, 1','set-cookie, sid, 1','set-cookie, over18, 1','set-cookie, ageVerified, true','set-cookie, age_gate, 1','set-cookie, _ageVerified, 1','set-local-storage-item, isAnAdult, true','set-cookie, terms-accepted, 1','set-local-storage-item, c_tos, 1','set-cookie, a, 1, /own','set-cookie, a, 1, , domain, b/c','set-cookie, a, 1, , reload','set-cookie, a, 1, , other, 1',
       'set-local-storage-item, a, $remove$','set-local-storage-item, authToken, true','set-local-storage-item, /a/, true','set-local-storage-item, a, <b>','set-local-storage-item, a, 1, x',
       'set, a, hello','set, a','set, a.__proto__.b, true','set, a.constructor, true','set, Object.prototype.a, true','set, navigator.webdriver, false','set, document.cookie, true','set, document.domain, 1','set, location, 1',
@@ -156,6 +165,13 @@ test('constants wait for their owner and stay',()=>{
   // What the browser provides stays.
   run('page',['set',['Math'],['v',null]],['set',['encodeURI'],['f']],['set',['Promise','prototype','then'],['f']]);assert.equal(js('Math.max(1,2)+encodeURI("a")+typeof Promise.resolve().then(()=>1)'),'2aobject');
 });
+test('several filters for one object that isn’t there yet all count',()=>{
+  const {run,js}=world();
+  run('page',['set',['late','a'],['v',1]],['set',['late','deep','b'],['v',2]],['set',['late','deep','c'],['v',3]],['stopUse','read',['late','d']]);
+  js('late={a:0,deep:{b:0,c:0,own:4}}');
+  assert.equal(js('[late.a,late.deep.b,late.deep.c,late.deep.own].join()'),'1,2,3,4');assert.throws(()=>js('late.d'));
+  js('late.deep={}');assert.equal(js('[late.deep.b,late.deep.c].join()'),'2,3');
+});
 test('a stopped script stops where it uses the name, and others go on',()=>{
   const {run,js,context}=world();
   run('page',['stopScript',['spy'],{any:[[false,false,['adwall'],[]]]}],['stopUse','read',['trap','x']]);
@@ -175,4 +191,91 @@ test('text conditions: order, line ends, start, end, case and not',()=>{
   assert.ok(stops('/a.*b/','a--b'));assert.ok(!stops('/a.*b/','a\nb'));assert.ok(stops('/a[\\s\\S]*b/','a\nb'));assert.ok(stops('/a.*b/','a\na-b'));
   assert.ok(!stops('/a.*b/','b-a'));assert.ok(stops('/^ab/','abc'));assert.ok(!stops('/^bc/','abc'));assert.ok(stops('/bc$/','abcbc'));assert.ok(!stops('/ab$/','abc'));
   assert.ok(stops('!zz','ab'));assert.ok(!stops('!ab','ab'));
+});
+test('text conditions give what a regular expression would, in a time that grows with the text only',()=>{
+  const Scriptlets=require('../extension/scriptlets.js');
+  const source=PageFixes.page.toString(), body=source.slice(source.indexOf('const fits='),source.indexOf('\n    };\n',source.indexOf('const fits='))+7);
+  assert.ok(PageFixes.site.toString().includes(body),'both functions have the same copy');
+  const fits=vm.runInThisContext('(()=>{const {apply}=Reflect,{indexOf,slice,toLowerCase}=String.prototype,MOST=1000000;const at=(text,piece,from)=>apply(indexOf,text,[piece,from]), cut=(text,from,to)=>apply(slice,text,[from,to]), lower=text=>apply(toLowerCase,text,[]);'+body+'return fits;})()');
+  const parse=text=>Scriptlets.parse('+js(aeld, , '+text+')')?.job[2];
+  let random=7;
+  const pick=list=>list[(random=random*48271%2147483647)%list.length];
+  let tried=0;
+  for(let i=0;i<20000;i++) {
+    const one=()=>pick(['','','^'])+pick(['a','b','ab','ba'])+pick(['','.*b','.*ab','[\\s\\S]*a','[\\s\\S]*ab','.*a[\\s\\S]*b','[\\s\\S]*a.*b','.*a.*b'])+pick(['','','$']);
+    const pattern=one()+pick(['','|'+one()]), flag=pick(['','i']), find=parse('/'+pattern+'/'+flag);
+    if(!find) continue;
+    const text=Array.from({length:pick([0,1,3,6,12])},()=>pick(['a','b','A','c','\n'])).join('');
+    tried++;assert.equal(fits(text,find),new RegExp(pattern,flag).test(text),JSON.stringify([pattern,flag,text]));
+  }
+  assert.ok(tried>5000);
+  const many=parse('/'+Array.from({length:12},(_,i)=>'e[\\s\\S]*zq'+'abcdefghijkl'[i]+'#').join('|')+'/'), line=parse('/e.*zqa#/');
+  for(const [find,text] of [[many,'e '.repeat(500000)],[line,'e '.repeat(500000)],[line,'e \n'.repeat(300000)],[many,'e '.repeat(3000000)]]) {
+    const start=performance.now();
+    assert.equal(fits(text,find),false);
+    const took=performance.now()-start;
+    assert.ok(took<400,took+' ms');
+  }
+});
+test('nothing the page replaces later is used, and nothing is handed to it',()=>{
+  const adwall={any:[[false,false,['adwallword'],[]]]}, {run,js,context}=world({ProgressEvent:Event,Headers:class {},Response:class {constructor(body) {this.body=body;}json() {}}});
+  js(`class XMLHttpRequest extends EventTarget {open() {} send() {this.sent=true;}}globalThis.XMLHttpRequest=XMLHttpRequest;globalThis.open=()=>'opened';globalThis.fetch=async()=>'asked';`);
+  js('document.baseURI="https://news.test/"');
+  run('page',['stopTimer','setTimeout',adwall,null],['fastTimer','setTimeout',{any:[[false,false,['countword'],[]]]},[9000,false],0.001],['stopListener',['click'],adwall],['stopWindow',adwall,false],
+    ['answer','fetch',{url:{fold:true,any:[[true,false,['https://','adwallword'],[true]]]},method:'GET'},'{}',''],['answer','xhr',{url:adwall},'[1]',''],['prune',[['ads','[]','x'],['gone']],[['ads']]],
+    ['set',['late','constword'],['v',5]],['stopUse','read',['late','trapword']],['stopScript',['late','scriptword'],adwall],['stopCaller',['late','callword'],{any:[[false,false,['wallCaller'],[]]]}]);
+  const seen=js(`(()=>{
+    const seen=[], words=/adwallword|countword|constword|trapword|scriptword|callword|wallCaller/, {apply,ownKeys,getOwnPropertyDescriptor:about,defineProperty:define}=Reflect, test=RegExp.prototype.test, text=JSON.stringify;
+    let busy=false;
+    const look=(name,values)=>{if(busy) return;busy=true;try {const said=text(values,(k,v)=>typeof v==='function'||typeof v==='symbol'?undefined:v);if(apply(test,words,[said])) seen[seen.length]=name+': '+said;} catch {}busy=false;};
+    const kinds={String,Array,RegExp,Map,WeakMap,Function,Promise,Object,Number,Error};
+    const owners=[['Reflect',Reflect],['Object.',Object],['Promise.',Promise],['Array.',Array],['Iterator',Object.getPrototypeOf([][Symbol.iterator]())]];
+    for(const name in kinds) if(kinds[name]!==Object) owners.push([name,kinds[name].prototype]);
+    // Replaced only when all of them are known: this script needs them itself until then.
+    const jobs=[];
+    for(const [name,owner] of owners) for(const key of ownKeys(owner)) {
+      const it=about(owner,key), was=it.value||it.get, label=name+String(key), spy=function(...args) {look(label,[this,args]);return busy?apply(was,this,args):undefined;};
+      if(key==='constructor' || key==='addEventListener' || !it.configurable || typeof was!=='function') continue;
+      // Everything the page gives back is wrong, as in one that wants to stop the filters.
+      jobs.push([owner,key,Object.assign(Object.create(null),it,it.value?{value:spy}:{get:spy})]);
+    }
+    for(const key of ['not','fold','find','fixed','apply','method','mode','url'])
+      jobs.push([Object.prototype,key,Object.assign(Object.create(null),{configurable:true,get() {look('Object.prototype.'+key,[this]);}})]);
+    for(const name of ['Number','URL','Response','Headers','String','Event','ProgressEvent','Promise','Array'])
+      jobs.push([globalThis,name,Object.assign(Object.create(null),{configurable:true,writable:true,enumerable:false,value() {throw 1;}})]);
+    Error.prepareStackTrace=()=>'';Error.stackTraceLimit=0;
+    for(let i=0;i<jobs.length;i++) define(jobs[i][0],jobs[i][1],jobs[i][2]);
+    return seen;
+  })()`);
+  const result=js(`(()=>{
+    const out={}, tell=(name,f)=>{try {out[name]=f();} catch(e) {out[name]='stopped';}};
+    out.late=[];const push=v=>{out.late[out.late.length]=v;};
+    setTimeout(()=>{'adwallword';push('adwall');},1);setTimeout(()=>{push('own');},1);setTimeout(()=>{'countword';push('count');},9000);
+    const target=new EventTarget();
+    target.addEventListener('click',()=>{'adwallword';push('listener');});target.addEventListener('click',()=>{push('own listener');});
+    out.target=target;
+    tell('open',()=>open('https://adwallword.test/'));tell('open own',()=>open('https://own.test/'));
+    tell('prune',()=>{const v=JSON.parse('{"ads":[{"x":1,"y":2},{"x":3}],"gone":1,"a":2}');return [v.ads[0].x,v.ads[0].y,v.ads[1].x,v.gone,v.a];});
+    late={};
+    tell('constant',()=>late.constword);tell('trap',()=>late.trapword);
+    document.currentScript={textContent:'has adwallword'};tell('script',()=>late.scriptword);
+    document.currentScript={textContent:'fine'};tell('script own',()=>late.scriptword);
+    tell('caller',function wallCaller() {return late.callword;});tell('caller own',function fine() {return late.callword;});
+    const x=new XMLHttpRequest();x.open('GET','https://adwallword.test/');x.send();out.xhr=x;
+    out.fetch=fetch('https://ADWALLWORD.test/');
+    return out;
+  })()`);
+  const {target,xhr,late,fetch:reply,...rest}=result;
+  assert.deepEqual(JSON.parse(JSON.stringify(rest,(k,v)=>v===undefined?null:v)),{open:null,'open own':'opened',prune:[null,2,null,null,2],constant:5,trap:'stopped',script:'stopped','script own':null,caller:'stopped','caller own':null});
+  return new Promise(done=>setTimeout(done,60)).then(()=>{
+    EventTarget.prototype.dispatchEvent.call(target,new Event('click'));
+    assert.deepEqual([...Object.values(late)].sort(),['count','own','own listener']);
+    assert.equal(Object.getOwnPropertyDescriptor(xhr,'responseText')?.value,'[1]');assert.ok(!xhr.sent);
+    // Not by its own then(), which is replaced too.
+    return new Promise(done=>Promise.prototype.then.call(reply,done));
+  }).then(reply=>{
+    assert.equal(reply.body,'{}');
+    assert.deepEqual([...Object.values(seen)],[]);
+    assert.ok(context);
+  });
 });

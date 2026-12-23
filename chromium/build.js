@@ -98,7 +98,7 @@ put('prepared/lists.json',JSON.stringify({key:Dnr.indexKey(facts.used,''),facts,
 put('prepared/suffixes.txt',FilterSyntax.prepared());
 // Every file the manifest names must be in the package.
 const named=[...Object.values(manifest.icons),...Object.values(manifest.action.default_icon),manifest.action.default_popup,
-  manifest.options_ui.page,manifest.background.service_worker,...manifest.content_scripts.flatMap(c=>c.js),...declared.map(r=>r.path)];
+  manifest.options_ui.page,manifest.background.service_worker,...manifest.content_scripts.flatMap(c=>c.js),...manifest.sandbox.pages,...declared.map(r=>r.path)];
 for(const name of named) if(!files.has(name)) throw Error('Missing '+name);
 
 // ---------- Package ----------

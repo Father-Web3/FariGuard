@@ -34,6 +34,14 @@ PAGES['www2.news.test/hop'] = HOP
 PAGES['news.test/later'] = HOP.replace('100', '2000')
 PAGES['news.test/muchlater'] = HOP.replace('100', '7000')
 PAGES['news.test/soon'] = HOP.replace('100', '1500').replace('hop<', '<p id=text>Text</p><a id=go href="#">x</a><iframe id=inside srcdoc="<p>frame</p>"></iframe><')
+# The page puts the focus in a frame by itself. The frame belongs to it, or to another site.
+FOCUS = '''<!doctype html><p id=text>Text</p><a id=go href="#">x</a><input id=own><iframe id=inside src="%s" style="position:absolute;left:0;top:100px;width:300px;height:200px;border:0"></iframe>
+<script>onload=()=>{own.focus();setTimeout(()=>{inside.contentWindow.postMessage(1,"*");inside.contentWindow.focus();inside.focus()},200)};
+setTimeout(()=>{location=location.search.slice(1)},2000)</script>'''
+PAGES['news.test/focuses'] = FOCUS % '/inner'
+PAGES['news.test/widget'] = FOCUS % 'https://widget.test/inner'
+PAGES['news.test/waits'] = PAGES['news.test/widget'].replace('own.focus()', 'return')
+PAGES['news.test/inner'] = PAGES['widget.test/inner'] = '<!doctype html><input id=i><p>frame</p><script>onmessage=()=>{i.focus()}</script>'
 PAGES['news.test/replace'] = HOP.replace('location=location.search.slice(1)', 'location.replace(location.search.slice(1))')
 PAGES['news.test/refresh'] = lambda r: f'<!doctype html><meta http-equiv="refresh" content="1;url={r.url.split("?", 1)[1]}">wait'
 PAGES['news.test/form'] = '<!doctype html><form method=post></form><script>setTimeout(()=>{const f=document.forms[0];f.action=location.search.slice(1);f.submit()},100)</script>'
@@ -84,6 +92,7 @@ OWN_FIRST = {
     'from another subdomain': "window.open('https://www2.news.test/hop?'+AD)", 'blank before that': blank("w.location='/hop?'+AD"),
     'the page that opened it sends it there': "const w=window.open('/article');setTimeout(()=>{w.location=AD},800)",
     'to a site on the warning list': "window.open('/hop?http://fari-guard-check.adjarabet.top/')",
+    'the page puts the focus in its own frame': "window.open('/focuses?'+AD)", 'or in one of another site': "window.open('/widget?'+AD)",
 }
 SHOP = "'https://shop.test/x'"
 STAYS = {
@@ -227,6 +236,17 @@ with Chrome(PAGES, storage=SETTINGS) as chrome:
     pin = 'const [t]=(await chrome.tabs.query({url:"https://news.test/soon*"})).slice(-1);await chrome.tabs.update(t.id,{pinned:true})'
     acts = {'a click in the page': lambda page, ad: page.click('#text'), 'a click in a frame in it': lambda page, ad: page.frame_locator('#inside').locator('p').click(), 'a key': lambda page, ad: page.keyboard.press('a'),
             'a click on a link to the ad site': follow_link, 'pinning the tab': lambda page, ad: chrome.ask(pin)}
+    # A real click inside a frame, seen from the page only as a loss of focus.
+    # Nothing here asks the page itself: that alone would count as a click in it.
+    for label, address in (('a frame of another site', 'waits'), ('such a frame that had the focus already', 'widget'), ('a frame of its own that had the focus', 'focuses')):
+        before = set(chrome.context.pages)
+        id, ad, opener = openers.click(f"window.open('/{address}?'+AD)")
+        page = chrome.until(lambda: chrome.asking.wait_for_timeout(20) or set(chrome.context.pages) - before - {opener}).pop()
+        chrome.asking.wait_for_timeout(900)
+        page.mouse.click(150, 250)
+        chrome.until(lambda: chrome.asking.wait_for_timeout(50) or ad in chrome.hits, 5)
+        chrome.asking.wait_for_timeout(300)
+        check(openers.new(id) == [1, 1] and ad in chrome.hits, f'a page of the same site that goes to an ad site stays open after a click in {label}')
     for label, act in acts.items():
         id, ad = acted(act)
         chrome.until(lambda: ad in chrome.hits, 5)

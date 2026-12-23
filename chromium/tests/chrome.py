@@ -250,6 +250,7 @@ def languages(ctx, page, settings, ext_id, send):
     tab.close()
     text = visit()
     check(words['This site is known for scams'] in text and words['Continue anyway'] in text, 'so is the warning page')
+    page.wait_for_timeout(700)
     page.click('#continue')
     page.wait_for_timeout(800)
     check(page.url.startswith('http://login.adjarabet.top/'), 'Continue anyway opens a scam site')
@@ -726,6 +727,7 @@ def main():
         check(page.url.startswith(tuple(base + f'blocked.html#http://{malware}/download?x=1' for base in warning_ids)),
               'malware site opens the warning page')
         check(page.evaluate('document.getElementById("host").textContent') == malware, 'warning names the site')
+        page.wait_for_timeout(700)
         page.click('#continue')
         page.wait_for_timeout(800)
         check(page.url.startswith(f'http://{malware}/'), 'Continue anyway opens the site')
@@ -742,6 +744,7 @@ def main():
         r = send({'action': 'pass', 'url': target})
         check('error' in r, 'only the warning page can ask to continue')
         page.goto(f'chrome-extension://{ext_id}/blocked.html#{target}')
+        page.wait_for_timeout(700)
         page.click('#continue')
         page.wait_for_timeout(500)
         check(len(sw.evaluate('chrome.declarativeNetRequest.getSessionRules()')) == before_rules and 'doesn’t warn' in page.inner_text('#status'),

@@ -71,3 +71,10 @@ test('both builds are also tested in the oldest browser they support',()=>{
     for(const run of ['chromium/tests/chrome.py','chromium/tests/browser/run.py']) assert.ok(s.includes(run),file+' runs '+run);
   }
 });
+test('the oldest Chrome is compared with a known checksum before it runs',()=>{
+  for(const file of ['chromium.yml','release.yml']) {
+    const s=fs.readFileSync(path.join(__dirname,'..','.github','workflows',file),'utf8');
+    assert.match(s,/CHROME_SHA256: [0-9a-f]{64}\n/,file);
+    assert.ok(/chrome-linux64\.zip"\n +echo "\$CHROME_SHA256 {2}\$RUNNER_TEMP\/chrome\.zip" \| sha256sum -c -\n +unzip /.test(s),file);
+  }
+});

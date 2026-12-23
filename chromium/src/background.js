@@ -1478,10 +1478,12 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
       return {added:next.filter(d=>!before.has(d)),removed:now.filter(d=>!after.has(d))};
     };
     const blocked=change(config.block,block), allowed=change(config.allow,allow);
-    const listed=new Set([...(await dangerInFull()).set,...facts?.scams||[]]), was=Backup.open(config,saved.custom);
+    const malware=(await dangerInFull()).set, scams=facts?.scams||[], listed=new Set([...malware,...scams]), was=Backup.open(config,saved.custom);
     const fresh=new Set([...Backup.open({...Backup.merge(config,file),allow:domains(allow)},file.custom??saved.custom)].filter(d=>!was.has(d)));
     const warned=new Set([...fresh].filter(d=>Engine.suffix(d,listed)));
     if(fresh.size) for(const h of listed) {const d=Engine.suffix(h,fresh);if(d) warned.add(d);}
+    // Scam sites that only Fari List names, when the file turns it off.
+    if(file.lists && !file.lists.includes('Georgian')) for(const h of scams) if(!Engine.suffix(h,malware) && !Engine.suffix(h,was)) warned.add(h);
     return {block:blocked,allow:allowed,warned:[...warned],file};
   }
   // Applies one editor's changes to a saved domain list: what was added and

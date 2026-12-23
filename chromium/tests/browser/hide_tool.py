@@ -33,6 +33,13 @@ def run(touch, names, args=()):
             check(page.evaluate(f'()=>{{{HOVER}}}') == touch, f'{name}: {"a touch screen" if touch else "a mouse"}')
             chrome.ask(f"const [tab]=await chrome.tabs.query({{url:'https://{name}.test/*'}});return chrome.tabs.sendMessage(tab.id,{{action:'pick',words:{{}}}})")
             page.evaluate('()=>{window.got=0;addEventListener("click",()=>{got++;});}')
+            # Only what the person does ends it, not events the page makes.
+            page.evaluate("()=>{dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));dispatchEvent(new Event('pagehide'));}")
+            if name == 'escape':
+                check(page.evaluate(f'()=>{{{LOOK}}}') == 'shown,shown 2', 'an event the page makes leaves the tool on')
+                page.keyboard.press('Escape')
+                after('the Escape key ends it', 'shown,shown 0')
+                continue
             page.mouse.click(200, 150 if name != 'nothing' else 450)
             if not touch:
                 after('a click hides the element', 'shown,hidden 0')
@@ -48,6 +55,6 @@ def run(touch, names, args=()):
             after(f'{name}: then {", ".join(buttons)}', wanted)
 
 
-run(False, ['mouse'])
+run(False, ['mouse', 'escape'])
 run(True, [*TOUCH], ['--blink-settings=primaryHoverType=1,availableHoverTypes=1'])
 finish()

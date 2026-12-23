@@ -16,6 +16,13 @@ for(const [build,dir] of [['Firefox','extension'],['Chromium','chromium/src']]) 
     return Function('config','Backup','saved','danger','dangerInFull','facts','Filters',`const domains=s=>[...Engine.list(s,false).set];${code};return review;`)(
       {sites:{},families:{},hidden:{},...config},Backup,{custom},{set:new Set(listed)},async()=>({set:new Set(listed)}),{scams},{compile() {}});
   };
+  test(build+': the sites that only a list warns about are named when a file turns that list off',async()=>{
+    const review=(...rest)=>make({block:[],allow:['open.test'],...rest[0]},['both.test'],['scam.test','www.open.test','both.test']);
+    const warned=async data=>[...(await review()({block:'',allow:'open.test',data})).warned].sort();
+    assert.deepEqual(await warned({lists:[]}),['scam.test']);
+    assert.deepEqual(await warned({lists:['EasyList']}),['scam.test']);
+    assert.deepEqual(await warned({lists:['Georgian']}),[]);assert.deepEqual(await warned({}),[]);
+  });
   test(build+': names what a file adds and removes, and the allowed sites that have a warning',async()=>{
     const review=make({block:['a.test','b.test'],allow:['old.test']},['bad.test','deep.shop.test'],['scam.test']);
     const r=await review({block:'b.test\nc.test\nd.test',allow:'old.test\nwww.bad.test\nshop.test\nscam.test\nfine.test'});
