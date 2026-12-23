@@ -119,6 +119,7 @@ button.quiet{display:block;width:100%;margin-top:10px;font-weight:550;color:var(
 .panel.mobile .check{padding:9px 0;font-size:14px}
 .panel.mobile .row button{min-height:36px;padding:6px 14px}
 @media(max-width:380px){.panel.mobile .metrics div{padding-left:6px}.panel.mobile .metrics div+div{margin-left:4px}.panel.mobile .metrics span{font-size:10.5px}}
+@media(max-width:340px){.panel.mobile .metrics span:lang(ru){font-size:9.5px}}
 @media(max-width:420px){.panel.mobile .modes{grid-template-columns:repeat(2,1fr)}}
 
 /* ---------- Settings ---------- */
