@@ -182,4 +182,10 @@ test('only a new install where nobody chose a language is asked for one, until t
     await new Promise(done=>setTimeout(done,2));
     assert.deepEqual([early.scripts,early.local.get('language')],offer?[['welcome.js'],undefined]:[[],'en']);
   }
+  // What another page chose meanwhile stays.
+  const late=await asked({});
+  late.store.language='de';late.local.set('language','de');
+  for(const look of late.later.splice(0)) await look();
+  await new Promise(done=>setTimeout(done,2));
+  assert.deepEqual([late.scripts,late.local.get('language')],[[],'de']);
 });

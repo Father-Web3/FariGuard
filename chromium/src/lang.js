@@ -178,8 +178,10 @@ const Lang=(()=>{
     else if(undecided) setTimeout(async()=>{
       try {
         await browser.runtime.sendMessage({action:'info'});
-        const {offer}=await browser.storage.local.get('offer');
-        if(undecided) offer===true?offered():decide();
+        const {language,offer}=await browser.storage.local.get(['language','offer']);
+        // Chosen in another page meanwhile.
+        if(language!==undefined) undecided=false;
+        else if(undecided) offer===true?offered():decide();
       } catch(e) {failed(e);}
     },1000);
     return Object.hasOwn(names,language||'')?language:'en';
