@@ -6,7 +6,7 @@ Chromium extensions can't stop requests from their own code. They hand the brows
 
 ## Install
 
-[Add Fari Guard from the Chrome Web Store](https://chromewebstore.google.com/detail/fari-guard/dhigjpnlbjaneajhlljolphkpphgnemp). It updates itself from there. The store reviews each version first, so a new one can reach GitHub earlier. To use it before that:
+In Chrome, [add Fari Guard from the Chrome Web Store](https://chromewebstore.google.com/detail/fari-guard/dhigjpnlbjaneajhlljolphkpphgnemp). In Edge, [add it from Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/clekopgjebkpclhhkaclcjpbjgleijgf). It updates itself from there. Both stores review each version first, so a new one can reach GitHub earlier. To use it before that:
 
 1. Download [FariGuard-chromium.zip](https://github.com/Father-Web3/FariGuard/releases/latest/download/FariGuard-chromium.zip) and unzip it.
 2. Open `chrome://extensions` (in Edge, `edge://extensions`), turn on **Developer mode** and choose **Load unpacked**. Pick the unzipped folder.
