@@ -14,6 +14,7 @@ with Chrome(dict(WEB), storage=STORAGE) as chrome:
     popup.wait_for_selector('#sitePanel:not([hidden])')
     popup.wait_for_timeout(500)
     run = lambda page: lambda js: page.evaluate('async()=>{%s}' % js)
-    name = 'Microsoft Edge' if popup.evaluate("navigator.userAgent.includes('Edg/')") else 'Chrom'
+    brands = popup.evaluate('(navigator.userAgentData?.brands||[]).map(b=>b.brand)')
+    name = next((n for n in ('Microsoft Edge', 'Google Chrome') if n in brands), 'Chrom')
     judge(check, 'for Chrome and Edge\nBrowser: ' + name, run(popup), run(settings), lambda: chrome.ask('return await chrome.storage.local.get()'), chrome.hits, chrome.until)
 finish()
