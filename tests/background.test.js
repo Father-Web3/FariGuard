@@ -33,7 +33,7 @@ const request=(extra={})=>listeners.filter({tabId:1,url:'https://ads.doubleclick
 test('a fresh install starts with Fari List on',async()=>{
   const r=await msg('filters');
   assert.ok(r.enabled.includes('Georgian') && r.builtIn.Georgian.inUse);
-  assert.ok(request({tabId:5,url:'https://asvla.com/banner.js',type:'script',documentUrl:'https://news.test/'}).cancel);
+  assert.ok(request({tabId:5,url:'https://luugy.com/banner.js',type:'script',documentUrl:'https://news.test/'}).cancel);
 });
 test('startup, per-tab protection, repair, persistence and reset',async()=>{
   await request({url:'https://news.test/',type:'main_frame'});
@@ -662,9 +662,9 @@ test('a trial that is undone is remembered for that tab and site, and forgotten 
 
 test('the manifest asks for exactly these permissions',()=>{
   const {permissions,optional_permissions,content_security_policy}=JSON.parse(fs.readFileSync('extension/manifest.json','utf8'));
-  assert.deepEqual(permissions,['<all_urls>','webRequest','webRequestBlocking','storage','alarms','webNavigation']);
-  assert.deepEqual(optional_permissions,['dns']);
-  assert.match(content_security_policy,/frame-ancestors 'self'/);
+  assert.deepEqual(permissions,['<all_urls>','webRequest','webRequestBlocking','storage','dns','alarms','webNavigation']);
+  assert.equal(optional_permissions,undefined);
+  assert.match(content_security_policy,/^script-src 'self'; object-src 'self'; frame-ancestors 'self'$/);
 });
 
 test('a frame gets the filters for its own site, once, when hiding is on for the page',async()=>{

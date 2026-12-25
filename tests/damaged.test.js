@@ -66,7 +66,7 @@ async function problems(damage,lost=[]) {
   const s=start(db), found=[];
   const works=async(label,job)=>{try {const why=await job();if(why) found.push(label+(why===true?'':': '+why));} catch(e) {found.push(label+': '+e.message);}};
   const blocked=async hosts=>{const missed=[];for(const h of hosts) if(!await s.blocks(h)) missed.push(h);return missed.join(' ');};
-  await works('not blocked',()=>blocked(['bundled-ad.test','bundled-tracker.test','asvla.com','malware-site.test','mine.test','my-block.test','linked.test'].filter(h=>!lost.includes(h))));
+  await works('not blocked',()=>blocked(['bundled-ad.test','bundled-tracker.test','luugy.com','malware-site.test','mine.test','my-block.test','linked.test'].filter(h=>!lost.includes(h))));
   await works('info',async()=>{const {error,config}=await s.send('info');return error || (!strings(config.block) || !strings(config.allow)) && 'unusable domain lists' ||
     (Object.values(config.families).some(f=>!f?.mode)) && 'a family without a profile';});
   await works('lists',async()=>{

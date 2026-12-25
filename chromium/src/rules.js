@@ -767,7 +767,7 @@ const Filters = (() => {
         // A list added by link can come from anyone, so it names no functions.
         // Catalog lists the person turned on may still run the packaged ones,
         // which cookie-notice lists need.
-        if(r && r.kind==='+js' && !r.allow && /^Link\d/.test(name)) r=undefined
+        if(r && r.kind==='+js' && !r.allow && /^Link\d/.test(name)) r=undefined;
         if(!r) {
           count.skipped++;
           // Audit the network subset independently. Unknown conditions and

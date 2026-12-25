@@ -1,8 +1,8 @@
 [Adblock Plus 2.0]
 ! Title: 🇬🇪 Fari List (ქართული ფილტრი)
 ! Description: Ads, video ads, pop-ups, trackers and scam sites on Georgian websites. Use it together with EasyList and EasyPrivacy.
-! Version: 2026.12.22.3
-! Last modified: 22 Dec 2026
+! Version: 2026.12.24.6
+! Last modified: 24 Dec 2026
 ! Expires: 2 days (update frequency)
 ! Homepage: https://github.com/Father-Web3/fari-list
 ! Issues: https://github.com/Father-Web3/fari-list/issues
@@ -17,13 +17,21 @@
 ||openx.palitra.ge^
 ||ads.netgazeti.ge^
 ||banners.myads.ge^
-! Casino ads used across the movie sites
-||asvla.com^$third-party
-||asvla.com^$popup,third-party
-||asvla.tv^$third-party
+! Casino ads on other websites. The casinos' own websites stay open: these rules
+! leave their pages, payments and ordinary links alone.
+||asvla.com^$image,media,third-party
+||asvla.tv^$image,media,third-party
+||asvla.com/*utm_medium=banner$popup,third-party
+||bms.adjarabet.com/BMS/$subdocument,third-party,domain=~adjarabet.am|~adjarabet.com
 ||cdn.7kprtners.com^
 ! Video ad server used by the kinoflix and filmx players
 ||static-cdn.xyz^$third-party
+! Price strips that advertise crypto exchanges, on bm.ge, commersant.ge, fortuna.ge,
+! metronome.ge and primetime.ge
+||widget.cryptal.com^$subdocument,third-party
+||widget.bitanica.com^$subdocument,third-party
+! Box of Hotsale offers on amindi.ge and kvirispalitra.ge
+||new.hotsale.ge/new_dev/$subdocument,third-party
 !
 ! ==================== 2. Ads on ordinary sites ====================
 ! ----- every .ge site: ad boxes and files with "reklama" in the name -----
@@ -38,9 +46,16 @@ ge##[id^="reklama_"]:not(body)
 /reklama/ads.js$script,domain=ge
 /reklama/banners/*$image,domain=ge
 /reklama/popup/*$popup,domain=ge
+! Pictures and videos that link to a casino. redpoint.ge shows casinos as its clients
+ge,adjaranet.*,geofilms.net,geosaitebi.*,kinolab.cc,kinolab.net,mykadri.*,mykino.cc,slotebi.co,televiziebi.tv,~adjarabet.ge,~ambassadoribet.ge,~asvla.ge,~betlive.ge,~betsson.ge,~crocobet.ge,~crocoslots.ge,~crystalbet.ge,~europebet.ge,~leaderbet.ge,~lider-bet.ge,~redpoint.ge##a:is([href*="adjarabet.com"], [href*="ambassadoribet.com"], [href*="asvla.com"], [href*="asvla.tv"], [href*="betlive.com"], [href*="crocobet.com"], [href*="crocoslots.com"], [href*="crystalbet.com"], [href*="europebet.com"], [href*="ge.betsson.com"], [href*="leaderbet.com"], [href*="lider-bet.com"]):has(img, video)
+ge##iframe[src*="//bms.adjarabet.com/"]
 ! Empty AdOcean boxes left behind once the ad is blocked
 ##[id^="adoceanadvertlinege"]
 ##[id^="adoceanport80ge"]
+! Empty boxes left behind by the price strips and the Hotsale offers
+ge##iframe[src^="https://widget.cryptal.com"]
+ge##.bitanica-iframe-wrapper
+ge##.hotsale-container
 ! ----- news and TV -----
 ambebi.ge##.bannerblock
 ambebi.ge##.centerbannerblock
@@ -61,6 +76,28 @@ marketer.ge##.widget_wp-bannerize-widget
 ||newposts.ge/assets/images/web/psp.png
 newposts.ge##.sidebar a[href^="https://easypost.ge"]
 newposts.ge##.sidebar a[href^="https://psp.ge/"]
+frontnews.ge##a:has(> img[alt="Advertisement"])
+metronome.ge##.header__banner
+! Clinic banner and pop-up
+metronome.ge##.code-block:has(a[href*="utm_source=Metronome"])
+primetime.ge##a[href*="crystalsport.ge"]
+! Ad places only. The same plugin also shows the site's own logo
+reportiori.ge###banner210
+reportiori.ge###leaderboard
+reportiori.ge##[id="325"]
+! Banner places on more news sites
+||cnews.ge/storage/ads/$image,domain=cnews.ge
+cnews.ge##a:has(img[src*="/storage/ads/"])
+cryptonews.ge##.advert-widget-slot
+euronewsgeorgia.com##.banner-default
+for.ge##.homepage-ad-section
+janmrtelobainfo.ge##.advert-top_wrapper
+janmrtelobainfo.ge##.bottom-adverts
+multimedia.ge##.mn-ad-banner
+multimedia.ge##.widget_media_image:has(a[href*="geonintex.ge"])
+news.ge##.sponsored-section
+spnews.io##section[class$="_advertisement"]
+spnews.io##aside:has(> a[class$="_creative"])
 ! ----- classifieds, jobs, directories, forum -----
 myauto.ge,myhome.ge,mymarket.ge##div[id^="ado-"]
 ss.ge##.B1Banner
@@ -69,16 +106,59 @@ ss.ge##.FooterBanner
 ss.ge##.H1Banner
 ||jobs.ge/data/banners/
 jobs.ge##.AdBanner
-||d1hedpmorgly0j.cloudfront.net/banner/$image,domain=hr.ge
-hr.ge##app-banner
+||d1hedpmorgly0j.cloudfront.net/banner/$image,domain=cv.ge|hr.ge
+cv.ge,hr.ge##app-banner
 08.ge##a[href*="utm_medium=08.ge"]
 ||forum.ge/trash/aversi/$image
 forum.ge###guestads
+! home.ge, auto.ge and shop.ge run on the same system: banner pictures and their boxes
+||auto.ge/files/banners/$image,domain=auto.ge
+||home.ge/files/banners/$image,domain=home.ge
+||shop.ge/files/banners/$image,domain=shop.ge
+auto.ge,home.ge,shop.ge##.banners-box
+auto.ge,home.ge,shop.ge##.content_block.banners
+! Banner slot, then the box and label left around it
+||fonts.ge/adframe/b1^$subdocument,domain=fonts.ge
+fonts.ge##.ad:has(> .ad-label)
+! Banner places on more directories and classifieds
+autohub.ge##.main-banner
+compania.ge##section:has(a[href*="utm_medium=banner"])
+masteron.ge##.content-banner
+masteron.ge##.advert1-banner
+priceshub.ge###adbanner
+saitebi.net##.header__banner
+saitebi.online###left-banner > *
+saitebi.online###right-banner > *
+saitebi.online##figure:has(a[href*="//go.avia.ge/"])
+saitebi.online##figure:has(a[href*="//tiny.cc/"])
+saitebia.com##.saitebia-side-ad
+shr.ge##.container > .ads
+videojarimebi.ge##div:has(> div > .product-ad-track)
 ! ----- sport and lifestyle -----
 ||worldsport.ge/img/banners/
 worldsport.ge##a[href*="/adv.php"]
 gemrielia.ge##.mob-ad-h1
 gemrielia.ge##.rekl-link
+! Banner places on more hobby, school and family sites
+acm.ge##.home-reklama-1
+acm.ge##.home-reklama-2
+hodaara.ge##.tavi-reklama-1
+hodaara.ge##.tavi-reklama-2
+hodaara.ge##.sveti-reklama-1
+kids.ge###ad-T1
+kids.ge###ad-R1
+kids.ge###ad-R2
+mcvane.ge##.ad-main-wrapper
+mcvane.ge##.banner_300
+petrolhead.ge##.ph-adband
+petrolhead.ge##.ph-adbox
+petrolhead.ge##.ph-adpair
+say.ge##.cw-ad
+slotebi.co##.reklama-1
+slotebi.co##.reklama-2
+testebi.ge##.sidebar-ad-sticky
+wignebi.ge##.wig-ad-sticky
+zmna.ge##[class*="ad_box__"]
 !
 ! ==================== 3. Movie sites ====================
 ! ----- mykadri -----
@@ -100,11 +180,21 @@ geofilms.net,kinolab.cc,kinolab.net##a[href*="slotebi.co"]
 geofilms.net##.baner-adis-1
 geofilms.net##.baner-1
 kinolab.cc,kinolab.net##.c-baner-1
+! ----- geosaitebi -----
+||geosaitebi.*/upload/banner/
+geosaitebi.ai,geosaitebi.*##.ad-catfish
+geosaitebi.ai,geosaitebi.*##.avc-asv
+geosaitebi.ai,geosaitebi.*##a[href*="slotebi.co"]
+! Casino show listed among the films
+geosaitebi.ai,geosaitebi.*##[class*="cturl-"]:has(a[href*="asvla-show"])
 ! ----- other movie sites -----
 mykino.cc##.promo-banner
 muvi.ge##.sn-ad-wrap
 ||animetv.ge/uploads/atv2025/banner
 ||mondostudio.net/uploads/pc/ambs/*.webp
+! Casino banners
+adjaranet.ai##.avc-asv
+televiziebi.tv##.ads-baneri-2
 !
 ! ==================== 4. Video ads before and during films ====================
 ||mykadri.*/preroll/
@@ -115,16 +205,26 @@ muvi.ge##.sn-ad-wrap
 ||ftp.kinolab.cc/ads/
 ||cdn.gaaxmovane.cc/file/*/ADS/
 ||srulad.net/preroll/
+||geosaitebi.*/upload/preroll/
+! Banner over the film
+||geosaitebi.*/rolls/
 ! Adjaranet: the video ad, whatever the site's current address is
 /dublito_preroll_$media
 /expresslombard-v*.mp4$media
 ! Banner shown when a film is paused in the kinoflix and filmx players
 /flixtime_banner_$subdocument
-! Banners inside the croconet player
+! Banners and video ads inside the croconet player. The films are on storage.croco.cam too
 ||cdn.croconet.cam/*/zip_ads/
+||storage.croco.cam/ads/
+! Box of the banner shown when a film is paused. Its close button stayed behind
+croconet.cam##div:has(> div > button[aria-label="Close ad banner"])
 ||mondostudio.net/engine/modules/player/pre/
 ||mondostudio.net/engine/modules/player/rol/amindi.xml
 ||rek.saitebi.org/ambs/
+! Short video ad before the film in the fsst.online player, seen on animax.ge
+||adstag0102.xyz^$third-party
+||yandex.ru/ads/adfox/$third-party
+||yandex.ru/adfox/$third-party
 ! Palitra group video ads (ambebi, amindi and others)
 ||video.ambebi.ge/preroll/
 !
@@ -135,10 +235,22 @@ muvi.ge##.sn-ad-wrap
 ||kmnts.com^
 ||luugy.com^
 /sw-check-permissions-$script,~third-party
+! Two scripts in the vidsrc player that open ad tabs, seen on chaujeqi.net. The
+! second one changes its address, but always ends in the same number.
+||vidsrc.sh/*.js?_=$script
+/131608|$script,third-party
 ! uyure.net: pop-up window that opens an ad tab when closed
 uyure.net###vexaAccessLayer84
 ! uyure.net locks the page if this test file is blocked. It holds no ad.
 @@||uyure.net/uyure-check/popupads.js$script,~third-party
+! tokyo.ge: the first clicks open sponsor sites. The site changes, the ending stays
+/?tokyo|$popup,domain=tokyo.ge
+! EasyList hides this box, and the button that starts the film is inside it
+tokyo.ge#@##adContainer
+! Script in the smoothpre and dingtezuni players that opens ad tabs, seen on
+! animes.ge. The tabs go to a new address each time.
+/assets/jquery/ev-player.js?$script
+/assets/jquery/ev-static.js?$script
 ! Requests to allow notifications
 ||cdn.onesignal.com^$script,domain=on.ge
 ufasofilmebi.tv###ufpn-b

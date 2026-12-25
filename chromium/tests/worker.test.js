@@ -685,3 +685,20 @@ test('after an update the counts of each list are made again, with what this ver
     await w.settled();
   }
 });
+
+test('a private tab keeps its count and its trial when the browser stopped the worker',async()=>{
+  const p=profile(), w=p.start(), page='https://news.test/', at=reports(w,1,page);
+  await w.read(page);
+  w.listeners.created({id:1,incognito:true});at.commit();
+  at.block('https://ads.bundled-ad.test/a.js','script');await w.settled();
+  assert.ok((await w.visit('test',page,{key:'ads.bundled-ad.test|script',seconds:300})).ok);
+  await new Promise(done=>setTimeout(done,400));
+  const again=p.start(), r=await again.read(page);
+  assert.equal(r.blocked,1);assert.equal(r.test?.key,'ads.bundled-ad.test|script');
+  const trial=()=>[...p.session.values()].filter(r=>r.condition.tabIds?.includes(1)).length;
+  assert.ok(trial());
+  await again.visit('undo',page);await again.settled();
+  assert.equal(trial(),0,'the trial can still be ended');
+  // It was only ever in memory.
+  assert.ok(!JSON.stringify(p.db).includes('news.test') && !JSON.stringify(p.db).includes('bundled-ad.test'));
+});

@@ -30,11 +30,9 @@
     "webRequest",
     "webRequestBlocking",
     "storage",
+    "dns",
     "alarms",
     "webNavigation"
-  ],
-  "optional_permissions": [
-    "dns"
   ],
   "background": {
     "scripts": [

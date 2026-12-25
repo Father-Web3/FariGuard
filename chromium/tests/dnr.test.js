@@ -132,12 +132,31 @@ test('trials and malware passes are tab rules',()=>{
   assert.equal(t.length,2);assert.ok(t.every(r=>r.priority===Dnr.P.trial));
   assert.deepEqual(Dnr.trial(7,'news.test','live.test|websocket').map(r=>r.condition.urlFilter),['|wss://live.test^','|ws://live.test^']);
   assert.deepEqual(Dnr.trial(7,'news.test','cdn.test|popup'),[]);
-  const allowed=Dnr.pass(7,'evil.test');
-  assert.equal(allowed.length,2);
-  assert.equal(allowed[0].priority,Dnr.P.pass);
-  assert.deepEqual(allowed[0].condition.resourceTypes,['main_frame']);
-  assert.equal(allowed[1].priority,Dnr.P.passFiles);
-  assert.ok(Dnr.P.passFiles<Dnr.P.list && Dnr.P.files<Dnr.P.passFiles);
+  assert.equal(Dnr.pass(7,'evil.test').priority,Dnr.P.pass);
+});
+
+test('a tracker below a site is blocked on that site too',()=>{
+  const made=Dnr.trackerRules(['tracker.test','metrics.shop.test','Stats.shop.co.uk','shop.co.uk','ads.github.io','x.ads.github.io']);
+  assert.deepEqual(made.map(r=>[r.condition.domainType,r.condition.requestDomains]),
+    [['thirdParty',['ads.github.io','shop.co.uk','tracker.test']],[undefined,['metrics.shop.test','stats.shop.co.uk','x.ads.github.io']]]);
+  assert.ok(made.every(r=>r.priority===Dnr.P.list && r.action.type==='block'));
+  const does=(url,site)=>outcome(winner(made,{url,type:'image',site}),url);
+  assert.equal(does('https://metrics.shop.test/p.gif','www.shop.test'),'block');
+  assert.equal(does('https://metrics.shop.test/p.gif','news.test'),'block');
+  assert.equal(does('https://cdn.tracker.test/p.gif','www.tracker.test'),'allow');
+  assert.equal(does('https://cdn.tracker.test/p.gif','news.test'),'block');
+  // The packaged list keeps every domain, in one rule or the other.
+  const all=Dnr.trustedDomains(fs.readFileSync(path.join(src,'light.txt'),'utf8')).set, packaged=Dnr.trackerRules(all);
+  assert.equal(packaged.reduce((n,r)=>n+r.condition.requestDomains.length,0),all.size);
+  assert.equal(packaged.length,2);
+});
+
+test('no filter list can let a malware file through',()=>{
+  const list=rules('@@||evil.test^$script\n@@/player.js$script\n@@||evil.test^$important').rules;
+  const url='https://evil.test/player.js';
+  assert.equal(outcome(winner([Dnr.domainRule(['evil.test'],Dnr.P.malware),...list],{url,type:'script',site:'shop.test'}),url),'block');
+  assert.match(fs.readFileSync(path.join(src,'background.js'),'utf8'),/name==='Malware'\) return \{rules:\[Dnr\.domainRule\([^\n]*Dnr\.P\.malware/);
+  assert.match(fs.readFileSync(path.join(src,'..','build.js'),'utf8'),/malware:\[Dnr\.domainRule\(malware,Dnr\.P\.malware\)\]/);
 });
 
 test('the build checks pass on the packaged lists',()=>{
@@ -157,10 +176,8 @@ test('the build checks pass on the packaged lists',()=>{
 test('a link must be HTTPS and point at a list',()=>{
   assert.throws(()=>Feeds.linkAddress('http://lists.test/a.txt'),/HTTPS/);
   assert.throws(()=>Feeds.linkAddress('https://me:pw@lists.test/a.txt'),/user name/);
-  assert.throws(()=>Feeds.linkAddress('https://127.0.0.1/a.txt'),/private or local/);
-  assert.throws(()=>Feeds.linkAddress('https://localhost/a.txt'),/private or local/);
-  assert.throws(()=>Feeds.linkAddress('https://192.168.1.8/a.txt'),/private or local/);
-  assert.throws(()=>Feeds.linkAddress('https://[::1]/a.txt'),/private or local/);
+  // A list on the person's own network is theirs to add.
+  assert.equal(Feeds.linkAddress('https://192.168.1.8/a.txt'),'https://192.168.1.8/a.txt');
   assert.equal(Feeds.linkAddress(' https://lists.test/a.txt#top '),'https://lists.test/a.txt');
   assert.throws(()=>Feeds.readLink('<!doctype html><p>hi</p>','https://x.test/'),/web page/);
   assert.throws(()=>Feeds.readLink('Installation\nUsage\nLicense\n','https://x.test/readme'),/doesn’t look like a filter list/);
@@ -285,7 +302,7 @@ test('the worker checks selector shape without CSS',()=>{
 });
 
 // How Chrome reads a rule, enough to compare it with the filter it came from.
-const {matches:chromeMatches,winner}=require('./model.js');
+const {matches:chromeMatches,winner,outcome}=require('./model.js');
 const acts=(text,request)=>{
   const out=rules(text);
   return winner([...out.rules,...out.documents],{site:'news.test',type:'script',...request})?.action.type;
@@ -382,6 +399,25 @@ test('list links redirect only once downloads are limited to HTTPS',async t=>{
   const add=()=>assert.rejects(Feeds.edit({lists:{},custom:'',dates:{},off:{},links:{}},{action:'addLink',url:'https://lists.test/a.txt'}),/download failed/);
   await add();Feeds.followRedirects(true);await add();
   assert.deepEqual(seen,['error','follow']);
+});
+
+test('a list from the internet can’t redirect to this computer or the own network',async t=>{
+  const original=global.fetch;let to;
+  global.fetch=async()=>({ok:true,url:to,body:null});
+  t.after(()=>{global.fetch=original;Feeds.followRedirects(false);});
+  Feeds.followRedirects(true);
+  const add=url=>Feeds.edit({lists:{},custom:'',dates:{},off:{},links:{}},{action:'addLink',url});
+  for(const host of ['127.0.0.1','127.1','2130706433','localhost','localhost.','nas','nas.local','a.localhost','x.internal','router.home.arpa','10.0.0.1','172.16.0.1','192.168.1.8',
+    '169.254.169.254','100.64.0.1','0.0.0.0','[::1]','[::]','[::ffff:127.0.0.1]','[::ffff:192.168.1.8]','[64:ff9b::10.0.0.1]','[fe80::1]','[febf::1]','[fd00::1]']) {
+    to=new URL('https://'+host+'/a.txt').href;
+    await assert.rejects(add('https://lists.test/a.txt'),/private or local address/,host);
+    // The person's own network, when they typed it.
+    await assert.rejects(add('https://192.168.1.2/a.txt'),/List download failed/,host);
+  }
+  for(const host of ['cdn.lists.test','8.8.8.8','172.32.0.1','100.128.0.1','[2606:4700::1111]','[::ffff:8.8.8.8]','fdroid.org','local.test']) {
+    to=new URL('https://'+host+'/a.txt').href;
+    await assert.rejects(add('https://lists.test/a.txt'),/List download failed/,host);
+  }
 });
 
 test('the Georgian list never hides age, consent, security or payment notices',()=>{

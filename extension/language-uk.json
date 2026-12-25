@@ -441,7 +441,5 @@
   "This text opens as a new report on GitHub. GitHub gets it when the page opens, and it is public once you submit it there.": "Цей текст відкриється як нове повідомлення на GitHub. GitHub отримає його, коли відкриється сторінка, а публічним він стане, коли ви надішлете його там.",
   "Add the address of this page": "Додати адресу цієї сторінки",
   "Open on GitHub": "Відкрити на GitHub",
-  "This link points at a private or local address": "Це посилання вказує на приватну або локальну адресу",
-  "The link redirected to a private or local address": "Посилання переспрямувало на приватну або локальну адресу",
-  "Fari Guard needs the DNS permission to check aliases": "Fari Guard потрібен дозвіл DNS, щоб перевіряти псевдоніми"
+  "The link redirected to a private or local address": "Посилання переспрямувало на приватну або локальну адресу"
 }

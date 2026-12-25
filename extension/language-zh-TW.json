@@ -416,7 +416,5 @@
   "This text opens as a new report on GitHub. GitHub gets it when the page opens, and it is public once you submit it there.": "這段文字會在 GitHub 上以新回報開啟。頁面開啟時 GitHub 就會收到它，你在那裡送出後它會公開。",
   "Add the address of this page": "加上此頁面的網址",
   "Open on GitHub": "在 GitHub 上開啟",
-  "This link points at a private or local address": "此連結指向私人或本機位址",
-  "The link redirected to a private or local address": "該連結重新導向到私人或本機位址",
-  "Fari Guard needs the DNS permission to check aliases": "Fari Guard 需要 DNS 權限才能檢查別名"
+  "The link redirected to a private or local address": "該連結重新導向到私人或本機位址"
 }

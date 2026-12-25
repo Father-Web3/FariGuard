@@ -431,7 +431,5 @@
   "This text opens as a new report on GitHub. GitHub gets it when the page opens, and it is public once you submit it there.": "Dieser Text wird als neuer Bericht auf GitHub geöffnet. GitHub erhält ihn, sobald sich die Seite öffnet, und er ist öffentlich, wenn du ihn dort abschickst.",
   "Add the address of this page": "Adresse dieser Seite hinzufügen",
   "Open on GitHub": "Auf GitHub öffnen",
-  "This link points at a private or local address": "Dieser Link zeigt auf eine private oder lokale Adresse",
-  "The link redirected to a private or local address": "Der Link hat auf eine private oder lokale Adresse weitergeleitet",
-  "Fari Guard needs the DNS permission to check aliases": "Fari Guard braucht die DNS-Berechtigung, um Aliase zu prüfen"
+  "The link redirected to a private or local address": "Der Link hat auf eine private oder lokale Adresse weitergeleitet"
 }

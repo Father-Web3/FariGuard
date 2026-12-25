@@ -197,7 +197,12 @@
     else if(p.rows.size<120) p.rows.set(key,row={key,host:h,type,reason:hit.reason,count:1,by:[],seen:[]});
     if(row && row.seen.length<3) {
       const mark=hit.rule||hit.reason;
-      if(!row.seen.includes(mark)) {row.seen.push(mark);row.by.push(cause(hit,h));}
+      if(!row.seen.includes(mark)) {
+        row.seen.push(mark);
+        // A row that came back with its tab has its causes, but not the marks.
+        const why=cause(hit,h);
+        if(row.by.length<3 && !row.by.some(c=>c.kind===why.kind && c.list===why.list && c.filter===why.filter)) row.by.push(why);
+      }
     }
     badge(id);persist();
   }
@@ -275,34 +280,35 @@
   api.tabs.query?.({}).then(tabs=>{for(const t of tabs) tabPrivacy.set(t.id,!!t.incognito);}).catch(()=>{});
   // Android can stop the background process. Session storage is kept in
   // memory until the browser closes, so the current tab can come back.
-  // Private tabs stay out of that record.
-  let saving;
+  // Private tabs, and those whose privacy isn't known, stay out of that
+  // record. Desktop Firefox never stops the process, so it keeps none.
+  let saving, keeps=false;
   function persist() {
-    if(!session || saving) return;
+    if(!keeps || saving) return;
     saving=setTimeout(()=>{
       saving=undefined;
-      const open=id=>tabPrivacy.get(id)!==true;
-      const tabs=[...pages].filter(([id])=>open(id)).map(([id,p])=>[id,{site:p.site,blocked:p.blocked,cleaned:p.cleaned,popups:p.popups,rows:[...p.rows.values()]}]);
+      const open=id=>tabPrivacy.get(id)===false;
+      // What a row has seen are the filters themselves, too much to save.
+      const tabs=[...pages].filter(([id])=>open(id)).map(([id,p])=>[id,{site:p.site,blocked:p.blocked,cleaned:p.cleaned,popups:p.popups,rows:[...p.rows.values()].map(({seen,...r})=>r)}]);
       session.set({tabs,tests:[...tests].filter(([id])=>open(id)),passes:[...passes].filter(([id])=>open(id)).map(([id,set])=>[id,[...set]]),
         markers:[...markers].filter(([id])=>open(id)),privacy:[...tabPrivacy],
         tried:[...tried].filter(([id])=>open(id)).map(([id,t])=>[id,{site:t.site,keys:[...t.keys]}])}).catch(()=>{});
     },300);
   }
   async function restoreTabs() {
-    if(!session) return;
+    if(!session || (await api.runtime.getPlatformInfo?.().catch(()=>null))?.os!=='android') return;
+    keeps=true;
     const s=await session.get(['tabs','tests','passes','markers','privacy','tried']).catch(()=>({}));
     const each=(list,put)=>{if(Array.isArray(list)) for(const x of list) try {put(x);} catch {}};
-    each(s.privacy,([id,v])=>{if(Number.isInteger(id)) tabPrivacy.set(id,!!v);});
-    const open=id=>tabPrivacy.get(id)!==true;
-    each(s.tabs,([id,p])=>{if(Number.isInteger(id) && open(id) && p && typeof p.site==='string') pages.set(id,{site:p.site,blocked:p.blocked||0,cleaned:p.cleaned||0,popups:p.popups||0,rows:new Map((p.rows||[]).map(r=>[r.key,r]))});});
+    // What happened since the start is newer than the record.
+    each(s.privacy,([id,v])=>{if(Number.isInteger(id) && !tabPrivacy.has(id)) tabPrivacy.set(id,!!v);});
+    const open=id=>tabPrivacy.get(id)===false;
+    each(s.tabs,([id,p])=>{if(Number.isInteger(id) && open(id) && !pages.has(id) && p && typeof p.site==='string') pages.set(id,{site:p.site,blocked:p.blocked||0,cleaned:p.cleaned||0,popups:p.popups||0,rows:new Map((p.rows||[]).map(r=>[r.key,{by:[],...r,seen:[]}]))});});
     each(s.tests,([id,t])=>{if(Number.isInteger(id) && open(id) && t && typeof t==='object') tests.set(id,t);});
     each(s.passes,([id,list])=>{if(Number.isInteger(id) && open(id) && Array.isArray(list)) passes.set(id,new Set(list.filter(h=>typeof h==='string')));});
-    each(s.markers,([id,m])=>{if(Number.isInteger(id) && open(id) && typeof m==='string') markers.set(id,m);});
+    each(s.markers,([id,m])=>{if(Number.isInteger(id) && open(id) && !markers.has(id) && typeof m==='string') markers.set(id,m);});
     each(s.tried,([id,t])=>{if(Number.isInteger(id) && open(id) && t && typeof t.site==='string' && Array.isArray(t.keys)) tried.set(id,{site:t.site,keys:new Set(t.keys)});});
-  }
-  async function dnsAllowed() {
-    if(!api.permissions?.contains) return true;
-    try {return await api.permissions.contains({permissions:['dns']});} catch {return false;}
+    persist();
   }
   // The registrable domain, from the public suffix list. A suffix the list
   // doesn't know follows its default rule: the last label is the suffix.
@@ -342,8 +348,7 @@
     if(!result) {
       if(config.cname && mode(site)!=='off' && Aliases.eligible(d,site,h) &&
           !decide.permits(h,d.type,site) && currentTest(id,site)?.key!==h+'|'+d.type) {
-        return dnsAllowed().then(ok=>ok?Aliases.resolve(h):'').then(target=>{
-          if(!target) return {};
+        return Aliases.resolve(h).then(target=>{
           if(!config.cname || (p && pages.get(id)!==p) || mode(site)==='off' ||
              currentTest(id,site)?.key===h+'|'+d.type || !decide.alias(h,target,d.type,site)) return {};
           if(p) record(id,p,h,d.type,{reason:'CNAME · '+target,kind:'alias',target});
@@ -949,7 +954,6 @@
       // switch keep their saved values, even if Settings hasn't loaded yet.
       if(m.action==='flag') {
         if(!flagKeys.includes(m.key) || typeof m.value!=='boolean') throw Error('Unknown setting');
-        if(m.key==='cname' && m.value && !await dnsAllowed()) throw Error('Fari Guard needs the DNS permission to check aliases');
         next[m.key]=m.value;
         await save(next);return info();
       }

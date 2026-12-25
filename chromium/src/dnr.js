@@ -10,19 +10,17 @@
  *   Off on a site or domain             8000  allowAllRequests
  *   saved site exception                7000  allow or block
  *   Block and allow lists               6000  allow / 5900 block
- *   malware pass, page (Continue anyway) 5001  allow the visit
- *   malware warning                     5000  redirect
+ *   malware pass (Continue anyway)      5001  allow
+ *   malware                             5000  block, or warning page
  *   Strict, Maximum, Streaming, Custom  4000  block third party
  *   filter lists                        1000+ block, substitute, allow, important
  *   local stand-in scripts              1001  redirect: replaces a plain block,
  *                                             loses to an @@ exception, as on Firefox
- *   malware pass, files                 950   allow that host's other requests
- *   malware files                       900   block
  *   link cleaning                        100  redirect, 101 allow for signed links
  */
 'use strict';
 const Dnr=(()=>{
-  const P=Object.freeze({clean:100,cleanSkip:101,files:900,passFiles:950,list:1000,standIn:1001,mode:4000,malware:5000,pass:5001,
+  const P=Object.freeze({clean:100,cleanSkip:101,list:1000,standIn:1001,mode:4000,malware:5000,pass:5001,
     block:5900,allow:6000,site:7000,off:8000,trial:9000});
   // Dynamic rule IDs: slot 0 holds rules made from settings, every list
   // that runs as dynamic rules has its own slot of 100,000 IDs.
@@ -168,6 +166,20 @@ const Dnr=(()=>{
   // A plain domain list (HaGeZi, malware hosts, Fari Guard's own ad domains).
   const domainRule=(domains,priority=P.list,extra={})=>({priority,action:{type:'block'},
     condition:{requestDomains:[...domains].map(d=>d.toLowerCase()).sort(),...extra}});
+  // The ad and tracker domains. One that belongs to a company of its own, such
+  // as doubleclick.net, isn't blocked on that company's own site. One below
+  // another site, such as metrics.shop.com, is blocked there too. Without the
+  // suffix data the two can't be told apart, and all are blocked everywhere.
+  // An ending the data doesn't know counts as one label.
+  function trackerRules(domains) {
+    const whole=[], below=[];
+    for(const d of domains) {
+      const host=d.toLowerCase();
+      const own=FilterSyntax.ready && (FilterSyntax.entity(host)?FilterSyntax.registrable(host)===host:host.split('.').length===2);
+      (own?whole:below).push(host);
+    }
+    return [...(whole.length?[domainRule(whole,P.list,{domainType:'thirdParty'})]:[]),...(below.length?[domainRule(below)]:[])];
+  }
   const adPaths={priority:P.list,action:{type:'block'},condition:{
     regexFilter:'^https?://[^/]+/(pagead/|gampad/ads([?]|$)|(adsbygoogle|prebid([.]min)?)[.]js([^a-z0-9_]|$))',isUrlFilterCaseSensitive:false}};
 
@@ -322,8 +334,7 @@ const Dnr=(()=>{
 
   // Temporary rules for one tab: a Fix this site trial, or Continue anyway
   // on the malware warning. A trial lets one exact host through. Pop-ups need
-  // no rule, because the worker closes those. Continue anyway skips only the
-  // malware warning and the malware file block; filter lists still apply.
+  // no rule, because the worker closes those.
   function trial(tabId,site,key) {
     const [host,type]=key.split('|');
     if(!isHost(host) || !typeMap[type]) return [];
@@ -331,10 +342,7 @@ const Dnr=(()=>{
     return exactly(host,type).map(only=>({priority:P.trial,action:{type:'allow'},
       condition:{tabIds:[tabId],...only,resourceTypes:[typeMap[type]],...where}}));
   }
-  const pass=(tabId,host)=>[
-    {priority:P.pass,action:{type:'allow'},condition:{tabIds:[tabId],requestDomains:[host],resourceTypes:['main_frame']}},
-    {priority:P.passFiles,action:{type:'allow'},condition:{tabIds:[tabId],requestDomains:[host],resourceTypes:SUB}}
-  ];
+  const pass=(tabId,host)=>({priority:P.pass,action:{type:'allow'},condition:{tabIds:[tabId],requestDomains:[host],resourceTypes:ALL}});
 
   // The lines a waking worker compiles: element hiding, $popup and $all
   // (pop-ups), and the exceptions that turn element hiding off. Network
@@ -404,7 +412,7 @@ const Dnr=(()=>{
   // How many dynamic rules a slot uses and which are unsafe (redirects).
   const unsafe=rules=>rules.filter(r=>!['block','allow','allowAllRequests'].includes(r.action.type)).length;
 
-  return {P,SLOT,ALL,fromFilter,group,compileLists,resourceFiles,domainRule,adPaths,standIn,settings,trial,pass,number,unsafe,
+  return {P,SLOT,ALL,fromFilter,group,compileLists,resourceFiles,domainRule,trackerRules,adPaths,standIn,settings,trial,pass,number,unsafe,
     isHost,isSite,names,governing,slimLine,slimList,trustedDomains,badfilters,ids,hashText,describe,indexKey,slimSources};
 })();
 if(typeof module!=='undefined') module.exports=Dnr;

@@ -5,7 +5,7 @@ import json
 
 from kit import Chrome, check, finish
 
-HOSTS = {'HaGeZi Light': '4667gwyg1.com', 'EasyList': '000491b06a.com', 'EasyPrivacy': '26sgmin39.de', 'Fari List': 'asvla.com', 'My filters': 'mine.test'}
+HOSTS = {'HaGeZi Light': '4667gwyg1.com', 'EasyList': '000491b06a.com', 'EasyPrivacy': '26sgmin39.de', 'Fari List': 'luugy.com', 'My filters': 'mine.test'}
 PAGE = """<!doctype html><meta charset=utf-8><title>News</title><h1>News</h1><script>
 window.look=hosts=>Promise.all(Object.entries(hosts).map(([name,host])=>new Promise(done=>{
   const s=document.createElement('script');s.src='https://'+host+'/x.js?'+Math.random();

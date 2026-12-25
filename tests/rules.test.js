@@ -114,3 +114,22 @@ test('base updates enforce the decoded byte limit even without a length header',
     assert.equal(await Feeds.readBase(),'intact');
   } finally {global.fetch=original;}
 });
+
+test('a list from the internet can’t redirect to this computer or the own network',async t=>{
+  const original=global.fetch;let to;
+  global.fetch=async()=>({ok:true,url:to,body:null});
+  t.after(()=>{global.fetch=original;Feeds.followRedirects(false);});
+  Feeds.followRedirects(true);
+  const add=url=>Feeds.edit({lists:{},custom:'',dates:{},off:{},links:{}},{action:'addLink',url});
+  for(const host of ['127.0.0.1','127.1','2130706433','localhost','localhost.','nas','nas.local','a.localhost','x.internal','router.home.arpa','10.0.0.1','172.16.0.1','192.168.1.8',
+    '169.254.169.254','100.64.0.1','0.0.0.0','[::1]','[::]','[::ffff:127.0.0.1]','[::ffff:192.168.1.8]','[64:ff9b::10.0.0.1]','[fe80::1]','[febf::1]','[fd00::1]']) {
+    to=new URL('https://'+host+'/a.txt').href;
+    await assert.rejects(add('https://lists.test/a.txt'),/private or local address/,host);
+    // The person's own network, when they typed it.
+    await assert.rejects(add('https://192.168.1.2/a.txt'),/List download failed/,host);
+  }
+  for(const host of ['cdn.lists.test','8.8.8.8','172.32.0.1','100.128.0.1','[2606:4700::1111]','[::ffff:8.8.8.8]','fdroid.org','local.test']) {
+    to=new URL('https://'+host+'/a.txt').href;
+    await assert.rejects(add('https://lists.test/a.txt'),/List download failed/,host);
+  }
+});

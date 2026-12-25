@@ -200,7 +200,7 @@ const Feeds=(()=>{
     const r=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',
       redirect:follow && redirects?'follow':'error',cache:'no-store',signal:AbortSignal.timeout(30000)}).catch(e=>failed(e,'Couldn’t reach the list’s site. Check your connection and try again'));
     if(follow && r.url && !/^https:\/\//i.test(r.url)) throw Error('The link redirected away from HTTPS');
-    if(follow && r.url && localAddress(r.url)) throw Error('The link redirected to a private or local address');
+    if(follow && r.url && localAddress(r.url) && !localAddress(url)) throw Error('The link redirected to a private or local address');
     if(!r.ok || !r.body || Number(r.headers.get('content-length'))>limit) throw Error('List download failed');
     const reader=r.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
     const unreadable=e=>failed(e,'The download was damaged, or it isn’t text');
@@ -257,32 +257,30 @@ const Feeds=(()=>{
   async function readBase() {
     return (await readText(source,6000000,true)).body;
   }
-  // Loopback, private, link-local and local names. A list link must not
-  // reach the machine itself or the network around it.
+  // This computer, a private network, or a name that only exists in one.
   function localHost(host) {
-    host=String(host||'').replace(/^\[|\]$/g,'').toLowerCase();
-    if(!host || host==='localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) return true;
+    host=String(host||'').replace(/^\[|\]$/g,'').replace(/\.$/,'').toLowerCase();
     if(host.includes(':')) {
-      if(host==='::1' || host==='::' || host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80:')) return true;
-      const mapped=/^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(host);
-      if(mapped) host=mapped[1];
-      else return false;
+      if(/^::1?$/.test(host) || /^f(?:[cd][0-9a-f]{2}|[ef][89a-f][0-9a-f]):/.test(host) && !host.startsWith('ff')) return true;
+      // An IPv4 address inside an IPv6 one. URL writes it as two hex groups.
+      const inner=/^(?:::(?:ffff:(?:0:)?)?|64:ff9b::)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(host);
+      if(!inner) return false;
+      const [high,low]=inner.slice(1).map(x=>parseInt(x,16));
+      host=[high>>8,high&255,low>>8,low&255].join('.');
     }
-    const p=host.split('.').map(Number);
-    if(p.length!==4 || p.some(n=>!Number.isInteger(n) || n<0 || n>255)) return false;
-    const [a,b]=p;
+    if(!/^\d+(?:\.\d+){3}$/.test(host)) return !host.includes('.') || /\.(?:localhost|local|internal|home\.arpa)$/.test(host);
+    const [a,b]=host.split('.').map(Number);
     return a===0 || a===10 || a===127 || a===169 && b===254 || a===192 && b===168 || a===172 && b>=16 && b<=31 || a===100 && b>=64 && b<=127;
   }
   const localAddress=href=>{try {return localHost(new URL(href).hostname);} catch {return true;}};
-  // A link the person adds. HTTPS only, no sign-in details in the address,
-  // and not a private or local host.
+  // A link the person adds. HTTPS only, no sign-in details in the address. It
+  // may be on their own network, but no other site can redirect into it.
   function linkAddress(text) {
     let url;
     try {url=new URL(String(text).trim());} catch {throw Error('Enter the full link, starting with https://');}
     if(url.protocol!=='https:') throw Error('Only HTTPS links can be added');
     if(url.username || url.password) throw Error('Remove the user name and password from the link');
     if(url.href.length>2000) throw Error('The link is too long');
-    if(localHost(url.hostname)) throw Error('This link points at a private or local address');
     url.hash='';
     return url.href;
   }

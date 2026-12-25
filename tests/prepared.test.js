@@ -150,7 +150,7 @@ test('a list added by link blocks, survives a restart, updates and can be remove
   const network={[url]:'! Title: My list\n||linked.test^\n','https://lists.test/hosts.txt':'# Title: Hosts\n0.0.0.0 host-a.test\n127.0.0.1 localhost\n',
     'https://lists.test/page.html':'<!doctype html><title>x</title>'};
   let s=start(db,{network});
-  for(const [bad,why] of [['http://lists.test/a.txt',/HTTPS/],['https://u:p@lists.test/a.txt',/user name/],['https://127.0.0.1/a.txt',/private or local/],['https://lists.test/page.html',/web page/],['nonsense',/full link/]])
+  for(const [bad,why] of [['http://lists.test/a.txt',/HTTPS/],['https://u:p@lists.test/a.txt',/user name/],['https://lists.test/page.html',/web page/],['nonsense',/full link/]])
     assert.match((await s.send('addLink',{url:bad})).error,why);
   let r=await s.send('addLink',{url});
   assert.equal(r.links[0].label,'My list');assert.ok(await s.blocks('linked.test'));

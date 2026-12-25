@@ -2,6 +2,13 @@
 
 The Firefox changelog is in [CHANGELOG.md](../CHANGELOG.md) at the top of the repository. Since 0.5.0 both builds share a version and a release.
 
+## Unreleased
+
+- **Newer Fari List built in.** Version 2026.12.24.6 comes with Fari Guard, so a new install has the latest filters for Georgian websites before its first update.
+- **An ad or tracker company's own website loads its own files**, as in Firefox. A tracker that is part of another website, such as metrics.example.com on example.com, stays blocked there too.
+- **Lists follow their publisher to a new address**, over HTTPS only. A list from the internet can't redirect to an address on your computer or your own network. You can still add a list from your own network yourself.
+- **No moment of English first** when the popup or Settings opens and your language isn't known to the page yet.
+
 ## 0.7.0 · December 23, 2026
 
 - **Scriptlets, the small page fixes in filter lists.** 21 fixed functions that are part of Fari Guard. A line in a built-in list, a list from Settings or My filters can pick one by name for one site and give it a few checked values. A list still can't run code of its own. They get past many walls against ad blockers. `#@#+js(...)` turns one off for a site.
