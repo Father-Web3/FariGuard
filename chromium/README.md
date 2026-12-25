@@ -27,6 +27,7 @@ Use one ad blocker at a time.
 | `src/backup.js`, `src/restore.js` | Check a settings file, and show in Settings what it changes. |
 | `src/report.js` | Writes the text for Report a problem. |
 | `src/compat.js` | The `browser.*` API the worker and the warning page use, made from `chrome.*`. |
+| `src/setup.html`, `src/setup.js`, `src/setup.css` | The page that opens once, after a new install. |
 | `src/opening.js` | What the popup and Settings ask the worker when they open. |
 | `build.js` | Builds `dist/unpacked/`, `dist/FariGuard-chromium.zip` and `dist/SHA256SUMS`. |
 | `tests/dnr.test.js` | Unit tests for the rules and for lists added by link. |

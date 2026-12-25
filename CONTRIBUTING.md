@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | [Firefox checks](https://github.com/Father-Web3/FariGuard/actions/workflows/check.yml) | On every pull request, and on pushes to main that change more than Markdown | Unit tests, the build, and the package in the current Firefox and the oldest supported one. In the current one also startup time, blocking next to legitimate content, accounts and a cart, and a video with ad breaks, all on local pages |
 | [Chromium checks](https://github.com/Father-Web3/FariGuard/actions/workflows/chromium.yml) | On every pull request, and on pushes to main that change that build | Unit tests, the build, and the package in the current Chromium and the oldest supported Chrome |
-| [Firefox for Android](https://github.com/Father-Web3/FariGuard/actions/workflows/android.yml) | By hand, or for a branch push with `[android]` in the commit message | Installs the package in Firefox for Android on an emulator and checks that it blocks |
+| [Firefox for Android](https://github.com/Father-Web3/FariGuard/actions/workflows/android.yml) | By hand, or for a branch push with `[android]` in the commit message | Installs the package in Firefox for Android on an emulator and checks that it blocks, the setup page and the language in Settings |
 | [Comparison with uBlock Origin](https://github.com/Father-Web3/FariGuard/actions/workflows/compare.yml) | By hand | Counts what reaches a server on 50 public homepages |
 | [Release](https://github.com/Father-Web3/FariGuard/actions/workflows/release.yml) | By hand, or for a commit on main whose title starts with `[release]` | See [Release and signing](#release-and-signing) |
 

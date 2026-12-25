@@ -10,13 +10,14 @@ Text and answers to paste when submitting `FariGuard-chromium.zip`. The same ZIP
 
 **Category:** Privacy & Security (Chrome), Productivity (Edge)
 
-**Language:** English. The interface also has German, Spanish, French, Georgian, Polish, Portuguese (Brazil), Turkish, Russian, Ukrainian and Chinese (Simplified and Traditional), chosen in Settings.
+**Language:** English. The interface also has German, Spanish, French, Georgian, Polish, Portuguese (Brazil), Turkish, Russian, Ukrainian and Chinese (Simplified and Traditional), chosen on the setup page or in Settings.
 
 **Description:**
 
 > Fari (ფარი) means shield in Georgian. Fari Guard blocks ads, trackers, pop-ups and known malware sites. Everything happens on your computer. There's no account, no analytics and no ads.
 >
 > • Protects from the first page. EasyList, EasyPrivacy, HaGeZi's list of ad and tracker domains and a malware list are built in.
+> • One page to set it up, after the install: your language, cookie notices, social buttons and the countries whose websites you visit. Protection is already on, so you can also just close it.
 > • A profile for every site: Balanced, Streaming, Strict, Maximum or Custom, or turn protection off for just that site or a whole domain.
 > • Fix this site. If a video, login or checkout stops working, see what was blocked and let one service through for a few minutes. Keep it only if it helped.
 > • Warns before malware and scam sites, with Go back and Continue anyway.
@@ -58,4 +59,4 @@ Text and answers to paste when submitting `FariGuard-chromium.zip`. The same ZIP
 
 ## Edge Add-ons
 
-Edge asks for the same description, category, privacy policy URL and screenshots. Under **Notes for certification**, add: "Filtering is done with declarativeNetRequest rules in the package. Daily list downloads come from easylist.to, raw.githubusercontent.com, secure.fanboy.co.nz, malware-filter.gitlab.io and links the user adds. No data is collected. Source: https://github.com/Father-Web3/FariGuard/tree/main/chromium"
+Edge asks for the same description, category, privacy policy URL and screenshots. Under **Notes for certification**, add: "Filtering is done with declarativeNetRequest rules in the package. List downloads, once a day and when someone presses Done on the setup page, come from easylist.to, raw.githubusercontent.com, secure.fanboy.co.nz, malware-filter.gitlab.io and links the user adds. No data is collected. Source: https://github.com/Father-Web3/FariGuard/tree/main/chromium"

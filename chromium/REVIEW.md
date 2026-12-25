@@ -1,10 +1,10 @@
-# Fari Guard for Chromium 0.7.0: review guide
+# Fari Guard for Chromium 0.8.0: review guide
 
 The Chromium (Manifest V3) build of Fari Guard, for Chrome, Edge, Brave, Opera and Vivaldi 145+.
 
 - First pull request: https://github.com/Father-Web3/FariGuard/pull/27
 - Browse the code: https://github.com/Father-Web3/FariGuard/tree/main/chromium
-- What changed after the review of 0.4.1: see [its section](#changes-after-the-review-of-041). The speed work in 0.4.3 is in [its section](#speed-in-043), 0.5.0 in [its own](#changes-in-050), 0.6.0 in [its own](#changes-in-060), what 0.7.0 corrects is in [its own](#corrections-in-070), and what it adds in [the last one](#changes-in-070).
+- What changed after the review of 0.4.1: see [its section](#changes-after-the-review-of-041). The speed work in 0.4.3 is in [its section](#speed-in-043), 0.5.0 in [its own](#changes-in-050), 0.6.0 in [its own](#changes-in-060), what 0.7.0 corrects is in [its own](#corrections-in-070), what it adds in [another](#changes-in-070), and 0.8.0 in [the last one](#changes-in-080).
 - Get it locally:
 
 ```sh
@@ -293,10 +293,6 @@ Speed: waking takes 47 ms (47 before) and adding a filter 20 ms (20). The popup 
 
 **Earlier copies of lists** (`Feeds.keep()`, `goBack`). When a download replaces a list, the copy that was in use goes into a key of its own (`earlier:EasyList`), in the same storage call as the new list. `checks.earlier` says which there are, so neither startup nor Settings reads a text. Going back swaps the two copies and sets `undo`: while it is set, a download that equals the copy that was left is refused (`left` in `edit()` and `refresh()`, and by version for the domain and malware lists). A copy that equals the packaged one uses the packaged rule set again. If storage has no room for the earlier copy, the update is saved without it. `unlimitedStorage` was there before. The Firefox build doesn't need it: Firefox gives an extension up to a tenth of the disk, 10 GB at most.
 
-**The setup page** (`setup.html`, `setup.js`, `setup.css`, `openSetup()` and `setUp()` in `background.js`). It opens when `onInstalled` says `install` and nothing is saved yet. The worker first saves `setup:'open'` and then opens the tab, so it can't open twice. If there is no window for it, `setup` is `'due'` and the next start of the browser opens it. Updates and installs with anything saved never do. The page is not in `web_accessible_resources`, and `frame-ancestors 'none'` covers it too.
-
-The page only reads until **Done**. Then it sends one message, which the worker takes from that page alone, in the top frame of a tab, and only when it opened the page itself. List names have to be in the catalog and the language in `Backup.read()`. The worker downloads what was chosen, makes the rules, and saves the lists and the language in one `set`, so a page or a browser that closes halfway leaves the old state or the new one. After that it refreshes the lists in use, as the daily check does. Names that failed come back to the page, which can send them again. When Chrome has no room for the rules, nothing is saved and the page says so. The page needs no permission of its own.
-
 **Report a problem** (`report.js`). `Report.make()` is a pure function: what the popup knows goes in, the text and the address of a new GitHub issue come out. `namesSite()` decides whether a host or a filter has the site's name in it: its address, any name in it other than the ending, also written with other hyphens. Those are replaced as a whole. The person's own filters and the titles of lists they added are never in it. The text sits in a code block without backticks, line breaks or text direction marks from outside, so nothing in it can address someone on GitHub. The address stays under 7,000 characters, and rows that don't fit are counted. `tabs.create` runs only on the click on Open on GitHub.
 
 **Opening the popup and Settings.** `opening.js` is the first script of both pages. It asks the worker while the page loads its other files, and Settings drops an answer when a change is announced before it listens. The popup sends the tab's address along with `read`, so the worker doesn't ask Chrome for it again. Only Fari Guard's own pages can do that. `causes.js` loads after `popup.js`, and Fix this site is drawn when someone opens it. The search for the filters still starts when the popup opens. In Settings, `draw()` keeps the newest content of a closed section until the section opens: the filter lists, the rules in use, the saved sites and the line about private windows. `lang.js` keeps the texts of the language in use in the page's own `localStorage`, marked with the version, so the next page has them before its first frame and doesn't wait for a file. No page is painted before its scripts ran (`blocking="render"`). Before, Chrome often showed one or two frames in English first.
@@ -335,3 +331,21 @@ None of them reads a value out, sends anything, opens an address or runs text. L
 **Where to look hardest for scriptlets.** The readers in `scriptlets.js`, above all `answer`, `guarded`, `personal` and `needle()`, then `place()` and `reach()` in `page-fixes.js`.
 
 **Where to look hardest.** `read()` in `backup.js`, `keep()` and `adopt()` in `feeds.js`, `apply()`, `injectFrame()` and `popupGoes()` in `background.js` and `namesSite()` in `report.js`.
+
+## Changes in 0.8.0
+
+**The setup page** (`setup.html`, `setup.js`, `setup.css`, `openSetup()` and `setUp()` in `background.js`). It opens when `onInstalled` says `install` and nothing is saved yet. The worker first saves `setup:'open'` and then opens the tab, so it can't open twice. If there is no window for it, `setup` is `'due'` and the next start of the browser opens it. Updates and installs with anything saved never do. The page is not in `web_accessible_resources`, and `frame-ancestors 'none'` covers it too.
+
+The page only reads until **Done**. Then it sends one message, which the worker takes from that page alone, in the top frame of a tab, and only when it opened the page itself. List names have to be in the catalog and the language in `Backup.read()`. The worker downloads what was chosen, makes the rules, and saves the lists and the language in one `set`, so a page or a browser that closes halfway leaves the old state or the new one. After that it refreshes the lists in use, as the daily check does. Names that failed come back to the page, which can send them again. When Chrome has no room for the rules, nothing is saved and the page says so. The page needs no permission of its own.
+
+**Link cleaning** (`leave()` and `onBeforeRedirect` in `background.js`, `Dnr.leave()`). Some sites put a tracking parameter back into their own address, by a redirect or from the page. The worker sees the same address come round again and adds one session rule: in this tab, this site's addresses stay as they are. It goes with the tab.
+
+**Pages from the back and forward cache** (`dress()` in `background.js`). Chrome keeps the styles of a page together with it. `styled` remembers what a document got, by its `documentId`, so on the way back only what is new is inserted.
+
+**Ad and tracker domains** (`Dnr.trackerRules()`). A company's own domain is blocked on other sites only. One below another site is blocked there too.
+
+**Block and Allow** (`Engine.typed()`). Each line is a domain, a link, `*.name` or a name in another script. A line that is none of these is named in the message.
+
+**List downloads** follow a publisher's redirect, over HTTPS only, and not into a private network (`readBody()` and `localHost()` in `feeds.js`).
+
+**Where to look hardest.** `setUpNow()` and `leave()` in `background.js`, and `trackerRules()` in `dnr.js`.

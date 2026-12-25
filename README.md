@@ -6,17 +6,18 @@
 
 Fari (ფარი) means shield in Georgian. Fari Guard blocks ads, trackers and pop-ups in Firefox, Chrome and Edge. In Firefox it filters with its own engine, written from scratch. In Chrome and Edge it turns the same filter lists and settings into the browser's own blocking rules. Everything happens on your computer. There's no account, no analytics and no ads.
 
-<p align="center"><img src="brand/popup-protection-0.7.0.png" width="320" alt="The Fari Guard popup on a news site: 24 requests blocked, and a button for each site profile"> &nbsp; <img src="brand/popup-most-likely-cause-0.7.0.png" width="320" alt="Fix this site, with the most likely cause first, the filter that blocked it and what allowing it lets through"></p>
+<p align="center"><img src="brand/popup-protection-0.8.0.png" width="320" alt="The Fari Guard popup on a news site: 24 requests blocked, and a button for each site profile"> &nbsp; <img src="brand/popup-most-likely-cause-0.8.0.png" width="320" alt="Fix this site, with the most likely cause first, the filter that blocked it and what allowing it lets through"></p>
 
 ## What it does
 
 - **Protects from the first page.** EasyList, EasyPrivacy, Fari List, HaGeZi's list of ad and tracker domains, and a malware list are built in. Nothing has to download first.
+- **One page to set it up.** It opens once after the install, in your browser's language. Choose your language, whether to hide cookie notices and social buttons, and the countries whose websites you visit. Protection is already on, so you can also just close it.
 - **A profile for every site.** Choose how strict to be on each site with one click, from Balanced to Maximum, or turn protection off for just that site.
 - **Fix this site.** If a video, login or checkout stops working, see what was blocked and let one service through for a few minutes. Keep it only if it helped.
 - **Warns before malware and scam sites.** Sites on the abuse.ch URLhaus list, and scam sites named by Fari List, show a warning page first, with Go back and Continue anyway.
 - **Georgian websites, on by default.** [Fari List](https://github.com/Father-Web3/fari-list) blocks ads, video ads, pop-ups and trackers on .ge websites and Georgian movie sites, and updates once a day. Films and players keep working.
 - **23 more lists, one switch away.** Cookie notices, social buttons, annoying pop-ups and 11 regional lists are in Settings, ready to turn on.
-- **In 12 languages.** English, German, Spanish, French, Georgian, Polish, Portuguese (Brazil), Turkish, Russian, Ukrainian and Chinese (Simplified and Traditional). Choose one in Settings.
+- **In 12 languages.** English, German, Spanish, French, Georgian, Polish, Portuguese (Brazil), Turkish, Russian, Ukrainian and Chinese (Simplified and Traditional). Choose one on the setup page or in Settings.
 - **Private windows.** Fari Guard protects them once you allow it, and saves nothing from them.
 - **Firefox for Android too.** The same extension runs on Android phones and tablets, with a phone-sized popup and touch-friendly hiding.
 - **Chrome and Edge too.** A separate build runs in Chrome, Edge, Brave, Opera and Vivaldi, with the same profiles, Fix this site and filter lists.
@@ -91,7 +92,7 @@ Click **Hide an element**, then click the thing you want gone. Press Escape to c
 
 ### Turn on more filter lists
 
-<p align="center"><img src="brand/settings-filter-lists-0.7.0.png" width="720" alt="Settings, Filter lists: groups for ads, privacy and cookie notices, each list with an on/off switch"></p>
+<p align="center"><img src="brand/settings-filter-lists-0.8.0.png" width="720" alt="Settings, Filter lists: groups for ads, privacy and cookie notices, each list with an on/off switch"></p>
 
 Open **Settings → Filter lists**. Lists are grouped into ads, privacy, cookie notices, social widgets, annoyances, and regions and languages. Search finds one by name. Each list downloads from its publisher when you switch it on, and shows how many of its rules Fari Guard uses.
 
@@ -103,7 +104,7 @@ If an update of a list breaks something, click **Go back to the last copy** unde
 
 ### Block or allow a domain yourself
 
-**Settings → Block and allow** takes one domain per line, and subdomains are included. Allowed domains win over blocked ones. **Settings → My filters** accepts EasyList-style rules. See [filter syntax and examples](FILTERS.md).
+**Settings → Block and allow** takes one domain per line, and subdomains are included. You can also paste a link or write `*.example.com`. Allowed domains win over blocked ones. **Settings → My filters** accepts EasyList-style rules. See [filter syntax and examples](FILTERS.md).
 
 ### Back up your settings
 
