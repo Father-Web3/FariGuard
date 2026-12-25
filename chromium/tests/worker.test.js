@@ -57,7 +57,7 @@ function profile() {
       webRequest:{onErrorOccurred:event('error'),onBeforeRedirect:event('redirect'),onBeforeRequest:event('request'),onResponseStarted:event('response')},
       webNavigation:{onCommitted:event('commit'),onCreatedNavigationTarget:event('new'),getFrame:async({documentId})=>p.frames?.[documentId]},
       tabs:{onCreated:event('created'),onRemoved:event('closed'),get:async id=>({id,active:true,url:p.url}),remove:async id=>{p.removed.push(id);},sendMessage:async(id,m)=>{p.told?.push([id,m.action].join());}},
-      scripting:{executeScript:async()=>[{result:['.ad-banner','.not-an-ad','.ad-banner{}*']}],insertCSS:async o=>{p.inserted?.push(o);}}
+      scripting:{executeScript:async()=>[{result:['.ad-banner','.not-an-ad','.ad-banner{}*']}],insertCSS:async o=>{if(p.gone) throw Error('No document with id');p.inserted?.push(o);}}
     };
     const context=vm.createContext({chrome,console:{...console,error(){},warn(){}},structuredClone,setTimeout,clearTimeout,URL,TextEncoder,TextDecoder,atob,
       crypto:globalThis.crypto,AbortSignal,
@@ -652,6 +652,46 @@ test('a frame gets the filters for its own site, once, when hiding is on for the
   await page('https://news.test/');
   await w.send('flag',{key:'cosmetic',value:false});
   assert.equal(await frame('https://player.test/'),'');
+});
+
+// Chrome keeps a page that was left, with its styles, and commits it again on the
+// way back.
+test('a page that comes back gets only the styles it doesn’t have yet',async()=>{
+  const p=profile();let w=p.start();
+  p.inserted=[];
+  assert.ok(!(await w.send('rules',{custom:'news.test##.of-page\n##.on-every-page'})).error);
+  const commit=async(url,documentId)=>{
+    p.inserted.length=0;
+    w.listeners.commit({tabId:1,frameId:0,parentFrameId:-1,documentLifecycle:'active',url,documentId});
+    await w.settled();
+    return p.inserted.map(o=>o.css.includes('.on-every-page')?'general':o.css.includes('.of-page')?'own':o.css);
+  };
+  const first=()=>commit('https://news.test/','one'), second=()=>commit('https://other.test/','two');
+  assert.deepEqual(await first(),['general','own']);
+  assert.ok(p.inserted.every(o=>o.target.documentIds[0]==='one'),'and no other page can get them');
+  assert.deepEqual(await second(),['general']);
+  assert.deepEqual(await first(),[],'back');
+  assert.deepEqual(await second(),[],'forward');
+  // Chrome stops the worker after half a minute.
+  await new Promise(done=>setTimeout(done,350));
+  w=p.start();await w.send('info');
+  assert.deepEqual(await first(),[],'after a new start of the worker');
+  p.db.config={...p.db.config,hidden:{'news.test':['#side']}};
+  w=p.start();await w.send('info');
+  await second();
+  assert.deepEqual(await first(),['own'],'with an item hidden since');
+  assert.ok(p.inserted[0].css.includes('#side'));
+  assert.deepEqual(await commit('https://news.test/','three'),['general','own'],'loaded again');
+});
+test('styles that didn’t reach a page are tried again when it comes back',async()=>{
+  const p=profile(), w=p.start();
+  p.inserted=[];
+  await w.send('info');
+  const commit=async documentId=>{w.listeners.commit({tabId:1,frameId:0,parentFrameId:-1,documentLifecycle:'active',url:'https://news.test/',documentId});await w.settled();};
+  p.gone=true;await commit('one');
+  p.gone=false;await commit('two');
+  p.inserted.length=0;await commit('one');
+  assert.equal(p.inserted.length,1);
 });
 
 test('Settings that opened with the browser hears when the rules are ready',async()=>{

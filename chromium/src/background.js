@@ -195,6 +195,9 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
     if(seenDocs.size>=500) seenDocs.delete(seenDocs.values().next().value);
     seenDocs.add(docId);
   }
+  // The styles that pages got. Chrome keeps a page that was left together with
+  // its styles, and commits it again on the way back.
+  const styled=new Map();
   // Pop-ups that are still blank, or on a page of the same site. Written at once
   // and on their own: Chrome may stop the worker before the pop-up goes anywhere,
   // and a write that waits could bring back one that was used.
@@ -211,18 +214,19 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
       // Only these parts of a page. Its addresses (asked) stay in memory.
       const tabs=[...pages].map(([id,p])=>[id,{site:p.site,docId:p.docId||'',blocked:p.blocked,cleaned:p.cleaned,popups:p.popups,rows:[...p.rows.values()]}]);
       session.set({tabs,tests:[...tests],passes:[...passes].map(([id,m])=>[id,[...m]]),markers:[...markers],
-        privacy:[...tabPrivacy],tried:[...tried].map(([id,t])=>[id,{site:t.site,keys:[...t.keys]}])}).catch(()=>{});
+        privacy:[...tabPrivacy],styled:[...styled],tried:[...tried].map(([id,t])=>[id,{site:t.site,keys:[...t.keys]}])}).catch(()=>{});
     },300);
   }
   // Also returns what an earlier worker of this browser session settled.
   async function restoreTabs() {
-    const s=await session.get(['tabs','tests','passes','markers','privacy','settled','tried','targets']).catch(()=>({}));
+    const s=await session.get(['tabs','tests','passes','markers','privacy','settled','styled','tried','targets']).catch(()=>({}));
     const each=(list,put)=>{if(Array.isArray(list)) for(const x of list) try {put(x);} catch {}};
     each(s.tabs,([id,p])=>{pages.set(id,{...p,docId:p.docId||'',rows:new Map(p.rows.map(r=>[r.key,{by:[],...r}]))});rememberDoc(p.docId);});
     each(s.tests,([id,t])=>{if(plain(t)) tests.set(id,t);});
     each(s.passes,([id,list])=>passes.set(id,new Map(list)));
     each(s.markers,([id,m])=>{if(typeof m==='string') markers.set(id,m);});
     each(s.privacy,([id,v])=>tabPrivacy.set(id,v));
+    each(s.styled,([docId,had])=>{if(Array.isArray(had)) styled.set(docId,had);});
     each(s.tried,([id,t])=>tried.set(id,{site:t.site,keys:new Set(t.keys)}));
     // Only for the page that opened it, while it is still there.
     each(s.targets,([id,{id:from,docId,until,own,shown}])=>{
@@ -959,6 +963,18 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
       return '';
     } catch {return code;}
   }
+  // Another copy of styles that a page already has would make it slower. The
+  // general styles only change with the lists, so their length tells them apart.
+  async function dress(id,docId,{generic,specific}) {
+    if(!docId) return Promise.all([insert(id,generic),insert(id,specific)]);
+    const marks=[generic.length,Dnr.hashText(specific)], had=styled.get(docId)||[];
+    const failed=await Promise.all([generic,specific].map((code,i)=>marks[i]===had[i]?'':insert(id,code,docId)));
+    styled.delete(docId);
+    if(styled.size>=200) styled.delete(styled.keys().next().value);
+    styled.set(docId,marks.map((mark,i)=>failed[i]?null:mark));
+    persist();
+    return failed;
+  }
   function inject(id,page) {
     if(page.injection) return page.injection;
     fixes.run(id,page.docId,page.site,scriptsFor(page.site));
@@ -967,7 +983,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
     const hidden=enabled?config.hidden[page.site]||[]:[];
     const marker=extra.tasks?.some(t=>t.base)?markersFor(id):'';
     const css=Cosmetics.build({extra,ads,hidden,marker});
-    const injection=Promise.all([insert(id,css.generic),insert(id,css.specific)])
+    const injection=dress(id,page.docId,css)
       .then(failed=>({ads,tasks:ads?extra.tasks:undefined,marker,fallback:failed.filter(Boolean).join('\n')}));
     Object.defineProperty(page,'injection',{value:injection,configurable:true,writable:true,enumerable:false});
     return injection;

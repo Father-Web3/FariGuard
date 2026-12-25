@@ -8,6 +8,7 @@ The Firefox changelog is in [CHANGELOG.md](../CHANGELOG.md) at the top of the re
 - **An ad or tracker company's own website loads its own files**, as in Firefox. A tracker that is part of another website, such as metrics.example.com on example.com, stays blocked there too.
 - **Lists follow their publisher to a new address**, over HTTPS only. A list from the internet can't redirect to an address on your computer or your own network. You can still add a list from your own network yourself.
 - **No moment of English first** when the popup or Settings opens and your language isn't known to the page yet.
+- **Going back and forward keeps pages fast.** A page that Chrome kept in memory gets only the styles it doesn't have yet. Before, it got all of them again each time, and became a little slower.
 
 ## 0.7.0 · December 23, 2026
 
