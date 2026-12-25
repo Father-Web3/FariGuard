@@ -345,6 +345,7 @@
   "Chinese": "Китайский",
   "Unrecognized list header": "Заголовок списка не распознан",
   "Invalid domain in list": "В списке неверный домен",
+  "Line {n}: “{text}” isn’t a domain": "Строка {n}: «{text}» — это не домен",
   "Incomplete list": "Список неполный",
   "Too many filter lines": "Слишком много строк с фильтрами",
   "Too many regular expression filters": "Слишком много фильтров с регулярными выражениями",

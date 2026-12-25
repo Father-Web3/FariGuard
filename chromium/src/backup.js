@@ -49,6 +49,8 @@ const Backup=(()=>{
         const [host,type,more]=key.split('|');
         if(more===undefined && isHost(host) && types.has(type) && ['allow','block'].includes(value)) rules[key]=value; else drop();
       }
+      // Firefox's name for a picture from srcset, in a file from 0.7.0.
+      for(const key of Object.keys(rules)) if(key.endsWith('|imageset')) {rules[key.slice(0,-3)]??=rules[key];delete rules[key];}
       const own=x.mode===undefined?{}:profile(x);
       // Without a profile and exceptions there is nothing to save.
       return own && (own.mode || Object.keys(rules).length?{...own,rules}:null);

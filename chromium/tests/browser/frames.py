@@ -139,8 +139,10 @@ with Chrome(PAGES, storage=SETTINGS, change=lambda name, text: COUNT + text if n
         time.sleep(.3)
         return page.evaluate(COUNT_FRAMES)
 
+    # The page itself gets them. Chrome 159 names its document too, so it is left out by name.
     def full():
-        return chrome.worker('return inserts.filter(x=>x[0]&&x[1]>150000).length')
+        return chrome.worker('const tops=(await Promise.all((await chrome.tabs.query({})).map(t=>chrome.webNavigation.getFrame({tabId:t.id,frameId:0}).catch(()=>null)))).map(f=>f?.documentId);'
+                             'return inserts.filter(x=>x[0]&&!tops.includes(x[0])&&x[1]>150000).length')
 
     chrome.worker('inserts.length=0')
     page = chrome.tab('https://news.test/many?100')

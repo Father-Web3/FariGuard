@@ -36,6 +36,37 @@ test('prepared lists give the decisions and page styles of a compile',()=>{
   assert.throws(()=>Filters.load('{"format":0}'),/another format/);
 });
 
+test('lists that change are compiled in short steps, with the same result',async()=>{
+  const all={...lists,EasyList:text('easylist.txt'),EasyPrivacy:text('easyprivacy.txt')};
+  const fresh=Filters.compile(all), real=setTimeout;
+  let breaks=0;
+  globalThis.setTimeout=(fn,ms)=>{breaks++;return real(fn,ms);};
+  try {
+    const slow=await Filters.compileGently(all);
+    assert.ok(breaks>=2,breaks+' breaks');
+    assert.deepEqual(slow.stats,fresh.stats);
+    for(const site of ['news.test','quiet.test','www.google.de']) assert.deepEqual(slow.styles(site),fresh.styles(site),site);
+    for(const host of ['mine.test','adx.host.test','swap.test','cut.test','gone.test']) {
+      const d={url:'https://'+host+'/x.js',type:'script',thirdParty:true,method:'GET'}, name=r=>r&&[r.name,r.priority,r.allow];
+      assert.deepEqual(name(slow.match(d,'news.test',host)),name(fresh.match(d,'news.test',host)),host);
+    }
+    // What stops a compile stops this one too.
+    const many={Personal:Array.from({length:300},(_,i)=>'/regexp-'+i+'-[0-9]+/$script').join('\n')};
+    assert.throws(()=>Filters.compile(many),/Too many regular/);await assert.rejects(Filters.compileGently(many),/Too many regular/);
+    // Every way to change lists takes its breaks.
+    global.Filters=Filters;global.Engine=engine;
+    const Feeds=require('../extension/feeds.js');
+    Feeds.install({EasyList:text('easylist.txt'),EasyPrivacy:text('easyprivacy.txt'),Georgian:text('georgian.txt')});
+    const saved=Feeds.tidy({}), before=Filters.compile({});
+    const body=text('easylist.txt').replace(/^! Version: .*$/m,'! Version: 202712240000')+'||newer.test^\n';
+    for(const change of [()=>Feeds.edit(saved,{action:'rules',custom:'||new.test^'},before),()=>Feeds.adopt(saved,{custom:'||new.test^'},before),
+      ()=>Feeds.refresh(saved,before,async()=>body,undefined,{only:['EasyList']})]) {
+      breaks=0;const {index}=await change();
+      assert.ok(breaks>=2,change+' took '+breaks+' breaks');assert.ok(index.stats.EasyList.network>10000);
+    }
+  } finally {globalThis.setTimeout=real;}
+});
+
 test('the built-in domain list reads the same with and without the full check',()=>{
   const full=engine.list(text('light.txt')), quick=engine.checked(text('light.txt'));
   assert.equal(quick.version,full.version);assert.equal(quick.set.size,full.set.size);

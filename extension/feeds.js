@@ -464,7 +464,7 @@ const Feeds=(()=>{
     else delete failures[m.name];
     const input=sources(next);
     for(const name of Object.keys(failures)) delete input[name];
-    const index=Filters.compile(input);
+    const index=await Filters.compileGently(input);
     index.failures=failures;
     if(m.action==='fetchList' || m.action==='addLink') {
       enough(index.stats[m.name],next,m.name);
@@ -507,7 +507,7 @@ const Feeds=(()=>{
     const work=async()=>{
       for(let name;name=left.shift();) try {
         const body=await download(name,next);
-        enough(Filters.compile({[name]:body}).stats[name],next,name);
+        enough((await Filters.compileGently({[name]:body})).stats[name],next,name);
         bodies.set(name,body);
       } catch(e) {errors[name]=e.message;}
     };
@@ -516,7 +516,7 @@ const Feeds=(()=>{
     for(const name of missing) if(bodies.has(name)) put(next,name,bodies.get(name));
     const input=sources(next);
     for(const name of Object.keys(failures)) delete input[name];
-    const index=Filters.compile(input);
+    const index=await Filters.compileGently(input);
     index.failures=failures;
     return {index,next,errors,gone};
   }
@@ -554,10 +554,10 @@ const Feeds=(()=>{
       if(Object.hasOwn(saved.lists,name)) {next.lists[name]=saved.lists[name];next.dates[name]=saved.dates[name];}
       else {delete next.lists[name];delete next.dates[name];}
     };
-    const build=()=>{const input=sources(next);for(const name of Object.keys(failures)) delete input[name];return Filters.compile(input);};
+    const build=()=>{const input=sources(next);for(const name of Object.keys(failures)) delete input[name];return Filters.compileGently(input);};
     let fresh=[...downloads.keys()], index;
     for(const name of fresh) apply(name);
-    try {index=build();}
+    try {index=await build();}
     catch {
       // Something new broke compiling. Add the new copies one at a time and
       // put back only the ones that fail.
@@ -565,15 +565,15 @@ const Feeds=(()=>{
       const accepted=[];
       for(const name of fresh) {
         apply(name);
-        try {build();accepted.push(name);}
+        try {await build();accepted.push(name);}
         catch(error) {errors[name]=error.message;restoreList(name);}
       }
-      fresh=accepted;index=build();
+      fresh=accepted;index=await build();
     }
     // A download that compiles to almost nothing is put back.
     const weak=fresh.filter(name=>{const s=index.stats[name];return !s || s.network+s.cosmetic+s.duplicates<fewest(next,name);});
     for(const name of weak) {errors[name]='Too few usable rules';restoreList(name);}
-    if(weak.length) index=build();
+    if(weak.length) index=await build();
     index.failures=failures;
     const updated=fresh.filter(n=>!weak.includes(n));
     return {index,next,errors,failed,updated,replaced:Object.fromEntries(updated.filter(n=>!previous?.failures?.[n]).map(n=>[n,copyOf(saved,n)]))};

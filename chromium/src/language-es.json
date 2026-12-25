@@ -339,6 +339,7 @@
   "Chinese": "Chino",
   "Unrecognized list header": "Encabezado de lista no reconocido",
   "Invalid domain in list": "Dominio no válido en la lista",
+  "Line {n}: “{text}” isn’t a domain": "Línea {n}: «{text}» no es un dominio",
   "Incomplete list": "La lista está incompleta",
   "Too many filter lines": "Demasiadas líneas de filtros",
   "Too many regular expression filters": "Demasiados filtros con expresiones regulares",

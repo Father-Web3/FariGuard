@@ -107,7 +107,7 @@ def judge_bad(check, run, stored, web, hits):
         found = opened(data)
         check('Invalid settings file' in found['note'] and not found['lines'], f'{name}: "{found["note"]}"')
     for data, text in (({**base, 'format': 9}, 'newer Fari Guard'), ({**base, 'filters': 'x' * 200001}, '200,000'), ({**base, 'filters': '!#if env_firefox\n||a.test^'}, '!#endif'),
-                       ({**base, 'block': 'not a domain'}, 'Invalid domain'), ({**base, 'filters': 'x' * 5000001}, 'too large'),
+                       ({**base, 'block': 'not a domain'}, 'Line 1: “not a domain” isn’t a domain'), ({**base, 'filters': 'x' * 5000001}, 'too large'),
                        ({**base, 'sites': {f's{n}.test': {'mode': 'off'} for n in range(5001)}}, 'too large')):
         found = opened(data)
         check(text in found['note'] and not found['lines'], f'refused with its reason: "{found["note"]}"')
