@@ -665,9 +665,15 @@ const Filters = (() => {
     return kinds;
   }
   // Calls use(line, eligible, inactive, unknown) for each line that isn't a comment.
-  function eachLine(body,use) {
+  const eachLine=(body,use)=>run(walk(body,use));
+  // Runs work that can be done in steps in one go.
+  function run(work) {
+    for(;;) {const {done,value}=work.next();if(done) return value;}
+  }
+  function* walk(body,use) {
     const branches=syntax.branches();
-    for(let start=0;start<body.length;) {
+    for(let start=0,n=0;start<body.length;) {
+      if(++n%100===0) yield;
       const end=body.indexOf('\n',start);
       const s=body.slice(start,end<0?body.length:end).trim();
       start=end<0?body.length:end+1;
@@ -741,7 +747,7 @@ const Filters = (() => {
     return {directives,disabled};
   }
   // onKeep receives every rule that is in use, with its line.
-  function build(lists,onSkip,onKeep) {
+  function* build(lists,onSkip,onKeep) {
     let totalLines=0;
     for(const body of Object.values(lists)) {
       if(body) totalLines++;
@@ -760,7 +766,7 @@ const Filters = (() => {
       const local=protectedList(name),shared=[],takes=limiter(),without=exposed(body);
       const count=stats[name]={network:0,cosmetic:0,duplicates:0,conflicts:0,
         directives:0,disabled:0,inactive:0,unknown:0,documents:0,networkSkipped:0,skipped:0,examples:[]};
-      eachLine(body,(s,eligible,inactive,unknown)=>{
+      yield* walk(body,(s,eligible,inactive,unknown)=>{
         if(inactive) count.inactive++;
         if(unknown) count.unknown++;
         if(eligible && (personal.directives.has(s) || external.directives.has(s))) {
@@ -853,7 +859,19 @@ const Filters = (() => {
     Object.freeze(generic);
     return {hosts,tokens,cosmetics,generic,genericExceptions,specificExceptions,stats};
   }
-  const compile=(lists,onSkip)=>view(build(lists,onSkip));
+  const compile=(lists,onSkip)=>view(run(build(lists,onSkip)));
+  // The same with a break every few milliseconds, in which pages can load.
+  const STEP=8;
+  async function compileGently(lists) {
+    const work=build(lists);
+    for(let since=Date.now();;) {
+      const {done,value}=work.next();
+      if(done) return view(value);
+      if(Date.now()-since<STEP) continue;
+      await new Promise(go=>setTimeout(go,0));
+      since=Date.now();
+    }
+  }
   function view({hosts,tokens,cosmetics,generic,genericExceptions,specificExceptions,stats}) {
     function match(d,site,host) {
       if(!hosts.size && !tokens.size) return null;
@@ -982,7 +1000,7 @@ const Filters = (() => {
   const textKey=(t,numeric)=>t==='*'?'':t[0]==='"'?t.slice(1):numeric?Number(t):t;
   function prepare(lists) {
     const lines=[],names=[],trimmed={},numbers=new Map(),kept=new Map();
-    const part=build(lists,undefined,(r,s)=>{kept.set(r,s);});
+    const part=run(build(lists,undefined,(r,s)=>{kept.set(r,s);}));
     const simple=[],codes=new Map();
     const code=r=>{
       if(!r.simple) return numbers.get(r);
@@ -1062,6 +1080,6 @@ const Filters = (() => {
       cosmetics:lazy(table(d.cosmetics)),generic:Object.freeze(generic),genericExceptions:new Set(d.genericExceptions),
       specificExceptions:new Set(d.specificExceptions),stats});
   }
-  return {compile,prepare,load,parse};
+  return {compile,compileGently,prepare,load,parse};
 })();
 if(typeof module!=='undefined') module.exports=Filters;
