@@ -9,6 +9,7 @@
 - **No moment of English first** when the popup or Settings opens and your language isn't known to the page yet.
 - **Pictures in several sizes count as images.** Filters, the Custom profile and exceptions for images now cover pictures from `srcset` and `<picture>` too, and Fix this site shows them as Images. Exceptions you saved for them stay.
 - **Links open on sites that put the tracking part back.** Some sites add it to their own address again. With link cleaning on, such a page never opened. Now its address stays as the site wants it.
+- **Block and Allow take more.** Paste a link, write `*.example.com`, or use a Georgian or other non-Latin address. If a line can't be used, Fari Guard says which one.
 
 ## 0.7.0 · December 23, 2026
 

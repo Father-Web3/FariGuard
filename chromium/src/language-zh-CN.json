@@ -330,6 +330,7 @@
   "Chinese": "中文",
   "Unrecognized list header": "无法识别的列表标头",
   "Invalid domain in list": "列表中有无效域名",
+  "Line {n}: “{text}” isn’t a domain": "第 {n} 行：“{text}”不是域名",
   "Incomplete list": "列表不完整",
   "Too many filter lines": "过滤规则行数太多",
   "Too many regular expression filters": "正则表达式过滤规则太多",

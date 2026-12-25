@@ -10,6 +10,7 @@ The Firefox changelog is in [CHANGELOG.md](../CHANGELOG.md) at the top of the re
 - **No moment of English first** when the popup or Settings opens and your language isn't known to the page yet.
 - **Going back and forward keeps pages fast.** A page that Chrome kept in memory gets only the styles it doesn't have yet. Before, it got all of them again each time, and became a little slower.
 - **Links open on sites that put the tracking part back.** Some sites add it to their own address again. With link cleaning on, such a page never opened. Now its address stays as the site wants it.
+- **Block and Allow take more.** Paste a link, write `*.example.com`, or use a Georgian or other non-Latin address. If a line can't be used, Fari Guard says which one.
 
 ## 0.7.0 · December 23, 2026
 

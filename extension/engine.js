@@ -29,11 +29,31 @@ const Engine = (() => {
     if(h.length>253 || !domainPattern.test(h)) return '';
     return h;
   }
-  function list(text, requireHeader=true) {
+  // The domains a person typed or pasted, one per line. A line can also be a
+  // link, *.name for a name and its subdomains, or a name in another script.
+  function typed(text) {
+    const set=new Set();
+    for(const [i,entry] of text.split(/\r?\n/).entries()) {
+      const line=entry.trim();
+      if(!line || line.startsWith('#')) continue;
+      const h=domain(line) || domain(address(line.replace(/^\*\./,'')));
+      if(!h) throw Error(`Line ${i+1}: “${line.length>60?line.slice(0,60)+'…':line}” isn’t a domain`);
+      set.add(h);
+    }
+    return [...set];
+  }
+  function address(text) {
+    try {
+      const u=new URL(/^\w+:\/\//.test(text)?text:'https://'+text), h=u.hostname;
+      // A lone number is an address to the browser: 127 is 0.0.0.127.
+      return /^https?:$/.test(u.protocol) && !u.username && (/[a-z]/.test(h) || text.includes(h))?h:'';
+    } catch { return ''; }
+  }
+  function list(text) {
     const lines=text.split(/\r?\n/);
     const count=Number(text.match(/^# Number of entries:\s*(\d+)/m)?.[1]);
     const version=text.match(/^# Version:\s*([\d.]+)/m)?.[1];
-    if(requireHeader && (!text.startsWith("# Title: HaGeZi's Multi LIGHT") || !version || !(count>=20000 && count<=300000)))
+    if(!text.startsWith("# Title: HaGeZi's Multi LIGHT") || !version || !(count>=20000 && count<=300000))
       throw Error('Unrecognized list header');
     const set=new Set();
     for (let line of lines) {
@@ -43,7 +63,7 @@ const Engine = (() => {
       if(!h) throw Error('Invalid domain in list');
       set.add(h);
     }
-    if(requireHeader && set.size!==count) throw Error('Incomplete list');
+    if(set.size!==count) throw Error('Incomplete list');
     return {set,version};
   }
   // A list that was checked in full before: the packaged copy by the tests,
@@ -226,6 +246,6 @@ const Engine = (() => {
     }
     return Object.assign(decide,{alias,permits});
   }
-  return {exceptions,tidy,plain,defaults,modes,builtin,host,domain,list,checked,suffix,clean,compile};
+  return {exceptions,tidy,plain,defaults,modes,builtin,host,domain,typed,list,checked,suffix,clean,compile};
 })();
 if(typeof module!=='undefined') module.exports=Engine;

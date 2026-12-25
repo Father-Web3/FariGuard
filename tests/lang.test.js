@@ -96,6 +96,15 @@ test('English is the default and reads no file',async()=>{
   assert.equal(Lang.name('Turkish · AdGuard'),'Turkish · AdGuard');
 });
 
+test('a wrong line in Block or Allow is named in each language',async()=>{
+  for(const code of codes) {
+    const {Lang}=page({saved:code,hint:code});
+    await Lang.ready;
+    const text=Lang.said('Line 12: “two $& words.” isn’t a domain');
+    assert.ok(text.includes('12') && text.includes('two $& words.') && !text.includes('isn’t') && !/[{}]/.test(text),code+': '+text);
+  }
+});
+
 test('a chosen language is saved, used by the next page and can be changed back',async()=>{
   const first=page();
   await first.Lang.ready;await first.Lang.use('ru');

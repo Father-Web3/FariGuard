@@ -330,6 +330,7 @@
   "Chinese": "Çince",
   "Unrecognized list header": "Liste başlığı tanınmadı",
   "Invalid domain in list": "Listede geçersiz alan adı var",
+  "Line {n}: “{text}” isn’t a domain": "{n}. satır: “{text}” bir alan adı değil",
   "Incomplete list": "Liste eksik",
   "Too many filter lines": "Çok fazla filtre satırı",
   "Too many regular expression filters": "Çok fazla düzenli ifade filtresi",

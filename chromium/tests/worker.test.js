@@ -3,6 +3,7 @@
 // behind, and settings that can't be read are never overwritten.
 const test=require('node:test');
 const assert=require('node:assert/strict');
+const typed=require('../../tests/shared/typed.js');
 const fs=require('node:fs');
 const path=require('node:path');
 const vm=require('node:vm');
@@ -789,3 +790,4 @@ test('a page that puts the tracking parameter back itself keeps it',async()=>{
   go('https://news.test/a?utm_source=x','https://news.test/a','https://news.test');
   await w.settled();assert.equal(left(),1);
 });
+test('Block and Allow take links, *.names and names in any script, and say which line is wrong',()=>typed.judge(assert,profile().start().send));

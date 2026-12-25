@@ -13,7 +13,7 @@ for(const [build,dir] of [['Firefox','extension'],['Chromium','chromium/src']]) 
   const source=fs.readFileSync(dir+'/background.js','utf8'), from=source.search(/(?:async )?function review\(/);
   const make=(config,listed,scams,custom='')=>{
     const Backup=use(), code=source.slice(from,source.indexOf('\n  }\n',from)+5);
-    return Function('config','Backup','saved','danger','dangerInFull','facts','Filters',`const domains=s=>[...Engine.list(s,false).set];${code};return review;`)(
+    return Function('config','Backup','saved','danger','dangerInFull','facts','Filters',`const domains=s=>Engine.typed(s);${code};return review;`)(
       {sites:{},families:{},hidden:{},...config},Backup,{custom},{set:new Set(listed)},async()=>({set:new Set(listed)}),{scams},{compile() {}});
   };
   test(build+': the sites that only a list warns about are named when a file turns that list off',async()=>{

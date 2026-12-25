@@ -43,7 +43,7 @@ const Lang=(()=>{
   // number in them. said() finds their translation. A sentence ends in a full
   // stop, and why() leaves it out, for use inside another sentence.
   // The last two hold the browser's own words, which are in English.
-  const patterns=['Unexpected list format for {name}','List exceeds {n} MB','No built-in copy of {name}',
+  const patterns=['Unexpected list format for {name}','List exceeds {n} MB','No built-in copy of {name}','Line {n}: “{text}” isn’t a domain',
     'Up to {n} lists can be added by link. Remove one first',
     'Downloaded lists, My filters and saved sites need {n} rules, and the browser has room for {max}. Turn off a list first',
     'Downloaded lists, My filters and saved sites need {n} redirect rules, and the browser allows {max}. Turn off a list first',

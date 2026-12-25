@@ -2,6 +2,7 @@
 // choices, and settings that can't be read must not be overwritten.
 const test=require('node:test');
 const assert=require('node:assert/strict');
+const typed=require('./shared/typed.js');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const engine=require('../extension/engine.js');
@@ -55,6 +56,8 @@ test('saving domains from an older tab leaves every switch alone, in both orders
   assert.equal(r.config.malware,true);assert.deepEqual(list(s.db.config.block),['ads.test']);
   assert.ok(s.told.includes('config'),'other Settings tabs hear about it');
 });
+
+test('Block and Allow take links, *.names and names in any script, and say which line is wrong',()=>typed.judge(assert,start().send));
 
 test('two tabs editing the domain lists keep both sets of edits',async()=>{
   const s=start();

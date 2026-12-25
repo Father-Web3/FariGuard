@@ -907,7 +907,7 @@
   }
   function domains(s) {
     if(typeof s!=='string' || s.length>200000) throw Error('Rule list too long');
-    return [...Engine.list(s,false).set];
+    return Engine.typed(s);
   }
   // What a settings file would change in the domain lists, and what else it
   // holds that can be used (file). warned: the sites that get the warning page

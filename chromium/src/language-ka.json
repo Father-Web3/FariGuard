@@ -330,6 +330,7 @@
   "Chinese": "ჩინური",
   "Unrecognized list header": "სიის სათაური ვერ ამოიცნო",
   "Invalid domain in list": "სიაში არასწორი დომენია",
+  "Line {n}: “{text}” isn’t a domain": "ხაზი {n}: „{text}“ არ არის დომენი",
   "Incomplete list": "სია არასრულია",
   "Too many filter lines": "ფილტრების ხაზები ზედმეტად ბევრია",
   "Too many regular expression filters": "რეგულარული გამოსახულებების ფილტრები ზედმეტად ბევრია",
