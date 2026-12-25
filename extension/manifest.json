@@ -82,7 +82,7 @@
   ],
   "homepage_url": "https://fatherlab.dev",
   "incognito": "spanning",
-  "content_security_policy": "script-src 'self'; object-src 'self'; frame-ancestors 'none'",
+  "content_security_policy": "script-src 'self'; object-src 'self'; frame-ancestors 'self'",
   "web_accessible_resources": [
     "blocked.html"
   ]

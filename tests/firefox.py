@@ -2,10 +2,13 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 import base64
 import json
 import os
+import select
+import socket
+import socketserver
 import ssl
 import subprocess
 import zipfile
@@ -83,6 +86,42 @@ class Lists(BaseHTTPRequestHandler):
         self.wfile.write(b'! Title: Fixture list\n||linked-fixture.test^\n127.0.0.1##.linked-box\n')
 
 
+class Tunnel(socketserver.BaseRequestHandler):
+    """HTTPS CONNECT to lists.test, forwarded to the local list server."""
+    def handle(self):
+        data = b''
+        while b'\r\n\r\n' not in data:
+            chunk = self.request.recv(4096)
+            if not chunk:
+                return
+            data += chunk
+        line = data.split(b'\r\n', 1)[0].decode('ascii', 'replace')
+        target = line.split()[1] if line.startswith('CONNECT ') else ''
+        host, _, port = target.rpartition(':')
+        if host != 'lists.test' or port != str(self.server.lists_port):
+            self.request.sendall(b'HTTP/1.1 403 Forbidden\r\n\r\n')
+            return
+        upstream = socket.create_connection(('127.0.0.1', self.server.lists_port), timeout=10)
+        try:
+            self.request.sendall(b'HTTP/1.1 200 Connection Established\r\n\r\n')
+            leftover = data.split(b'\r\n\r\n', 1)[1]
+            if leftover:
+                upstream.sendall(leftover)
+            sockets = [self.request, upstream]
+            while True:
+                readable, _, failed = select.select(sockets, [], sockets, 30)
+                if failed or not readable:
+                    return
+                for sock in readable:
+                    other = upstream if sock is self.request else self.request
+                    buf = sock.recv(65536)
+                    if not buf:
+                        return
+                    other.sendall(buf)
+        finally:
+            upstream.close()
+
+
 addon_id = '{cf7140b7-59ab-4586-b3d5-f633bf9f31cb}'
 options = Options()
 options.add_argument('-headless')
@@ -90,18 +129,26 @@ options.accept_insecure_certs = True
 if os.getenv('FARI_FIREFOX'):
     options.binary_location = os.environ['FARI_FIREFOX']
 with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, ThreadingHTTPServer(('127.0.0.1', 0), Lists) as lists, \
+        socketserver.ThreadingTCPServer(('127.0.0.1', 0), Tunnel) as proxy, \
         tempfile.TemporaryDirectory() as td:
     Thread(target=server.serve_forever, daemon=True).start()
     url = plain = 'http://127.0.0.1:%d/' % server.server_port
     key, cert = Path(td) / 'key.pem', Path(td) / 'cert.pem'
     subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', str(key), '-out', str(cert),
-                    '-days', '2', '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1'], check=True, capture_output=True)
+                    '-days', '2', '-subj', '/CN=lists.test', '-addext', 'subjectAltName=DNS:lists.test,IP:127.0.0.1'], check=True, capture_output=True)
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.minimum_version = ssl.TLSVersion.TLSv1_2
     tls.load_cert_chain(cert, key)
     lists.socket = tls.wrap_socket(lists.socket, server_side=True)
     Thread(target=lists.serve_forever, daemon=True).start()
-    secure = 'https://127.0.0.1:%d/' % lists.server_port
+    proxy.daemon_threads = True
+    proxy.lists_port = lists.server_port
+    Thread(target=proxy.serve_forever, daemon=True).start()
+    # List links reject loopback, so the fixture is reached as lists.test.
+    pac = 'function FindProxyForURL(url, host){return host==="lists.test"?"PROXY 127.0.0.1:%d":"DIRECT";}' % proxy.server_address[1]
+    options.set_preference('network.proxy.type', 2)
+    options.set_preference('network.proxy.autoconfig_url', 'data:text/plain,' + quote(pac))
+    secure = 'https://lists.test:%d/' % lists.server_port
     with webdriver.Firefox(options=options) as driver:
         driver.get(url)
         assert '/pagead/fixture.js' in hits and '/normal.js' in hits, hits

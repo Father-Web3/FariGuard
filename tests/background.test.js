@@ -664,7 +664,7 @@ test('the manifest asks for exactly these permissions',()=>{
   const {permissions,optional_permissions,content_security_policy}=JSON.parse(fs.readFileSync('extension/manifest.json','utf8'));
   assert.deepEqual(permissions,['<all_urls>','webRequest','webRequestBlocking','storage','alarms','webNavigation']);
   assert.deepEqual(optional_permissions,['dns']);
-  assert.match(content_security_policy,/frame-ancestors 'none'/);
+  assert.match(content_security_policy,/frame-ancestors 'self'/);
 });
 
 test('a frame gets the filters for its own site, once, when hiding is on for the page',async()=>{

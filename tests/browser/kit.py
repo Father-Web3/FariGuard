@@ -225,7 +225,7 @@ class Fox:
                     manifest['background']['scripts'].append('probe.js')
                     if self.storage is not None:
                         manifest['background']['scripts'].insert(0, 'seed.js')
-                    manifest['content_security_policy'] = "script-src 'self' 'unsafe-eval'; object-src 'self'; frame-ancestors 'none'"
+                    manifest['content_security_policy'] = "script-src 'self' 'unsafe-eval'; object-src 'self'; frame-ancestors 'self'"
                     data = json.dumps(manifest).encode()
                 elif name.endswith('.html'):
                     data = data.replace(b'</body>', b'<script src="probe.js" defer></script></body>')
