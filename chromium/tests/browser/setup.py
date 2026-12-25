@@ -9,7 +9,7 @@ import time
 from kit import Chrome, check, finish
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'tests' / 'shared'))
 from copies import LISTS, NAMES, copy, host, page as pictures
-from setup_page import FIT
+from setup_page import FIT, WIDE
 
 GERMAN = 'raw.githubusercontent.com/AdguardTeam/FiltersRegistry/master/platforms/extension/ublock/filters/6.txt'
 PUBLISHERS = ('raw.githubusercontent.com', 'easylist.to', 'secure.fanboy.co.nz', 'malware-filter.gitlab.io')
@@ -159,10 +159,10 @@ for languages, code in (('de-AT,de', 'de'), ('pt-PT', 'pt-BR'), ('zh-Hant-HK', '
         found, inside = sorted(site.evaluate('got')), [f.url for f in site.frames[1:]]
         check(found == ['no fetch', 'no picture', 'no style'] and not any(u.endswith('/setup.html') for u in inside) and len(opened(chrome)) == 1, f'a website can’t open, frame, read or detect it: {found} {inside} {len(opened(chrome))}')
         # Fits a laptop without scrolling, and a phone.
-        for width, height in ((1280, 720), (360, 740), (320, 640)):
+        for width, height, letters in ((1280, 720, ''), (360, 740, ''), (320, 640, ''), (320, 640, WIDE)):
             page.set_viewport_size({'width': width, 'height': height})
-            bad = page.evaluate('async()=>{const view=window,low=innerWidth>1000;' + FIT + '}')
-            check(not bad, f'every language and state fits a window of {width} × {height}' + ''.join('\n     ' + b for b in bad[:12]))
+            bad = page.evaluate('async()=>{const view=window,low=innerWidth>1000;' + letters + FIT + '}')
+            check(not bad, f'every language and state fits a window of {width} × {height}' + (', also with wide letters' if letters else '') + ''.join('\n     ' + b for b in bad[:12]))
 # Everyone else: an install over saved settings, as after an update.
 with start('ka', storage={'config': {'autoDefault': True, 'fonts': True}}) as chrome:
     chrome.asking.wait_for_timeout(1000)

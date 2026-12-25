@@ -9,7 +9,7 @@ from threading import Event
 from kit import Fox, check, finish
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'shared'))
 from copies import LISTS, NAMES, copy, host, page
-from setup_page import FIT
+from setup_page import FIT, WIDE
 
 GERMAN = 'raw.githubusercontent.com/AdguardTeam/FiltersRegistry/master/platforms/extension/ublock/filters/6.txt'
 PUBLISHERS = ('raw.githubusercontent.com', 'easylist.to', 'secure.fanboy.co.nz', 'malware-filter.gitlab.io')
@@ -138,11 +138,11 @@ for languages, code in (('de-AT,de', 'de'), ('pt-PT', 'pt-BR'), ('zh-Hant-HK', '
         bad = fox.page('setup', 'const view=window,low=innerHeight<=720 && innerWidth>1000;' + FIT + '', timeout=60)
         size = fox.page('setup', 'return [innerWidth,innerHeight]')
         check(not bad, f'every language and state fits a window of {size[0]} × {size[1]}' + ''.join('\n     ' + b for b in bad[:12]))
-        for width in (360, 320):
+        for width, letters in ((360, ''), (320, ''), (320, WIDE)):
             bad = fox.page('setup', f'''const frame=document.createElement('iframe');frame.style.cssText='position:fixed;inset:0 auto auto 0;border:0;height:740px;width:{width}px;z-index:9';frame.src='setup.html';document.body.append(frame);
               await new Promise(done=>frame.onload=done);const view=frame.contentWindow, low=false;for(let i=0;i<100 && view.document.body.hidden;i++) await new Promise(done=>setTimeout(done,20));
-              const show=view.eval('show');try {{''' + FIT + '} finally {frame.remove();}', timeout=60)
-            check(not bad, f'and a phone {width} px wide' + ''.join('\n     ' + b for b in bad[:12]))
+              const show=view.eval('show');try {{''' + letters + FIT + '} finally {frame.remove();}', timeout=60)
+            check(not bad, f'and a phone {width} px wide' + (', also with wide letters' if letters else '') + ''.join('\n     ' + b for b in bad[:12]))
 # Everyone else: an install over saved settings, as after an update.
 with start('ka', storage={'config': {'autoDefault': True, 'fonts': True}}) as fox:
     time.sleep(1)

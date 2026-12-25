@@ -3,6 +3,9 @@ language and every state."""
 
 CODES = ['en', 'de', 'es', 'fr', 'ka', 'pl', 'pt-BR', 'ru', 'tr', 'uk', 'zh-CN', 'zh-TW']
 
+# Before FIT: letters as wide as those many systems have, wherever the test runs.
+WIDE = '''view.document.head.append(Object.assign(view.document.createElement('style'),{textContent:'body{font-family:Verdana,"DejaVu Sans",sans-serif!important}'}));'''
+
 # Needs `view`, the window of the page, `show`, the page's own function, and
 # `low`, whether it must fit without scrolling. Returns what doesn't fit.
 FIT = r'''const doc=view.document, root=doc.documentElement, bad=[], wait=()=>new Promise(done=>setTimeout(done,20));

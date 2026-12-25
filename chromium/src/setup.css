@@ -181,6 +181,8 @@ fieldset{padding:calc(11px + 7*var(--u)) 0 calc(12px + 10*var(--u))!important}
   .ready h2{font-size:30px}.ready p{font-size:17px}
 }
 @media(max-width:599px){
+  /* With wide letters the menu goes below its word. */
+  .line{flex-wrap:wrap;gap:6px 12px}
   .chip{min-height:44px}
   .head,.side{padding-left:20px;padding-right:20px}.badge{left:20px}
   .side{padding-bottom:0}.buttons{display:contents}
