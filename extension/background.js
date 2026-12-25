@@ -114,8 +114,11 @@
   // The scriptlets for a site. They stop with Off and with the hiding switch.
   const fixes=Fixes(api), scriptsFor=site=>config.cosmetic && mode(site)!=='off'?rules.scripts(site):null;
   function answer(d) {
+    if(d.tabId<0) return fromWorker(d);
     const result=filter(d);
-    if(d.type!=='main_frame' || d.tabId<0 || result.cancel || result.redirectUrl) return result;
+    if(result.cancel || result.redirectUrl) return result;
+    letThrough(d);
+    if(d.type!=='main_frame') return result;
     const h=Engine.host(d.url), wait=h && fixes.before(d.tabId,h,d.method,scriptsFor(h),d.requestId);
     return wait?wait.then(()=>result):result;
   }
@@ -323,11 +326,46 @@
     if(filled.incognito===undefined) filled.incognito=tabPrivacy.get(d.tabId)??true;
     return filled;
   }
+  // What pages were allowed to load last. A service worker can pass such a
+  // request on, and Firefox then reports it again, as a data request of the
+  // worker, whatever it was for the page.
+  const through=new Set();
+  const passing=(site,url)=>site+' '+url.slice(0,2000);
+  function letThrough(d) {
+    // A page belongs to its own worker, also in a frame.
+    const site=Engine.host(d.type==='main_frame' || d.type==='sub_frame'?d.url:d.documentUrl);
+    if(!site) return;
+    const key=passing(site,d.url);
+    // Asked for again, it counts as the latest.
+    through.delete(key);
+    if(through.size>=1000) through.delete(through.values().next().value);
+    through.add(key);
+  }
+  // Service workers and shared workers have no tab. The page that starts one, or
+  // the worker's own address, gives the site. Fari Guard's own downloads and
+  // those of other extensions have none, and a file that is saved from a page has
+  // another type.
+  const workerTypes=new Set(['script','xmlhttprequest','websocket','beacon','ping']);
+  function fromWorker(d) {
+    if(!workerTypes.has(d.type)) return {};
+    const h=Engine.host(d.url), site=Engine.host(d.documentUrl||d.originUrl);
+    if(!h || !site || mode(site)==='off' || through.has(passing(site,d.url))) return {};
+    // Under a frame of another site Firefox calls all of them third party.
+    d=complete({...d,thirdParty:undefined},site,h);
+    const result=decide(d,site,mode(site),h,[...passes.values()].some(hosts=>hosts.has(h)));
+    if(!result) return {};
+    const key=h+'|'+d.type;
+    for(const id of tests.keys()) if(currentTest(id,site)?.key===key) return {};
+    for(const [id,p] of pages) if(p.site===site && !!tabPrivacy.get(id)===d.incognito) record(id,p,h,d.type,result);
+    return result.redirectUrl?{redirectUrl:result.redirectUrl}:{cancel:true};
+  }
   // asked: popupRequest has let this one through.
   function filter(d,asked) {
-    if(d.tabId<0) return {};
     const id=d.tabId, h=Engine.host(d.url);
     if(!h) return {};
+    // Firefox's name for a picture from srcset or <picture>. Filters, profiles
+    // and exceptions know it as an image.
+    if(d.type==='imageset') d={...d,type:'image'};
     let p=pages.get(id);
     if(d.type==='main_frame') {
       const hop=redirects.get(id);

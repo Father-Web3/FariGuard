@@ -7,6 +7,7 @@
 - **Continue anyway** works only for sites Fari Guard warns about, and other websites can't show Fari Guard's pages inside their own.
 - **Lists follow their publisher to a new address**, over HTTPS only. A list from the internet can't redirect to an address on your computer or your own network. You can still add a list from your own network yourself.
 - **No moment of English first** when the popup or Settings opens and your language isn't known to the page yet.
+- **Pictures in several sizes count as images.** Filters, the Custom profile and exceptions for images now cover pictures from `srcset` and `<picture>` too, and Fix this site shows them as Images. Exceptions you saved for them stay.
 
 ## 0.7.0 · December 23, 2026
 

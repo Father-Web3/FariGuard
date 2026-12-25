@@ -75,9 +75,14 @@ const Engine = (() => {
       if(typeof p.clean!=='boolean') delete p.clean;
       return p;
     };
+    // Up to 0.7.0, an exception for pictures from srcset had Firefox's own name.
+    const images=rules=>{
+      for(const key of Object.keys(rules)) if(key.endsWith('|imageset')) {rules[key.slice(0,-3)]??=rules[key];delete rules[key];}
+      return rules;
+    };
     const fixes={
       block:list=>strings(list,h=>domain(h)===h),allow:list=>strings(list,h=>domain(h)===h),
-      sites:map=>each(map,x=>profile(x) && {...profile(x),rules:each(x.rules,v=>['allow','block'].includes(v) && v)}),
+      sites:map=>each(map,x=>profile(x) && {...profile(x),rules:images(each(x.rules,v=>['allow','block'].includes(v) && v))}),
       families:map=>each(map,x=>{const p=profile(x);return p?.mode && p;}),
       hidden:map=>each(map,x=>{const list=strings(x);return list.length && list;}),
       mode:x=>modes.includes(x)?x:defaults.mode

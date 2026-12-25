@@ -469,9 +469,12 @@ const Filters = (() => {
     return port<0 || port>=end?path:url.slice(port,end)+path;
   }
   // A request as matches() reads it. What several filters need is worked out
-  // once, when the first one asks.
-  const asked=({url,type,thirdParty},site,host)=>({site,host,url,lower:url.toLowerCase(),
-    type:type==='beacon'?'ping':type,third:thirdParty,texts:[]});
+  // once, when the first one asks. Of a longer address only the start is read.
+  const LONGEST=8192;
+  function asked({url,type,thirdParty},site,host) {
+    if(url.length>LONGEST) url=url.slice(0,LONGEST);
+    return {site,host,url,lower:url.toLowerCase(),type:type==='beacon'?'ping':type,third:thirdParty,texts:[]};
+  }
   function matches(rule,ctx) {
     if(ctx.type==='main_frame' && !rule.all && (rule.simple || !rule.yes.includes('main_frame'))) return false;
     if(rule.simple) return ctx.type!=='popup' && (rule.party===undefined || rule.party===ctx.third);

@@ -41,7 +41,7 @@ for(const [build,dir] of [['Firefox','extension'],['Chromium','chromium/src']]) 
   });
   const read=(data,...rest)=>JSON.parse(JSON.stringify(use().read(data,...rest)));
   test(build+': a full file comes through as it was saved',()=>{
-    const data={sites:{'news.test':{mode:'custom',types:['script','font'],clean:true,rules:{'cdn.test|script':'allow','x.test|imageset':'block'}},'kept.test':{rules:{'a.test|popup':'allow'}},
+    const data={sites:{'news.test':{mode:'custom',types:['script','font'],clean:true,rules:{'cdn.test|script':'allow','x.test|image':'block'}},'kept.test':{rules:{'a.test|popup':'allow'}},
         '127.0.0.1':{mode:'off',types:[],clean:false,rules:{}},'[::1]':{mode:'strict',types:[],rules:{}},'localhost':{mode:'off',types:[],rules:{}}},
       families:{'shop.co.uk':{mode:'streaming',types:[],clean:false}},hidden:{'news.test':['#side','body > div:nth-of-type(2) > my-box:nth-of-type(1)']},
       language:'pt-BR',lists:['EasyList','German']};
@@ -49,6 +49,10 @@ for(const [build,dir] of [['Firefox','extension'],['Chromium','chromium/src']]) 
     assert.deepEqual(read({format:2,...data,links,filters:'##.x\n'}),{dropped:0,...data,links,custom:'##.x\n'});
     assert.equal(read({filters:'||a.test^\r\n##.x\r##.y\n'}).custom,'||a.test^\n##.x\n##.y\n','line ends as a text box has them');
     assert.deepEqual(read({}),{dropped:0},'a file from before 0.7.0 leaves the rest alone');
+  });
+  test(build+': an exception for an imageset, Firefox’s name for a picture from srcset, is one for images',()=>{
+    const r=read({sites:{'news.test':{rules:{'a.test|imageset':'allow','b.test|image':'block','b.test|imageset':'allow'}}}});
+    assert.deepEqual(r,{dropped:0,sites:{'news.test':{rules:{'a.test|image':'allow','b.test|image':'block'}}}});
   });
   test(build+': what Fari Guard couldn’t have saved is left out and counted',()=>{
     const sites=JSON.parse('{"__proto__":{"mode":"off"},"constructor":{"mode":"off"},"com":{"mode":"off"},"co.uk":{"mode":"off"},"a.test/x":{"mode":"off"},"A.test":{"mode":"off"},"a.test:80":{"mode":"off"},'+
