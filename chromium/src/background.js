@@ -754,7 +754,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
         // The next worker tries again.
         sure=exact;
         await unsettle();
-        if(strict) throw Error(message);
+        if(strict) throw Object.assign(Error(message),{full:true});
         console.warn(message);
         return;
       }
@@ -1462,10 +1462,12 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
       }
       const texts=await whole();
       const checks=await loadChecks(), copy=m.action==='goBack'?await earlierCopy(checks,m.name):undefined;
-      const {index,next,unchanged,replaced}=await judged(async({refused})=>Feeds.edit(texts,{...m,copy},{failures},refused,await leftCopies(checks)));
+      const setup=m.action==='setup';
+      const {index,next,unchanged,replaced,errors,gone=['drop','removeLink'].includes(m.action)?[m.name]:[]}=await judged(async({refused})=>
+        setup?Feeds.adopt(texts,{lists:[...Feeds.active(texts).filter(n=>!m.drop.includes(n)),...m.lists]},{failures},refused):Feeds.edit(texts,{...m,copy},{failures},refused,await leftCopies(checks)));
       if(!unchanged) await commit(next,await changed(next,index),index.stats,
-        {copies:{replaced,options:{gone:['drop','removeLink'].includes(m.action)?[m.name]:[],...(copy?{undo:!copy.undo}:{})}}});
-      return await report();
+        {...(setup?await m.language():{}),copies:{replaced,options:{gone,...(copy?{undo:!copy.undo}:{})}}});
+      return setup?{failed:Object.keys(errors)}:await report();
     } finally {writing=false;}
   }
   // What follows from a changed set of lists, once all of them compile.
@@ -1520,6 +1522,50 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
     const r=Feeds.report(saved,{stats:Object.fromEntries(Object.entries(stats).filter(([name])=>on.has(name))),failures},facts);
     for(const [name,s] of Object.entries(r.stats)) if(dnrInfo.lists[name]!==undefined) r.stats[name]={...s,chrome:dnrInfo.lists[name]};
     return {...r,platform:'chromium',canAddLinks:true,maxLinks:Feeds.MAX_LINKS,rules:dnrInfo,earlier};
+  }
+  // Done on the setup page. What was chosen there is downloaded first, and then
+  // saved in one go with the language. A list that fails is left out and named.
+  // After that the lists in use get their newest copies, as with the daily check.
+  // Settings can be open too: this waits for a download there, and a language
+  // chosen there in the meantime stays.
+  // drop: saved by an earlier try, and taken out since. again: only these failed.
+  // Two tabs with the page take turns, and the last one's language counts.
+  let settingUp=Promise.resolve();
+  function setUp(m) {
+    const job=settingUp.then(()=>setUpNow(m));
+    settingUp=job.catch(()=>{});
+    return job;
+  }
+  async function setUpNow(m) {
+    writable();
+    if((await db.get('setup')).setup===undefined) throw Error('Unknown request');
+    const named=list=>Array.isArray(list)?list.filter(n=>typeof n==='string'):[], known=list=>Feeds.names.filter(n=>named(list).includes(n));
+    const {language:code}=Backup.read({language:m.language});
+    const lists=known(m.lists), drop=known(m.drop), again=Array.isArray(m.again)?named(m.again):undefined, newest=n=>!again || again.includes(n);
+    const current=async()=>(await db.get('language')).language;
+    // Waits until nothing else changes the lists, and answers the language then.
+    const free=async()=>{
+      for(;;) {
+        while(repairing || writing || updating) await new Promise(done=>setTimeout(done,100));
+        const now=await current();
+        if(!(repairing || writing || updating)) return now;
+      }
+    };
+    const was=await free(), language=async()=>code && await current()===was?{language:code}:{};
+    const failed=[], before=facts.enabled, unlike=lists.some(n=>!before.includes(n)) || drop.some(n=>before.includes(n));
+    if(unlike) {
+      try {failed.push(...(await changeLists({action:'setup',lists,drop,language})).failed);}
+      // Nothing is saved then. The page says it in words of its own.
+      catch(e) {if(e.full) return {full:true};throw e;}
+    }
+    else if(code) await db.set(await language()).catch(unsaved);
+    const domains=['HaGeZi','malware'].filter(newest), names=before.filter(newest);
+    await free();
+    if(domains.length) await update(false,domains,failed).catch(e=>console.warn('List unchanged',e.message));
+    await free();
+    if(names.length) await refreshLists(false,names).then(r=>failed.push(...r.failed),e=>console.warn('Lists unchanged',e.message));
+    if(!failed.length) await db.set({setup:'done'}).catch(()=>{});
+    return {failed};
   }
   // Settings change only once Chrome has taken their rules and they are
   // saved. If either fails, the previous settings and rules come back.
@@ -1640,6 +1686,10 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
     if(internal && m.action==='goBack' && ['HaGeZi','malware'].includes(m.name)) return backDomains(m.name);
     if(internal && ['rules','fetchList','goBack','drop','enable','addLink','removeLink'].includes(m.action)) return changeLists(m);
     if(internal && m.action==='refreshLists') return refreshLists();
+    if(internal && m.action==='setup') {
+      if(sender.frameId!==0 || !ownPage(sender.url,'setup.html')) throw Error('Unknown request');
+      return setUp(m);
+    }
     if(internal && m.action==='import') return importFile(m);
     const next=['styles','again','info','read','explain','update','rollback','idle'].includes(m.action)?null:normalize(structuredClone(config));
     if(internal) {
@@ -1763,15 +1813,25 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
   api.runtime.onMessage.addListener((m,sender)=>{
     if(m?.action==='touched') {if(sender.frameId===0) whenReady(()=>touched(sender.tab?.id));return;}
     const run=()=>handle(m,sender).catch(e=>({error:e.message}));
-    if(['read','explain','styles','again','info','idle','update','rollback','filters','import','goBack','fetchList','drop','enable','rules','refreshLists','pass','addLink','removeLink'].includes(m?.action)) return run();
+    if(['read','explain','styles','again','info','idle','update','rollback','filters','import','goBack','fetchList','drop','enable','rules','refreshLists','setup','pass','addLink','removeLink'].includes(m?.action)) return run();
     return inTurn(run);
   });
+  // A new install opens the setup page (setup.html), once. That is saved first,
+  // so nothing can open it a second time. Without a window for it (due), the
+  // next start of the browser tries again.
+  async function openSetup() {
+    await db.set({setup:'open'});
+    await api.tabs.create({url:api.runtime.getURL('setup.html')}).catch(()=>db.set({setup:'due'}));
+  }
+  const newHere=async()=>untouched && !Object.keys(await db.get(['setup','language','filters'])).length;
+  const setupFailed=e=>console.warn('Setup page not opened',e.message);
   api.runtime.onInstalled.addListener(({reason}={})=>whenReady(()=>{
-    // Only a new install is asked for its language (lang.js).
-    if(reason==='install' && untouched) db.set({offer:true}).catch(()=>{});
+    if(reason==='install') newHere().then(yes=>yes && openSetup()).catch(setupFailed);
     return changing(()=>sync()).catch(e=>console.error('Rules not updated',e));
   }));
   // Wake with the browser, so the warning rule gets this session's address
   // before the first pages load. Startup itself runs the sync.
-  api.runtime.onStartup.addListener(()=>{});
+  api.runtime.onStartup.addListener(()=>whenReady(async()=>{
+    if((await db.get('setup')).setup==='due') await openSetup();
+  }).catch(setupFailed));
 })();

@@ -31,7 +31,8 @@ Fork the repository, create a branch, make a focused change and open a pull requ
 - extension/causes.js ranks the rows in Fix this site, the most likely cause first, and says what allowing one lets through.
 - extension/popup.* and settings.* contain the interface.
 - In settings.js, `draw()` holds back what belongs to a closed section until someone opens it. A test that looks at such a section opens it first.
-- extension/lang.js and language-*.json hold its languages. extension/welcome.js offers the browser's own on a new install.
+- extension/lang.js and language-*.json hold its languages.
+- extension/setup.* is the page that opens once, after a new install. It shows choices and sends them with Done. `setUp()` in background.js checks and saves them.
 
 ### Translations
 

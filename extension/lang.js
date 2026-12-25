@@ -114,23 +114,24 @@ const Lang=(()=>{
   // Each choice gets a number. One that is no longer the newest when its file
   // or its save is done isn't shown, so the last choice is the one that stays.
   let turn=0;
-  async function load(next) {
+  // Shows a language that isn't saved, as the setup page does until Done.
+  async function show(next) {
     if(!Object.hasOwn(names,next)) next='en';
     const mine=++turn, found=await read(next);
     if(mine===turn) put(next,found);
     return mine===turn;
   }
-  // undecided: a new install where nobody chose a language yet. The popup and
-  // Settings then offer the browser's own (welcome.js), once and for all.
-  let undecided=false;
-  const remember=next=>{if(!undecided) try {localStorage.setItem('language',next);} catch {}};
-  const decide=()=>{undecided=false;remember(code);document.getElementById('offer')?.remove();};
+  // For the next page. See hint below.
+  const remember=()=>{try {localStorage.setItem('language',code);} catch {} keep(code);};
+  async function load(next) {
+    const newest=await show(next);
+    if(newest) remember();
+    return newest;
+  }
   function put(next,found) {
     code=next;words=found;locale=next==='en'?undefined:known(next);made.clear();
     try {forms=new Intl.PluralRules(next);} catch {forms=new Intl.PluralRules('en');}
     page();
-    // For the next page. See hint below.
-    remember(next);keep(next);
   }
   // Settings pages tell each other. One channel for a page, because a second one
   // would hear the first. What counts is the saved choice, which can be newer
@@ -143,8 +144,11 @@ const Lang=(()=>{
     look=false;
     const mine=++turn, next=await saved();
     if(mine!==turn || next!==code && !await load(next)) return;
-    decide();changed?.();
+    changed?.();
   }
+  // The language shown here is the saved one now: the setup page's was saved by
+  // the background, together with the lists.
+  const tell=()=>{remember();others().postMessage(Date.now());};
   const follow=then=>{changed=then;others().onmessage=({data})=>{if(choosing && data>chosen) turn++;check().catch(failed);};};
   // Saves a choice, then shows it. Answers whether it is still the newest.
   async function use(next) {
@@ -155,8 +159,7 @@ const Lang=(()=>{
       if(mine!==turn) return false;
       await browser.storage.local.set({language:next}).catch(e=>{look=true;throw Error('The browser couldn’t save this: '+e.message);});
       others().postMessage(at);
-      decide();
-      if(mine===turn) put(next,found);
+      if(mine===turn) {put(next,found);remember();}
       return mine===turn;
     } finally {if(!--choosing && look) check().catch(failed);}
   }
@@ -164,39 +167,17 @@ const Lang=(()=>{
   // The saved choice is read afterwards, and wins if the two differ.
   const saved=()=>browser.storage.local.get('language').then(({language})=>Object.hasOwn(names,language||'')?language:'en');
   const failed=e=>console.warn('Language not loaded',e.message);
-  const offered=()=>ready.then(()=>{
-    if(!document.body?.matches('.panel,.settings')) return;
-    const script=document.createElement('script');
-    script.src='welcome.js';document.body.append(script);
-  });
-  async function first() {
-    const {language,offer}=await browser.storage.local.get(['language','offer']);
-    undecided=language===undefined;
-    if(undecided && offer===true) offered();
-    // In the moment of the install the background may not have saved the question
-    // yet. Until it has started, no language is remembered.
-    else if(undecided) setTimeout(async()=>{
-      try {
-        await browser.runtime.sendMessage({action:'info'});
-        const {language,offer}=await browser.storage.local.get(['language','offer']);
-        // Chosen in another page meanwhile.
-        if(language!==undefined) undecided=false;
-        else if(undecided) offer===true?offered():decide();
-      } catch(e) {failed(e);}
-    },1000);
-    return Object.hasOwn(names,language||'')?language:'en';
-  }
   let hint;
   try {hint=localStorage.getItem('language');} catch {}
   if(!Object.hasOwn(names,hint||'')) hint='';
   const root=document.documentElement, early=hint && hint!=='en'?kept(hint):null;
   if(early) put(hint,early);
   else if(hint!=='en') root.style.visibility='hidden';
-  const ready=(hint==='en' || early?Promise.resolve():hint?load(hint):first().then(load)).catch(failed).finally(()=>{root.style.visibility='';});
+  const ready=(hint==='en' || early?Promise.resolve():hint?load(hint):saved().then(load)).catch(failed).finally(()=>{root.style.visibility='';});
   if(hint) setTimeout(()=>saved().then(next=>{if(next===hint || next===code) return;
     // Settings shows it in place, so unsaved text stays.
     return changed?check():load(next).then(()=>location.reload());}).catch(failed),1000);
   // The file can differ in the same version, in an unpacked copy.
   if(early) setTimeout(()=>{const mine=code;return read(mine).then(()=>{if(mine===code) keep(mine);}).catch(failed);},2000);
-  return {names,t,count,number,date,time,name,said,why,join,load,use,follow,decide,ready,get code() {return code;}};
+  return {names,t,count,number,date,time,name,said,why,join,load,show,use,tell,follow,ready,get code() {return code;}};
 })();

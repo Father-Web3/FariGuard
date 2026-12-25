@@ -541,11 +541,21 @@
       setTimeout(prepareSoon,1000);
     } catch(e) {console.error('Could not restore extra lists',e.message);}
   }
+  // A new install opens the setup page (setup.html), once. That is saved first,
+  // so nothing can open it a second time. Without a window for it (due), the
+  // next start of the browser tries again.
+  async function openSetup() {
+    await db.set({setup:'open'});
+    await api.tabs.create({url:api.runtime.getURL('setup.html')}).catch(()=>db.set({setup:'due'}));
+  }
+  const newHere=async()=>untouched && !Object.keys(await db.get(['setup','language','filters'])).length;
+  api.runtime.onStartup?.addListener(()=>ready.then(async()=>{
+    if((await db.get('setup')).setup==='due') await openSetup();
+  }).catch(e=>console.warn('Setup page not opened',e.message)));
   // After any install or update the saved texts decide again. Another version
   // may have changed them without knowing about the prepared lists.
   api.runtime.onInstalled?.addListener(({reason}={})=>ready.then(async()=>{
-    // Only a new install is asked for its language (lang.js).
-    if(reason==='install' && untouched) await db.set({offer:true});
+    if(reason==='install' && await newHere()) await openSetup().catch(e=>console.warn('Setup page not opened',e.message));
     if(!recalled || writing) return;
     writing=true;
     try {
@@ -850,16 +860,59 @@
     try {
       const texts=await whole();
       const copy=m.action==='goBack'?await earlierCopy(m.name):undefined;
-      const {index,next,unchanged,replaced}=await judged(async refused=>Feeds.edit(texts,{...m,copy},rules,refused,await leftCopies()));
+      const setup=m.action==='setup';
+      const {index,next,unchanged,replaced,errors,gone=['drop','removeLink'].includes(m.action)?[m.name]:[]}=await judged(async refused=>
+        setup?Feeds.adopt(texts,{lists:[...Feeds.active(texts).filter(n=>!m.drop.includes(n)),...m.lists]},rules,refused):Feeds.edit(texts,{...m,copy},rules,refused,await leftCopies()));
       if(unchanged) return report();
-      await replace(()=>Feeds.keep(db,checks,x=>db.set({filters:m.action==='rules'?next:kept(next),prepared:null,...x}),replaced,
-        {gone:['drop','removeLink'].includes(m.action)?[m.name]:[],...(copy?{undo:!copy.undo}:{})})).catch(unsaved);
+      const more=setup?await m.language():{};
+      await replace(()=>Feeds.keep(db,checks,x=>db.set({filters:m.action==='rules'?next:kept(next),prepared:null,...more,...x}),replaced,
+        {gone,...(copy?{undo:!copy.undo}:{})})).catch(unsaved);
       if(m.action==='rules') unread=undefined;
       saved=next;rules=index;facts=Feeds.facts(next);compile();prepareSoon();
       for(const page of pages.values()) delete page.injection;
       announce('filters');
-      return report();
+      return setup?{failed:Object.keys(errors)}:report();
     } finally {writing=false;}
+  }
+  // Done on the setup page. What was chosen there is downloaded first, and then
+  // saved in one go with the language. A list that fails is left out and named.
+  // After that the lists in use get their newest copies, as with the daily check.
+  // Settings can be open too: this waits for a download there, and a language
+  // chosen there in the meantime stays.
+  // drop: saved by an earlier try, and taken out since. again: only these failed.
+  // Two tabs with the page take turns, and the last one's language counts.
+  let settingUp=Promise.resolve();
+  function setUp(m) {
+    const job=settingUp.then(()=>setUpNow(m));
+    settingUp=job.catch(()=>{});
+    return job;
+  }
+  async function setUpNow(m) {
+    writable();
+    if((await db.get('setup')).setup===undefined) throw Error('Unknown request');
+    const named=list=>Array.isArray(list)?list.filter(n=>typeof n==='string'):[], known=list=>Feeds.names.filter(n=>named(list).includes(n));
+    const {language:code}=Backup.read({language:m.language});
+    const lists=known(m.lists), drop=known(m.drop), again=Array.isArray(m.again)?named(m.again):undefined, newest=n=>!again || again.includes(n);
+    const current=async()=>(await db.get('language')).language;
+    // Waits until nothing else changes the lists, and answers the language then.
+    const free=async()=>{
+      for(;;) {
+        while(writing || updating) await new Promise(done=>setTimeout(done,100));
+        const now=await current();
+        if(!(writing || updating)) return now;
+      }
+    };
+    const was=await free(), language=async()=>code && await current()===was?{language:code}:{};
+    const failed=[], before=facts?.enabled||[], unlike=lists.some(n=>!before.includes(n)) || drop.some(n=>before.includes(n));
+    if(unlike) failed.push(...(await changeLists({action:'setup',lists,drop,language})).failed);
+    else if(code) await db.set(await language()).catch(unsaved);
+    const domains=['HaGeZi','malware'].filter(newest), names=before.filter(newest);
+    await free();
+    if(domains.length) await update(false,domains,failed).catch(e=>console.warn('List unchanged',e.message));
+    await free();
+    if(names.length) await refreshLists(false,names).then(r=>failed.push(...r.failed),e=>console.warn('Lists unchanged',e.message));
+    if(!failed.length) await db.set({setup:'done'}).catch(()=>{});
+    return {failed};
   }
   // Downloads every list that is on and compiles once at the end.
   async function refreshLists(scheduled=false,only) {
@@ -998,6 +1051,10 @@
     if(internal && m.action==='goBack' && ['HaGeZi','malware'].includes(m.name)) return backDomains(m.name);
     if(internal && ['rules','fetchList','goBack','drop','enable','addLink','removeLink'].includes(m.action)) return changeLists(m);
     if(internal && m.action==='refreshLists') return refreshLists();
+    if(internal && m.action==='setup') {
+      if(sender.frameId!==0 || sender.url!==api.runtime.getURL('setup.html')) throw Error('Unknown request');
+      return setUp(m);
+    }
     if(internal && m.action==='import') return importFile(m);
     const next=['styles','again','info','read','update','rollback'].includes(m.action)?null:normalize(structuredClone(config));
     if(internal) {
@@ -1101,7 +1158,7 @@
   api.runtime.onMessage.addListener((m,sender)=>{
     if(m.action==='touched') {if(sender.frameId===0) touched(sender.tab?.id);return;}
     const run=()=>handle(m,sender).catch(e=>({error:e.message}));
-    if(['read','styles','again','info','update','rollback','filters','import','goBack','fetchList','drop','enable','rules','refreshLists','pass','addLink','removeLink'].includes(m.action)) return run();
+    if(['read','styles','again','info','update','rollback','filters','import','goBack','fetchList','drop','enable','rules','refreshLists','setup','pass','addLink','removeLink'].includes(m.action)) return run();
     return inTurn(run);
   });
 })();

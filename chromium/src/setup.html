@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fari Guard</title><link rel="icon" type="image/svg+xml" href="toolbar.svg"><script src="compat.js"></script><link rel="stylesheet" href="setup.css">
+<script src="lang.js" defer blocking="render"></script><script src="setup.js" defer blocking="render"></script></head>
+<body data-state="form" hidden>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+<symbol id="globe" viewBox="0 0 20 20"><g fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="10" r="7.2"/><ellipse cx="10" cy="10" rx="3.1" ry="7.2"/><path d="M3 10h14"/></g></symbol>
+<symbol id="down" viewBox="0 0 12 12"><path d="m2.2 4.2 3.8 3.8 3.8-3.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="plus" viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+<symbol id="check" viewBox="0 0 16 16"><path d="m3.2 8.6 3 3 6.6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="mark" viewBox="0 0 16 16"><path d="M8 3.4v5.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="8" cy="12.2" r="1.15" fill="currentColor"/></symbol>
+<symbol id="warn" viewBox="0 0 20 20"><path d="M10 2.8 18 16.6H2Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M10 8v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="14.4" r="1.05" fill="currentColor"/></symbol>
+</svg><p id="say" class="unseen" role="status"></p><span id="missing" hidden>Not downloaded</span>
+<main class="page">
+<header class="head"><div class="badge"><svg class="art" viewBox="0 0 128 128" aria-hidden="true"><path d="M64 3C52 12 34 17 19 18.5Q9 19.5 9 30V58C9 85 30 105 64 125C98 105 119 85 119 58V30Q119 19.5 109 18.5C94 17 76 12 64 3Z" stroke-opacity=".5" transform="translate(-26.88 -26.88) scale(1.42)"/><path d="M64 3C52 12 34 17 19 18.5Q9 19.5 9 30V58C9 85 30 105 64 125C98 105 119 85 119 58V30Q119 19.5 109 18.5C94 17 76 12 64 3Z" stroke-opacity=".36" transform="translate(-60.8 -60.8) scale(1.95)"/><path d="M64 3C52 12 34 17 19 18.5Q9 19.5 9 30V58C9 85 30 105 64 125C98 105 119 85 119 58V30Q119 19.5 109 18.5C94 17 76 12 64 3Z" stroke-opacity=".27" transform="translate(-102.4 -102.4) scale(2.6)"/><path d="M64 3C52 12 34 17 19 18.5Q9 19.5 9 30V58C9 85 30 105 64 125C98 105 119 85 119 58V30Q119 19.5 109 18.5C94 17 76 12 64 3Z" stroke-opacity=".2" transform="translate(-153.6 -153.6) scale(3.4)"/><path d="M64 3C52 12 34 17 19 18.5Q9 19.5 9 30V58C9 85 30 105 64 125C98 105 119 85 119 58V30Q119 19.5 109 18.5C94 17 76 12 64 3Z" stroke-opacity=".15" transform="translate(-214.4 -214.4) scale(4.35)"/><path d="M64 3C52 12 34 17 19 18.5Q9 19.5 9 30V58C9 85 30 105 64 125C98 105 119 85 119 58V30Q119 19.5 109 18.5C94 17 76 12 64 3Z" stroke-opacity=".11" transform="translate(-284.8 -284.8) scale(5.45)"/><path d="M64 3C52 12 34 17 19 18.5Q9 19.5 9 30V58C9 85 30 105 64 125C98 105 119 85 119 58V30Q119 19.5 109 18.5C94 17 76 12 64 3Z" stroke-opacity=".08" transform="translate(-368 -368) scale(6.75)"/></svg><img src="shield.svg" alt="Fari Guard"></div><h1>You’re protected</h1><p>Ads, trackers, pop-ups and dangerous sites are already blocked.</p></header>
+<div class="side">
+<form id="setup" autocomplete="off">
+<div class="choose">
+<div class="line"><b aria-hidden="true">Language</b><label class="language"><svg class="globe" aria-hidden="true"><use href="#globe"/></svg><select id="language" aria-label="Language"></select><svg class="down" aria-hidden="true"><use href="#down"/></svg><span class="ruler" id="ruler" aria-hidden="true"></span></label></div>
+<label class="setting"><span><b>Hide cookie notices</b><small>Some notices are accepted for you.</small><small class="lost">Not downloaded</small></span><input class="switch" type="checkbox" role="switch" value="Cookies AdGuardCookies"></label>
+<label class="setting"><span><b>Hide social buttons and other annoyances</b><small class="lost">Not downloaded</small></span><input class="switch" type="checkbox" role="switch" value="AdGuardSocial AdGuardPopups AdGuardAppBanners AdGuardWidgets AdGuardOther"></label>
+<fieldset><legend>Websites you visit</legend><div class="chips">
+<span class="chip have"><svg class="yes" aria-hidden="true"><use href="#check"/></svg><span>Georgian</span> <small>Already on</small></span>
+<span class="chip have"><svg class="yes" aria-hidden="true"><use href="#check"/></svg><span>USA</span> <small>Already on</small></span>
+<label class="chip"><input type="checkbox" id="europe"><svg class="add" aria-hidden="true"><use href="#plus"/></svg><svg class="yes" aria-hidden="true"><use href="#check"/></svg><svg class="no" aria-hidden="true"><use href="#mark"/></svg><span>European</span></label>
+<label class="chip"><input type="checkbox" value="Russian"><svg class="add" aria-hidden="true"><use href="#plus"/></svg><svg class="yes" aria-hidden="true"><use href="#check"/></svg><svg class="no" aria-hidden="true"><use href="#mark"/></svg><span>Russian</span></label>
+<label class="chip"><input type="checkbox" value="Ukrainian" data-europe><svg class="add" aria-hidden="true"><use href="#plus"/></svg><svg class="yes" aria-hidden="true"><use href="#check"/></svg><svg class="no" aria-hidden="true"><use href="#mark"/></svg><span>Ukrainian</span></label>
+<label class="chip"><input type="checkbox" value="Turkish"><svg class="add" aria-hidden="true"><use href="#plus"/></svg><svg class="yes" aria-hidden="true"><use href="#check"/></svg><svg class="no" aria-hidden="true"><use href="#mark"/></svg><span>Turkish</span></label>
+<label class="chip"><input type="checkbox" value="German" data-europe><svg class="add" aria-hidden="true"><use href="#plus"/></svg><svg class="yes" aria-hidden="true"><use href="#check"/></svg><svg class="no" aria-hidden="true"><use href="#mark"/></svg><span>German</span></label>
+<label class="chip"><input type="checkbox" value="French" data-europe><svg class="add" aria-hidden="true"><use href="#plus"/></svg><svg class="yes" aria-hidden="true"><use href="#check"/></svg><svg class="no" aria-hidden="true"><use href="#mark"/></svg><span>French</span></label>
+<label class="chip"><input type="checkbox" value="Spanish" data-europe><svg class="add" aria-hidden="true"><use href="#plus"/></svg><svg class="yes" aria-hidden="true"><use href="#check"/></svg><svg class="no" aria-hidden="true"><use href="#mark"/></svg><span>Spanish and Portuguese</span></label>
+<label class="chip"><input type="checkbox" value="Italian" data-europe><svg class="add" aria-hidden="true"><use href="#plus"/></svg><svg class="yes" aria-hidden="true"><use href="#check"/></svg><svg class="no" aria-hidden="true"><use href="#mark"/></svg><span>Italian</span></label>
+<label class="chip"><input type="checkbox" value="Polish" data-europe><svg class="add" aria-hidden="true"><use href="#plus"/></svg><svg class="yes" aria-hidden="true"><use href="#check"/></svg><svg class="no" aria-hidden="true"><use href="#mark"/></svg><span>Polish</span></label>
+<label class="chip"><input type="checkbox" value="Dutch" data-europe><svg class="add" aria-hidden="true"><use href="#plus"/></svg><svg class="yes" aria-hidden="true"><use href="#check"/></svg><svg class="no" aria-hidden="true"><use href="#mark"/></svg><span>Dutch</span></label>
+<label class="chip"><input type="checkbox" value="Japanese"><svg class="add" aria-hidden="true"><use href="#plus"/></svg><svg class="yes" aria-hidden="true"><use href="#check"/></svg><svg class="no" aria-hidden="true"><use href="#mark"/></svg><span>Japanese</span></label>
+<label class="chip"><input type="checkbox" value="Chinese"><svg class="add" aria-hidden="true"><use href="#plus"/></svg><svg class="yes" aria-hidden="true"><use href="#check"/></svg><svg class="no" aria-hidden="true"><use href="#mark"/></svg><span>Chinese</span></label>
+</div></fieldset>
+</div>
+<div class="end">
+<p class="note">When you press Done, the newest protection is downloaded from the internet.</p>
+<div class="buttons"><div class="bar"><div class="problem" id="problem" role="alert" hidden><svg class="warn" aria-hidden="true"><use href="#warn"/></svg>
+<p data-why="offline"><b>Not everything was downloaded</b> <span>Check your internet connection. Everything else is saved.</span></p>
+<p data-why="full"><b>Too many choices at once</b> <span>The browser doesn’t have room for all of them. Take out a few countries.</span></p>
+<p data-why="other"></p></div>
+<button class="go" type="submit"><i aria-hidden="true"></i><span data-for="form">Done</span><span data-for="loading">Downloading…</span><span data-for="error">Try again</span></button></div><a class="more" href="settings.html">All settings</a></div>
+</div>
+</form>
+<section class="ready" id="ready" hidden><svg class="tick" viewBox="0 0 64 64" aria-hidden="true"><path pathLength="1" d="m20.5 33.5 8 8 15.5-17" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg><h2 tabindex="-1">All set</h2><p>You can close this tab. Everything can be changed later in Settings.</p><a class="more" href="settings.html">All settings</a></section>
+</div>
+</main>
+</body></html>

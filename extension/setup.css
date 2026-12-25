@@ -1,0 +1,195 @@
+/* The page after a new install (setup.html): the shield on one side, the choices
+   on the other. The colours are those of Settings (style.css), and nothing here
+   is loaded anywhere else. --u goes from 0 in a low window to 1px in a high one,
+   so all spacing shrinks together and a laptop shows the page without scrolling. */
+*{box-sizing:border-box}
+:root{
+  color-scheme:light;
+  --bg:#f2f4f3;--surface:#fff;--raised:#f6f8f7;--ink:#16201c;--muted:#5a6762;--line:#dce3e0;--strong-line:#c3cdc9;--edge:#86938d;
+  --brand:#14805a;--brand-deep:#0f6b4b;--brand-ink:#fff;--brand-soft:#dff2e8;--blue:#2a66d9;--red:#c2332d;--red-soft:#fbeceb;
+  --page:var(--surface);--deep:#063b37;--deep-ink:#f2fbf6;--deep-muted:#b4d3c7;
+  --u:clamp(0px,calc((100vh - 640px)/240),1px);
+  --out:cubic-bezier(.23,1,.32,1);
+}
+@media(prefers-color-scheme:dark){:root{
+  color-scheme:dark;
+  --bg:#121716;--surface:#1a201e;--raised:#212826;--ink:#e8eeeb;--muted:#9aa7a2;--line:#2c3532;--strong-line:#3d4844;--edge:#74827c;
+  --brand:#47c98a;--brand-deep:#5ad699;--brand-ink:#0b2117;--brand-soft:#1d3a2d;--blue:#7ba6ff;--red:#ff8b81;--red-soft:#34201e;
+  --page:var(--bg);--deep:#06302d;
+}}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased;overflow-wrap:break-word}
+h1,h2,p,fieldset,legend{margin:0;padding:0;border:0;min-width:0}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.choose{transition:opacity .2s ease}
+[data-state=loading] .choose{opacity:.55;pointer-events:none}
+.language select:disabled{opacity:1;color:inherit}
+
+/* Language */
+.language{position:relative;display:inline-flex;align-items:center;color:var(--ink)}
+.language svg{position:absolute;pointer-events:none;color:var(--muted)}
+.language .globe{left:13px;width:18px;height:18px}
+.language .down{right:13px;width:12px;height:12px}
+.language select{appearance:none;-webkit-appearance:none;height:44px;margin:0;padding:0 36px 0 40px;border:1px solid var(--strong-line);border-radius:12px;background:var(--surface);font-size:15px;font-weight:500;cursor:pointer;max-width:100%;text-overflow:ellipsis;transition:border-color .15s ease,background-color .15s ease}
+.ruler{position:absolute;visibility:hidden;white-space:nowrap;font-size:15px;font-weight:500}
+.language option{background:var(--surface);color:var(--ink)}
+
+/* A line with a switch. All of it can be tapped. */
+.setting{display:flex;align-items:center;justify-content:space-between;gap:24px;cursor:pointer}
+.setting b{display:block;font-weight:600;line-height:1.35}
+.setting small{display:block;margin-top:2px;font-size:14px;line-height:1.4;color:var(--muted)}
+.setting .lost{display:none;color:var(--red);font-weight:550}
+.setting.bad:has(:checked) small{display:none}
+.setting.bad:has(:checked) .lost{display:block}
+.switch{appearance:none;-webkit-appearance:none;position:relative;flex:none;width:46px;height:28px;margin:0;border-radius:99px;background:var(--edge);cursor:pointer;transition:background-color .2s ease}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgb(0 0 0/.25);transition:transform .22s var(--out)}
+.switch:checked{background:var(--brand)}
+.switch:checked::after{transform:translateX(18px)}
+
+/* Websites */
+/* Floated, a legend stays below the line above it. */
+legend{float:left;width:100%;padding-bottom:calc(8px + 5*var(--u));font-weight:600;line-height:1.35}
+.chips{clear:both;display:flex;flex-wrap:wrap;gap:calc(6px + 2*var(--u)) 8px}
+.chip{position:relative;display:inline-flex;align-items:center;gap:7px;min-height:calc(34px + 4*var(--u));padding:4px 15px 4px 11px;border:1px solid var(--strong-line);border-radius:99px;background:var(--surface);font-size:15px;font-weight:500;line-height:1.25;cursor:pointer;user-select:none;-webkit-user-select:none;transition:background-color .15s ease,border-color .15s ease,transform .16s var(--out)}
+.chip input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.chip svg{flex:none;width:16px;height:16px;color:var(--muted)}
+.chip .yes,.chip .no{display:none}
+.chip:has(:checked){background:var(--brand-soft);border-color:var(--brand);font-weight:500}
+.chip:has(:checked) svg{color:var(--brand)}
+.chip:has(:checked) .add{display:none}
+.chip:has(:checked) .yes{display:block}
+.chip:has(:focus-visible){outline:3px solid var(--blue);outline-offset:2px}
+.chip:active{transform:scale(.97)}
+.chip.bad:has(:checked){background:var(--red-soft);border-color:var(--red)}
+.chip.bad:has(:checked) svg{color:var(--red)}
+.chip.bad:has(:checked) .yes{display:none}
+.chip.bad:has(:checked) .no{display:block}
+
+/* What is already on is no choice: no edge, nothing to press. */
+.chip.have{border-color:transparent;background:var(--brand-soft);cursor:default}
+.chip.have svg{display:block;color:var(--brand)}
+.chip.have small{font-size:13px;font-weight:400;color:var(--muted)}
+.chip.have:active{transform:none}
+
+/* On a phone the button stays in reach while the choices scroll behind it. */
+@media(max-width:599px){
+  :root{--u:1px}
+  .end{display:contents}
+  .bar{position:sticky;bottom:0;z-index:1;padding:18px 0 10px;background:linear-gradient(transparent,var(--page) 16px)}
+  .bar .problem{margin-bottom:10px}
+  .bar .go{width:100%}
+  #setup{display:flex;flex-direction:column}
+  #setup .more{align-self:center;margin:0 0 8px!important}
+}
+/* The end of the page */
+.note{color:var(--muted);font-size:14px;line-height:1.45;text-wrap:balance}
+.go{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:calc(47px + 5*var(--u));padding:9px 28px;border:0;border-radius:14px;background:var(--brand);color:var(--brand-ink);font-size:17px;font-weight:650;cursor:pointer;transition:background-color .15s ease,transform .16s var(--out)}
+.go:active{transform:scale(.98)}
+.go i{display:none;width:18px;height:18px;border-radius:50%;border:2.5px solid currentColor;border-right-color:transparent;animation:turn .7s linear infinite}
+.go span{display:none}
+[data-state=form] [data-for=form],[data-state=loading] [data-for=loading],[data-state=error] [data-for=error]{display:inline}
+[data-state=loading] .go{cursor:progress}
+[data-state=loading] .go i{display:block}
+@keyframes turn{to{transform:rotate(1turn)}}
+.more{display:inline-flex;align-items:center;min-height:44px;padding:0 6px;border-radius:8px;color:var(--muted);font-size:15px;font-weight:500;text-decoration:none}
+.problem{display:flex;gap:12px;padding:calc(9px + 4*var(--u)) 16px;border-radius:14px;background:var(--red-soft);text-align:left;font-size:14px;line-height:1.45}
+.problem svg{flex:none;width:20px;height:20px;margin-top:1px;color:var(--red)}
+.problem b{display:block;font-size:15px;font-weight:650}
+.problem p{color:var(--ink)}
+.ready .tick{display:block;width:64px;height:64px;border-radius:50%;background:var(--brand-soft);color:var(--brand)}
+.ready h2:focus{outline:0}
+.ready p{color:var(--muted);text-wrap:balance}
+@media(hover:hover) and (pointer:fine){
+  .language select:hover,.chip:hover{border-color:var(--edge)}
+  .chip:hover{background:var(--raised)}
+  .chip.have:hover{border-color:transparent;background:var(--brand-soft)}
+  .chip:has(:checked):hover{border-color:var(--brand-deep);background:color-mix(in srgb,var(--brand) 9%,var(--brand-soft))}
+  .setting:hover .switch:not(:checked){background:color-mix(in srgb,var(--edge) 82%,var(--ink))}
+  .setting:hover .switch:checked,.go:hover{background:var(--brand-deep)}
+  .more:hover{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+}
+/* Georgian and Chinese letters need more air than Latin ones. */
+:is(h1,h2):is(:lang(ka),:lang(zh)){letter-spacing:0!important;line-height:1.3!important}
+:lang(zh) .note,:lang(zh) p{text-wrap:wrap}
+
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+@keyframes show{from{opacity:0}}
+@keyframes draw{from{stroke-dashoffset:1}}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01s!important;animation-delay:0s!important;transition-duration:.01s!important}
+  .go i{animation-duration:1.6s!important}
+}
+body{min-height:100vh;min-height:100dvh;background:var(--page)}
+.page{display:grid;grid-template-columns:minmax(0,43fr) minmax(0,57fr);min-height:100vh;min-height:100dvh}
+.head{position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;padding:calc(40px + 16*var(--u)) min(calc(40px + 16*var(--u)),4.6vw);background:var(--deep);color:var(--deep-ink)}
+.badge{position:absolute;left:50%;top:36%;width:calc(112px + 20*var(--u));height:calc(112px + 20*var(--u));margin:calc(-56px - 10*var(--u))}
+.badge img{position:relative;display:block;width:100%;height:100%}
+.art{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.art path{fill:none;stroke:#35f59c;stroke-width:1.25;vector-effect:non-scaling-stroke}
+.head h1{position:relative;font-size:min(calc(38px + 6*var(--u)),4.4vw);line-height:1.1;font-weight:680;letter-spacing:-.028em;text-wrap:balance}
+.head p{position:relative;margin-top:calc(9px + 5*var(--u));max-width:400px;font-size:calc(17px + var(--u));line-height:1.5;color:var(--deep-muted);text-wrap:pretty}
+.side{display:grid;align-items:center;justify-items:center;padding:calc(8px + 32*var(--u)) 56px}
+#setup,.ready{width:100%;max-width:540px}
+.choose>*{padding:calc(9px + 9*var(--u)) 0}
+.choose>*+*{border-top:1px solid var(--line)}
+.choose>:first-child{padding-top:0}
+.line{display:flex;align-items:center;justify-content:space-between;gap:24px}
+.line>b{font-weight:600}
+.setting{min-height:calc(54px + 10*var(--u))}
+fieldset{padding:calc(11px + 7*var(--u)) 0 calc(12px + 10*var(--u))!important}
+.end{margin-top:2px}
+.note{text-wrap:pretty}
+.buttons{display:flex;flex-wrap:wrap;align-items:center;gap:0 18px;margin-top:calc(10px + 8*var(--u))}
+[data-state=error] .buttons{margin-top:0}
+@media(min-width:900px){[data-state=error] .choose>*+*{padding-top:calc(8px + 7*var(--u));padding-bottom:calc(8px + 7*var(--u))}}
+/* The message takes a line of its own, the link stays beside the button. */
+@media(min-width:600px){.bar{display:contents}.bar .problem{flex:0 0 100%}}
+.bar .problem{margin-bottom:calc(9px + 7*var(--u))}
+.go{min-width:220px}
+.ready .tick{margin-bottom:24px}
+.ready h2{font-size:38px;line-height:1.15;font-weight:680;letter-spacing:-.025em}
+.ready p{margin:12px 0 16px;max-width:420px;font-size:18px;text-wrap:pretty}
+.ready .more{margin-left:-6px}
+
+.art path{animation:show .9s ease both}
+.art path:nth-child(2){animation-delay:.06s}.art path:nth-child(3){animation-delay:.12s}.art path:nth-child(4){animation-delay:.18s}.art path:nth-child(5){animation-delay:.24s}.art path:nth-child(6){animation-delay:.3s}.art path:nth-child(7){animation-delay:.36s}
+.head h1,.head p{animation:rise .5s .05s var(--out) both}
+#setup{animation:rise .5s .1s var(--out) both}
+/* When all is set, the lines around the shield light up once, going out. */
+[data-state=done] .art path{animation:wave .9s ease both}
+[data-state=done] .art path:nth-child(2){animation-delay:.07s}[data-state=done] .art path:nth-child(3){animation-delay:.14s}[data-state=done] .art path:nth-child(4){animation-delay:.21s}[data-state=done] .art path:nth-child(5){animation-delay:.28s}[data-state=done] .art path:nth-child(6){animation-delay:.35s}[data-state=done] .art path:nth-child(7){animation-delay:.42s}
+@keyframes wave{30%{stroke-opacity:.95}}
+.ready .tick{animation:pop .42s var(--out) both}
+.ready .tick path{stroke-dasharray:1;animation:draw .38s .16s var(--out) both}
+.ready h2{animation:rise .42s .08s var(--out) both}
+.ready p,.ready .more{animation:rise .42s .14s var(--out) both}
+.problem{animation:rise .28s var(--out) both}
+@keyframes pop{from{opacity:0;transform:scale(.9)}}
+
+/* Narrow windows and phones: the shield goes on top. */
+@media(max-width:899px){
+  .page{display:block}
+  .head{padding:26px 24px 28px;min-height:210px}
+  .badge{left:24px;top:26px;width:56px;height:56px;margin:0}
+  .head h1{font-size:30px;margin-top:74px}.head p{font-size:16px;margin-top:8px;max-width:520px}
+  .side{padding:20px 24px}
+  #setup,.ready{max-width:640px}
+  [data-state=done] .side{padding:44px 24px}
+  .ready h2{font-size:30px}.ready p{font-size:17px}
+}
+@media(max-width:599px){
+  .chip{min-height:44px}
+  .head,.side{padding-left:20px;padding-right:20px}.badge{left:20px}
+  .side{padding-bottom:0}.buttons{display:contents}
+  [data-state=done] .side{padding:44px 20px}
+}
+/* On a big screen the whole page grows, so it doesn't look lost. */
+@media(min-width:1800px) and (min-height:880px){.page{zoom:1.18;min-height:calc(100vh/1.18);min-height:calc(100dvh/1.18)}}
+@media(min-width:2300px) and (min-height:1100px){.page{zoom:1.45;min-height:calc(100vh/1.45);min-height:calc(100dvh/1.45)}}
+/* A narrow window has more lines, so its spacing starts to grow later. */
+@media(min-width:900px) and (max-width:1099px){:root{--u:clamp(0px,calc((100vh - 780px)/240),1px)}}
+/* Where the system chooses the colours, a switch keeps its own. */
+@media(forced-colors:active){.switch{forced-color-adjust:none}.chip:has(:checked){border-width:3px}}

@@ -33,6 +33,9 @@ from playwright.sync_api import Error, TimeoutError as Late, sync_playwright
 EXT = Path(__file__).resolve().parents[2] / 'dist' / 'unpacked'
 TYPES = {'js': 'text/javascript', 'txt': 'text/plain', 'json': 'application/json', 'css': 'text/css', 'gif': 'image/gif'}
 
+# Without the tab a new install opens, unless a test is about it (setup=True).
+# Fari Guard is then where it is after someone closed that tab.
+SKIP = '{const create=chrome.tabs.create;chrome.tabs.create=(o,...x)=>String(o?.url).endsWith("/setup.html")?Promise.resolve({}):create.call(chrome.tabs,o,...x);}'
 
 failed = []
 
@@ -66,15 +69,16 @@ class Request:
 
 
 class Chrome:
-    def __init__(self, pages=None, package=None, files=None, change=None, storage=None, args=(), profile=None, without=()):
+    def __init__(self, pages=None, package=None, files=None, change=None, storage=None, args=(), profile=None, without=(), setup=False):
         """files: replaces or adds files in the copy. change(name, text): edits
         its text files. storage: what storage.local holds before the first start.
         profile: a folder to keep, for a second start with the same data.
-        without: options Playwright gives Chrome that this test can't have."""
+        without: options Playwright gives Chrome that this test can't have.
+        setup: a new install opens its page (setup.html), as it does for people."""
         self.pages, self.hits = pages if pages is not None else {}, []
         self.package = Path(package or os.environ.get('FARI_PACKAGE') or EXT)
         self.files, self.change, self.storage, self.args = files or {}, change, storage, list(args)
-        self.without = list(without)
+        self.without, self.setup = list(without), setup
         self.folder = Path(tempfile.mkdtemp())
         self.profile, self.copy = Path(profile or self.folder / 'profile'), self.folder / 'copy'
 
@@ -160,6 +164,9 @@ class Chrome:
               seeded||area.set({...''' + json.dumps(self.storage) + ''',seeded:true}));area.get=async keys=>{await first;return get(keys);};})();''')
             worker = self.copy / 'background.js'
             worker.write_text("importScripts('seed.js');" + worker.read_text())
+        if not self.setup:
+            worker = self.copy / 'background.js'
+            worker.write_text(SKIP + worker.read_text())
 
     def __enter__(self):
         self.servers = [self.serve(), self.serve(certificate(self.folder))]

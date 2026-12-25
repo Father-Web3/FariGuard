@@ -80,6 +80,16 @@ def package(folder):
     return target
 
 
+def only_tab(driver):
+    """Closes what the extension opened after its install, as its setup page."""
+    keep = driver.current_window_handle
+    for handle in driver.window_handles:
+        if handle != keep:
+            driver.switch_to.window(handle)
+            driver.close()
+    driver.switch_to.window(keep)
+
+
 def browser(addon, *, allow_muted=False):
     opts = Options()
     if os.getenv('FARI_FIREFOX'):
@@ -95,6 +105,7 @@ def browser(addon, *, allow_muted=False):
         if addon:
             driver.install_addon(str(addon), temporary=True)
             time.sleep(2)
+            only_tab(driver)
         return driver
     except Exception:
         driver.quit()

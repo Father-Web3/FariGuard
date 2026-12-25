@@ -39,6 +39,10 @@ ROOT = Path(__file__).resolve().parents[2]
 ADDON = '{cf7140b7-59ab-4586-b3d5-f633bf9f31cb}'
 TYPES = {'js': 'text/javascript', 'txt': 'text/plain', 'json': 'application/json', 'css': 'text/css', 'gif': 'image/gif'}
 
+# Without the tab a new install opens, unless a test is about it (setup=True).
+# Fari Guard is then where it is after someone closed that tab.
+SKIP = '{const create=browser.tabs.create;browser.tabs.create=(o,...x)=>String(o?.url).endsWith("/setup.html")?Promise.resolve({}):create.call(browser.tabs,o,...x);}'
+
 PROBE = r'''
 (async()=>{
   const wait=ms=>new Promise(done=>setTimeout(done,ms)), run=Object.getPrototypeOf(async()=>{}).constructor;
@@ -101,14 +105,15 @@ def version_of(binary):
 
 
 class Fox:
-    def __init__(self, pages=None, package=None, files=None, change=None, storage=None, prefs=None, profile=None, install=True):
+    def __init__(self, pages=None, package=None, files=None, change=None, storage=None, prefs=None, profile=None, install=True, setup=False):
         """files: replaces or adds files in the copy. change(name, text): edits
         its text files. storage: what storage.local holds before the first start.
-        profile: a folder to keep, for a second start with the same data."""
+        profile: a folder to keep, for a second start with the same data.
+        setup: a new install opens its page (setup.html), as it does for people."""
         self.pages, self.hits = pages if pages is not None else {}, []
         self.package = Path(package or os.environ.get('FARI_PACKAGE') or ROOT / 'dist' / 'FariGuard-firefox.zip')
         self.files, self.change, self.storage, self.prefs, self.profile = files or {}, change, storage, prefs or {}, profile
-        self.install = install
+        self.install, self.setup = install, setup
         self.jobs, self.replies, self.known, self.ready, self.number, self.turns = {}, {}, [], Condition(), 0, {}
 
     # ---------- Serving ----------
@@ -225,6 +230,8 @@ class Fox:
                     manifest['background']['scripts'].append('probe.js')
                     if self.storage is not None:
                         manifest['background']['scripts'].insert(0, 'seed.js')
+                    if not self.setup:
+                        manifest['background']['scripts'].insert(0, 'no-setup.js')
                     manifest['content_security_policy'] = "script-src 'self' 'unsafe-eval'; object-src 'self'; frame-ancestors 'self'"
                     data = json.dumps(manifest).encode()
                 elif name.endswith('.html'):
@@ -233,6 +240,8 @@ class Fox:
                     data = self.change(name, data.decode()).encode()
                 out.writestr(name, data)
             out.writestr('probe.js', f'const control="http://127.0.0.1:{self.port}/";' + PROBE)
+            if not self.setup:
+                out.writestr('no-setup.js', SKIP)
             if self.storage is not None:
                 # Reads wait until the data is there, as if it had always been.
                 out.writestr('seed.js', '''(()=>{const area=browser.storage.local, get=area.get.bind(area), first=area.get('seeded').then(({seeded})=>
