@@ -18,6 +18,8 @@ const builtIn={'light.txt':'# Title: HaGeZi\'s Multi LIGHT\n# Version: 2026.1219
     ['malware-site.test',...Array.from({length:120},(_,i)=>'m'+i+'.test')].join('\n')+'\n'};
 
 // A background script with these filters and settings saved, ready for requests.
+// Firefox numbers its requests.
+let visits=0;
 async function start({filters=[],settings={},off=[]}) {
   const db={config:{autoDefault:true,auto:false,...settings},
     filters:{lists:{},custom:filters.map(fill).join('\n'),dates:{},off:Object.fromEntries(off.map(name=>[name,true])),links:{}}};
@@ -39,7 +41,7 @@ async function start({filters=[],settings={},off=[]}) {
     const own=u=>{const h=new URL(u).hostname;return syntax.entity(h)?syntax.registrable(h):h.split('.').slice(-2).join('.');};
     // Firefox calls a request third party when any page or frame around it is.
     const thirdParty=type!=='main_frame' && [page,frame].some(u=>u && own(u)!==own(url));
-    const result=await ask({requestId:'r',tabId:1,url,type,method,thirdParty,incognito:false,
+    const result=await ask({requestId:String(++visits),tabId:1,url,type,method,thirdParty,incognito:false,
       ...(type==='main_frame'?{frameId:0,parentFrameId:-1,originUrl:page}:
         frame?{frameId:5,parentFrameId:0,documentUrl:frame,frameAncestors:[{frameId:0,url:page}]}:{frameId:0,parentFrameId:-1,documentUrl:page}),
       ...(classified?{urlClassification:{firstParty:[],thirdParty:classified}}:{})});

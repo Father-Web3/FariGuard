@@ -582,6 +582,30 @@ test('Continue anyway skips only the warning; other protections still run',async
   } finally {listeners.closed(1);await msg('rules',{custom:''});await settings({});}
 });
 
+test('an address stays when its site puts the tracking parameter back',async()=>{
+  const visit=(url,requestId,originUrl)=>request({tabId:7,url,type:'main_frame',method:'GET',requestId,originUrl}).redirectUrl;
+  const commit=url=>listeners.commit({tabId:7,frameId:0,url});
+  const cleaned=async()=>(await msg('read',{id:7})).cleaned;
+  try {
+    await settings({clean:true});
+    // By a redirect: one visit, so the same request.
+    assert.equal(visit('https://news.test/a?utm_source=x','1'),'https://news.test/a');
+    assert.equal(visit('https://news.test/a','1'),undefined);
+    assert.equal(visit('https://news.test/a?utm_source=site','1'),undefined);
+    commit('https://news.test/a?utm_source=site');
+    assert.ok(!await cleaned(),'and doesn’t count as cleaned');
+    // By the page itself.
+    commit('https://news.test/b');
+    assert.equal(visit('https://news.test/b?utm_source=site','2','https://news.test/b#top'),undefined);
+    // Other links on it, and the same link opened again, are cleaned.
+    assert.equal(visit('https://news.test/c?utm_source=site','3','https://news.test/b'),'https://news.test/c');
+    commit('https://news.test/c');assert.ok(await cleaned());
+    assert.equal(visit('https://news.test/c?utm_source=x','4','https://other.test/'),'https://news.test/c');
+    // A visit that was given up says nothing about the next.
+    assert.equal(visit('https://news.test/c?utm_source=x','5'),'https://news.test/c');
+  } finally {listeners.closed(7);await settings({});}
+});
+
 test('Use built-in list restores the domain list only and keeps a newer malware list',async()=>{
   const newer=builtIn['malware.txt'].replace('2026-12-20T00:00:00Z','2026-12-21T00:00:00Z');
   db.malware=newer;

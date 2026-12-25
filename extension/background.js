@@ -396,8 +396,12 @@
       return {};
     }
     if(result.redirectUrl && d.type==='main_frame') {
-      cleaned.set(id,{requestId:d.requestId,site:h});
-      return {redirectUrl:result.redirectUrl};
+      // A site can put the parameter back, by a redirect or from the page itself.
+      // Cleaning again would go on without end, so then its address stays.
+      const to=result.redirectUrl, before=cleaned.get(id)?.to||[], bare=url=>url?.split('#')[0];
+      const left=before.includes(to) || bare(d.originUrl)===bare(to);
+      cleaned.set(id,{requestId:d.requestId,site:h,to:[...before,to],left});
+      return left?{}:{redirectUrl:to};
     }
     if(d.type==='main_frame') {
       // A blocked page visit belongs to the page the visitor is leaving.
@@ -689,7 +693,8 @@
     else {
       fixes.shown(d.tabId,s);
       const page=begin(d.tabId,s);
-      if(cleaned.get(d.tabId)?.site===s) page.cleaned=1;
+      const was=cleaned.get(d.tabId);
+      if(was?.site===s && !was.left) page.cleaned=1;
       ready.then(()=>{if(pages.get(d.tabId)===page) inject(d.tabId,page);});
     }
     cleaned.delete(d.tabId);

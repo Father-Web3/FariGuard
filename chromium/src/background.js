@@ -51,7 +51,9 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
   const targets=new Map();
   let writing=false;
   let config=structuredClone(Engine.defaults), decide=null, loaded=false, updating=false;
-  const cleaned=new Map();
+  // cleaned: the last visit in a tab whose address Chrome cleaned. shown: the
+  // address of its page. leaves: sites whose addresses stay there, and their rules.
+  const cleaned=new Map(), shown=new Map(), leaves=new Map();
   // Rule counts per list from the last full compile, and from the build.
   let stats={}, dnrInfo={used:0,limit:LIMIT-MARGIN,lists:{},fallback:[]};
   function normalize(c) {
@@ -213,17 +215,18 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
       saving=undefined;
       // Only these parts of a page. Its addresses (asked) stay in memory.
       const tabs=[...pages].map(([id,p])=>[id,{site:p.site,docId:p.docId||'',blocked:p.blocked,cleaned:p.cleaned,popups:p.popups,rows:[...p.rows.values()]}]);
-      session.set({tabs,tests:[...tests],passes:[...passes].map(([id,m])=>[id,[...m]]),markers:[...markers],
+      session.set({tabs,tests:[...tests],passes:[...passes].map(([id,m])=>[id,[...m]]),leaves:[...leaves].map(([id,m])=>[id,[...m]]),markers:[...markers],
         privacy:[...tabPrivacy],styled:[...styled],tried:[...tried].map(([id,t])=>[id,{site:t.site,keys:[...t.keys]}])}).catch(()=>{});
     },300);
   }
   // Also returns what an earlier worker of this browser session settled.
   async function restoreTabs() {
-    const s=await session.get(['tabs','tests','passes','markers','privacy','settled','styled','tried','targets']).catch(()=>({}));
+    const s=await session.get(['tabs','tests','passes','leaves','markers','privacy','settled','styled','tried','targets']).catch(()=>({}));
     const each=(list,put)=>{if(Array.isArray(list)) for(const x of list) try {put(x);} catch {}};
     each(s.tabs,([id,p])=>{pages.set(id,{...p,docId:p.docId||'',rows:new Map(p.rows.map(r=>[r.key,{by:[],...r}]))});rememberDoc(p.docId);});
     each(s.tests,([id,t])=>{if(plain(t)) tests.set(id,t);});
     each(s.passes,([id,list])=>passes.set(id,new Map(list)));
+    each(s.leaves,([id,list])=>leaves.set(id,new Map(list)));
     each(s.markers,([id,m])=>{if(typeof m==='string') markers.set(id,m);});
     each(s.privacy,([id,v])=>tabPrivacy.set(id,v));
     each(s.styled,([docId,had])=>{if(Array.isArray(had)) styled.set(docId,had);});
@@ -875,7 +878,16 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
   // Chrome reports what its rules blocked as ERR_BLOCKED_BY_CLIENT. That
   // feeds the blocked count and Fix this site.
   api.webRequest.onErrorOccurred.addListener(d=>{
-    if(d.error!=='net::ERR_BLOCKED_BY_CLIENT' || d.tabId<0) return;
+    if(d.tabId<0) return;
+    // Such redirects can be over before the worker has said that the address
+    // stays. Then the page opens now, once: this visit is what added the rule.
+    if(d.error==='net::ERR_TOO_MANY_REDIRECTS' && d.type==='main_frame') whenReady(async()=>{
+      const visit=cleaned.get(d.tabId), last=()=>visit?.requestId===d.requestId && cleaned.get(d.tabId)===visit;
+      if(!last() || !await visit.added || !last()) return;
+      cleaned.delete(d.tabId);
+      api.tabs.update(d.tabId,{url:d.url}).catch(()=>{});
+    });
+    if(d.error!=='net::ERR_BLOCKED_BY_CLIENT') return;
     whenReady(()=>blocked(d));
   },{urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']});
   // Subresource requests from Chrome's preload scanner can arrive before
@@ -935,12 +947,23 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
         else recordRequest(d,h,{kind:'substitute',list:'A filter list',filter:'',reason:'Filter list · local substitute'},d);
         return;
       }
-      if(d.type==='main_frame' && Engine.host(d.redirectUrl)===h && Engine.clean(d.url)!==d.url &&
-         new URL(d.redirectUrl).search.length<new URL(d.url).search.length) cleaned.set(d.tabId,{site:h});
+      if(d.type!=='main_frame') return;
+      // own: Chrome cleaned the address. It reports only the first time in a row
+      // of redirects. back: a site sends the visit to an address to clean.
+      const id=d.tabId, bare=url=>url.split('#')[0], to=bare(Engine.clean(d.redirectUrl)), site=Engine.host(to);
+      const own=site===h && to===bare(d.redirectUrl) && Engine.clean(d.url)!==d.url && new URL(to).search.length<new URL(d.url).search.length;
+      const back=!!site && to!==bare(d.redirectUrl) && !!(profile(site)?.clean ?? config.clean);
+      if(!own && !back) return;
+      // A site can put the parameter back, by a redirect or from the page
+      // itself. Chrome would clean it again without end.
+      const same=cleaned.get(id)?.requestId===d.requestId?cleaned.get(id):undefined, asked=[...same?.asked||[],bare(d.url)];
+      const left=back?asked.includes(to):Engine.host(d.initiator)===h && shown.get(id)===to;
+      const added=same?.added || (left && !leaves.get(id)?.has(site)?leave(id,site).catch(e=>console.warn('Address not left alone',e.message)):undefined);
+      cleaned.set(id,{requestId:d.requestId,site,asked:[...asked,to],added});
     });
   },{urls:['http://*/*','https://*/*']});
   api.tabs.onRemoved.addListener(id=>{
-    cleaned.delete(id);fixes.gone(id);
+    cleaned.delete(id);shown.delete(id);fixes.gone(id);
     whenReady(()=>{
       early.delete(id);
       const blank=targets.size;
@@ -1071,10 +1094,10 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
           if(mode(s)!=='off') for(const [r,h,by,asked] of early.get(id)||[])
             if(r.documentId!==docId && Engine.host(r.initiator)===s) record(id,page,h,r.type,by,asked);
         }
-        if(cleaned.get(id)?.site===s) {page.cleaned=1;persist();}
+        if(cleaned.get(id)?.site===s && Engine.clean(d.url)===d.url) {page.cleaned=1;persist();}
         inject(id,page);
       }
-      cleaned.delete(id);early.delete(id);
+      cleaned.delete(id);early.delete(id);shown.set(id,d.url.split('#')[0]);
     });
   });
   // A new tab that opens on a page of the same site is followed: some of those
@@ -1183,9 +1206,21 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
     persist();
   }
   async function dropPasses(id) {
-    const list=passes.get(id);
-    if(list?.size) await net.updateSessionRules({removeRuleIds:[...list.values()]}).catch(()=>{});
-    passes.delete(id);
+    for(const map of [passes,leaves]) {
+      const list=map.get(id);
+      if(list?.size) await net.updateSessionRules({removeRuleIds:[...list.values()]}).catch(()=>{});
+      map.delete(id);
+    }
+  }
+  // Link cleaning leaves this site's addresses alone, in this tab.
+  async function leave(id,h) {
+    const rule=await sessionId();
+    await net.updateSessionRules({addRules:[{id:rule,...Dnr.leave(id,h)}]});
+    const old=leaves.get(id)?.get(h);
+    if(old) await net.updateSessionRules({removeRuleIds:[old]});
+    if(!leaves.has(id)) leaves.set(id,new Map());
+    leaves.get(id).set(h,rule);persist();
+    return true;
   }
 
   // ---------- Lists and updates ----------

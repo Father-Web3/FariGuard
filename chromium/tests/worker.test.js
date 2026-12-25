@@ -56,7 +56,7 @@ function profile() {
       action:{setBadgeText:async()=>{},setBadgeBackgroundColor:async()=>{}},
       webRequest:{onErrorOccurred:event('error'),onBeforeRedirect:event('redirect'),onBeforeRequest:event('request'),onResponseStarted:event('response')},
       webNavigation:{onCommitted:event('commit'),onCreatedNavigationTarget:event('new'),getFrame:async({documentId})=>p.frames?.[documentId]},
-      tabs:{onCreated:event('created'),onRemoved:event('closed'),get:async id=>({id,active:true,url:p.url}),remove:async id=>{p.removed.push(id);},sendMessage:async(id,m)=>{p.told?.push([id,m.action].join());}},
+      tabs:{onCreated:event('created'),onRemoved:event('closed'),get:async id=>({id,active:true,url:p.url}),remove:async id=>{p.removed.push(id);},update:async(id,{url})=>{p.opened?.push(id+' '+url);},sendMessage:async(id,m)=>{p.told?.push([id,m.action].join());}},
       scripting:{executeScript:async()=>[{result:['.ad-banner','.not-an-ad','.ad-banner{}*']}],insertCSS:async o=>{if(p.gone) throw Error('No document with id');p.inserted?.push(o);}}
     };
     const context=vm.createContext({chrome,console:{...console,error(){},warn(){}},structuredClone,setTimeout,clearTimeout,URL,TextEncoder,TextDecoder,atob,
@@ -741,4 +741,51 @@ test('a private tab keeps its count and its trial when the browser stopped the w
   assert.equal(trial(),0,'the trial can still be ended');
   // It was only ever in memory.
   assert.ok(!JSON.stringify(p.db).includes('news.test') && !JSON.stringify(p.db).includes('bundled-ad.test'));
+});
+
+// Chrome cleans addresses by itself and tells the worker about the redirects.
+test('an address stays in its tab when its site puts the tracking parameter back',async()=>{
+  const p=profile(), w=p.start(), on=w.listeners, opened=[];
+  const rules=()=>[...p.session.values()].filter(r=>r.condition.requestDomains?.includes('news.test') && r.action.type==='allow').map(r=>r.condition.tabIds[0]);
+  const go=(requestId,url,redirectUrl,extra)=>on.redirect({tabId:1,type:'main_frame',requestId,url,redirectUrl,...extra});
+  const commit=url=>on.commit({tabId:1,frameId:0,url,documentId:'d'+url,timeStamp:1});
+  const tooMany=(requestId,url)=>on.error({tabId:1,type:'main_frame',requestId,url,error:'net::ERR_TOO_MANY_REDIRECTS'});
+  p.opened=opened;
+  await w.read('https://news.test/');
+  assert.ok(!(await w.send('flag',{key:'clean',value:true})).error);
+  // An ordinary link, and one from another site's redirect.
+  go('1','https://news.test/a?utm_source=x','https://news.test/a');commit('https://news.test/a');
+  go('2','https://other.test/','https://news.test/b?utm_source=x');commit('https://news.test/b');
+  await w.settled();assert.deepEqual(rules(),[]);
+  // Back by a redirect. All of it can be over before the exception is there.
+  go('3','https://news.test/c?utm_source=x','https://news.test/c');
+  go('3','https://news.test/c','https://news.test/c?utm_source=site');
+  tooMany('3','https://news.test/c?utm_source=site');
+  await w.settled();
+  assert.deepEqual(rules(),[1]);
+  assert.deepEqual(opened,['1 https://news.test/c?utm_source=site']);
+  // A site that goes in circles by itself isn't opened again and again.
+  for(const id of ['4','5']) {
+    go(id,'https://news.test/c','https://news.test/c?utm_source=site');go(id,'https://news.test/c?utm_source=site','https://news.test/c');
+    go(id,'https://news.test/c','https://news.test/c?utm_source=site');tooMany(id,'https://news.test/c?utm_source=site');await w.settled();
+  }
+  assert.equal(opened.length,1);assert.deepEqual(rules(),[1]);
+  // The exception outlives the worker and ends with the tab.
+  await new Promise(done=>setTimeout(done,400));
+  const again=p.start();await again.read('https://news.test/');
+  assert.deepEqual(rules(),[1]);
+  again.listeners.closed(1);await again.settled();
+  assert.deepEqual(rules(),[]);
+});
+test('a page that puts the tracking parameter back itself keeps it',async()=>{
+  const p=profile(), w=p.start(), on=w.listeners;
+  const left=()=>[...p.session.values()].filter(r=>r.condition.requestDomains?.includes('news.test') && r.action.type==='allow').length;
+  const go=(url,redirectUrl,initiator)=>on.redirect({tabId:1,type:'main_frame',requestId:url,url,redirectUrl,initiator});
+  await w.read('https://news.test/');assert.ok(!(await w.send('flag',{key:'clean',value:true})).error);
+  on.commit({tabId:1,frameId:0,url:'https://news.test/a#top',documentId:'a',timeStamp:1});
+  go('https://news.test/b?utm_source=x','https://news.test/b','https://news.test');
+  go('https://news.test/a?utm_source=x','https://news.test/a','https://other.test');
+  await w.settled();assert.equal(left(),0,'another page, or a link from another site');
+  go('https://news.test/a?utm_source=x','https://news.test/a','https://news.test');
+  await w.settled();assert.equal(left(),1);
 });

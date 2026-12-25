@@ -342,6 +342,8 @@ const Dnr=(()=>{
     return exactly(host,type).map(only=>({priority:P.trial,action:{type:'allow'},
       condition:{tabIds:[tabId],...only,resourceTypes:[typeMap[type]],...where}}));
   }
+  // The addresses of a site that puts tracking parameters back stay in this tab.
+  const leave=(tabId,host)=>({priority:P.cleanSkip,action:{type:'allow'},condition:{tabIds:[tabId],requestDomains:[host],resourceTypes:['main_frame']}});
   const pass=(tabId,host)=>({priority:P.pass,action:{type:'allow'},condition:{tabIds:[tabId],requestDomains:[host],resourceTypes:ALL}});
 
   // The lines a waking worker compiles: element hiding, $popup and $all
@@ -412,7 +414,7 @@ const Dnr=(()=>{
   // How many dynamic rules a slot uses and which are unsafe (redirects).
   const unsafe=rules=>rules.filter(r=>!['block','allow','allowAllRequests'].includes(r.action.type)).length;
 
-  return {P,SLOT,ALL,fromFilter,group,compileLists,resourceFiles,domainRule,trackerRules,adPaths,standIn,settings,trial,pass,number,unsafe,
+  return {P,SLOT,ALL,fromFilter,group,compileLists,resourceFiles,domainRule,trackerRules,adPaths,standIn,settings,trial,pass,leave,number,unsafe,
     isHost,isSite,names,governing,slimLine,slimList,trustedDomains,badfilters,ids,hashText,describe,indexKey,slimSources};
 })();
 if(typeof module!=='undefined') module.exports=Dnr;
