@@ -53,7 +53,7 @@ function start(db,{version='1.0',network={},fail=()=>false,slow}={}) {
   const browser={
     storage:{local:{get:async keys=>{reads.push(...[].concat(keys));return structuredClone(Object.fromEntries(Object.entries(db).filter(([k])=>[].concat(keys).includes(k))));},
       set:async o=>{if(fail(o)) throw Error('disk full');Object.assign(db,structuredClone(o));await slow?.(o);},remove:async k=>{for(const x of [].concat(k)) delete db[x];}}},
-    runtime:{getURL:p=>'moz-extension://test/'+p,getManifest:()=>({version}),onMessage:event('message'),onInstalled:event('installed'),sendMessage:async()=>{}},
+    runtime:{id:'test',getURL:p=>'moz-extension://test/'+p,getManifest:()=>({version}),onMessage:event('message'),onInstalled:event('installed'),sendMessage:async()=>{}},
     alarms:{clear:async()=>{},create:()=>{},onAlarm:event('alarm')},
     browserAction:{setBadgeText:async()=>{},setBadgeBackgroundColor:async()=>{}},
     webRequest:{onBeforeRedirect:event('redirect'),onBeforeRequest:event('filter')},
@@ -71,7 +71,7 @@ function start(db,{version='1.0',network={},fail=()=>false,slow}={}) {
       return new Response(network[url]);
     }});
   for(const name of ['syntax','layout','scriptlets','rules','dns','feeds','backup','cosmetics','page-fixes','fixes','background']) vm.runInContext(text(name+'.js'),context);
-  const send=(action,extra={})=>listeners.message[0]({action,...extra},{url:'moz-extension://test/settings.html'});
+  const send=(action,extra={})=>listeners.message[0]({action,...extra},{id:'test',url:'moz-extension://test/settings.html'});
   const filter=d=>listeners.filter.at(-1)({tabId:1,type:'script',thirdParty:true,incognito:false,documentUrl:'https://news.test/',...d});
   const blocks=async host=>!!(await filter({url:'https://'+host+'/x.js'})).cancel;
   const settled=async()=>{for(let i=0;i<60;i++) await new Promise(done=>setImmediate(done));};
@@ -150,7 +150,7 @@ test('a list added by link blocks, survives a restart, updates and can be remove
   const network={[url]:'! Title: My list\n||linked.test^\n','https://lists.test/hosts.txt':'# Title: Hosts\n0.0.0.0 host-a.test\n127.0.0.1 localhost\n',
     'https://lists.test/page.html':'<!doctype html><title>x</title>'};
   let s=start(db,{network});
-  for(const [bad,why] of [['http://lists.test/a.txt',/HTTPS/],['https://u:p@lists.test/a.txt',/user name/],['https://lists.test/page.html',/web page/],['nonsense',/full link/]])
+  for(const [bad,why] of [['http://lists.test/a.txt',/HTTPS/],['https://u:p@lists.test/a.txt',/user name/],['https://127.0.0.1/a.txt',/private or local/],['https://lists.test/page.html',/web page/],['nonsense',/full link/]])
     assert.match((await s.send('addLink',{url:bad})).error,why);
   let r=await s.send('addLink',{url});
   assert.equal(r.links[0].label,'My list');assert.ok(await s.blocks('linked.test'));

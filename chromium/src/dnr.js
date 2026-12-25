@@ -10,17 +10,19 @@
  *   Off on a site or domain             8000  allowAllRequests
  *   saved site exception                7000  allow or block
  *   Block and allow lists               6000  allow / 5900 block
- *   malware pass (Continue anyway)      5001  allow
- *   malware                             5000  block, or warning page
+ *   malware pass, page (Continue anyway) 5001  allow the visit
+ *   malware warning                     5000  redirect
  *   Strict, Maximum, Streaming, Custom  4000  block third party
  *   filter lists                        1000+ block, substitute, allow, important
  *   local stand-in scripts              1001  redirect: replaces a plain block,
  *                                             loses to an @@ exception, as on Firefox
+ *   malware pass, files                 950   allow that host's other requests
+ *   malware files                       900   block
  *   link cleaning                        100  redirect, 101 allow for signed links
  */
 'use strict';
 const Dnr=(()=>{
-  const P=Object.freeze({clean:100,cleanSkip:101,list:1000,standIn:1001,mode:4000,malware:5000,pass:5001,
+  const P=Object.freeze({clean:100,cleanSkip:101,files:900,passFiles:950,list:1000,standIn:1001,mode:4000,malware:5000,pass:5001,
     block:5900,allow:6000,site:7000,off:8000,trial:9000});
   // Dynamic rule IDs: slot 0 holds rules made from settings, every list
   // that runs as dynamic rules has its own slot of 100,000 IDs.
@@ -320,7 +322,8 @@ const Dnr=(()=>{
 
   // Temporary rules for one tab: a Fix this site trial, or Continue anyway
   // on the malware warning. A trial lets one exact host through. Pop-ups need
-  // no rule, because the worker closes those.
+  // no rule, because the worker closes those. Continue anyway skips only the
+  // malware warning and the malware file block; filter lists still apply.
   function trial(tabId,site,key) {
     const [host,type]=key.split('|');
     if(!isHost(host) || !typeMap[type]) return [];
@@ -328,7 +331,10 @@ const Dnr=(()=>{
     return exactly(host,type).map(only=>({priority:P.trial,action:{type:'allow'},
       condition:{tabIds:[tabId],...only,resourceTypes:[typeMap[type]],...where}}));
   }
-  const pass=(tabId,host)=>({priority:P.pass,action:{type:'allow'},condition:{tabIds:[tabId],requestDomains:[host],resourceTypes:ALL}});
+  const pass=(tabId,host)=>[
+    {priority:P.pass,action:{type:'allow'},condition:{tabIds:[tabId],requestDomains:[host],resourceTypes:['main_frame']}},
+    {priority:P.passFiles,action:{type:'allow'},condition:{tabIds:[tabId],requestDomains:[host],resourceTypes:SUB}}
+  ];
 
   // The lines a waking worker compiles: element hiding, $popup and $all
   // (pop-ups), and the exceptions that turn element hiding off. Network

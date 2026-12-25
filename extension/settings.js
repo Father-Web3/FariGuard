@@ -223,9 +223,15 @@ function sites(config) {
 // Each switch saves only itself, and only once Settings has loaded.
 for(const c of writers()) c.disabled=true;
 for(const k of flags) {
-  $(k).onchange=()=>{
+  $(k).onchange=async()=>{
     if(preview) {preview.add(k);review();return;}
-    if(loaded) run('flag',{key:k,value:$(k).checked});
+    if(!loaded) return;
+    if(k==='cname' && $(k).checked) {
+      let granted=false;
+      try {granted=await browser.permissions.request({permissions:['dns']});} catch {}
+      if(!granted) {$(k).checked=false;note(t('Fari Guard needs the DNS permission to check aliases'));return;}
+    }
+    run('flag',{key:k,value:$(k).checked});
   };
 }
 $('save').onclick=()=>{

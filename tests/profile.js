@@ -12,7 +12,7 @@ module.exports=async function start({now,files,db={}}) {
   const browser={
     storage:{local:{get:async keys=>structuredClone(Object.fromEntries([].concat(keys).filter(k=>k in db).map(k=>[k,db[k]]))),
       set:async o=>{await room();if(g.full?.(Object.keys(o))) throw Error('disk full');Object.assign(db,structuredClone(o));},remove:async keys=>{await room();for(const k of [].concat(keys)) delete db[k];}}},
-    runtime:{getURL:p=>page+p,getManifest:()=>({version:version+'.0'}),onMessage:event('message')},
+    runtime:{id:'test',getURL:p=>page+p,getManifest:()=>({version:version+'.0'}),onMessage:event('message')},
     alarms:{clear:async name=>alarms.delete(name),onAlarm:event('alarm'),create:(name,{when,delayInMinutes=0,periodInMinutes})=>{
       alarms.set(name,{when:when??clock()+delayInMinutes*60000,period:periodInMinutes*60000});}},
     browserAction:{setBadgeText:async()=>{},setBadgeBackgroundColor:async()=>{}},
@@ -31,7 +31,7 @@ module.exports=async function start({now,files,db={}}) {
     return typeof found==='number'?new Response('',{status:found}):new Response(found);
   }
   const later=(fn,ms)=>{const t=setTimeout(fn,ms);t.unref();return t;};
-  const send=(action,extra={})=>listeners.message({action,...extra},{url:page+'settings.html'});
+  const send=(action,extra={})=>listeners.message({action,...extra},{id:'test',url:page+'settings.html'});
   async function restart() {
     listeners={};alarms.clear();
     context=vm.createContext({browser,fetch,clock,console:{...console,warn(){}},structuredClone,setTimeout:later,clearTimeout,URL,TextDecoder,AbortSignal,crypto:globalThis.crypto});

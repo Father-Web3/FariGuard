@@ -24,9 +24,9 @@ function rulesFor({filters=[],settings={},off=[]}) {
   const config={...structuredClone(Engine.defaults),...settings}, personal=filters.map(fill).join('\n');
   const {visits,files:loads}=Engine.exceptions(personal), spared=[...visits,...loads].filter(h=>h.endsWith('malware-site.test'));
   const compiled=(name,body)=>{const list=Dnr.compileLists(Filters,{[name]:body},files).lists[name];return config.documents?[...list.rules,...list.documents]:list.rules;};
-  return [Dnr.domainRule(Engine.builtin),Dnr.adPaths,...StandIns.keys().map(key=>Dnr.standIn(key).rule),
+  return [Dnr.domainRule(Engine.builtin,Dnr.P.list,{domainType:'thirdParty'}),Dnr.adPaths,...StandIns.keys().map(key=>Dnr.standIn(key).rule),
     ...Object.entries(builtIn).filter(([name])=>!off.includes(name)).flatMap(([name,body])=>compiled(name,body)),
-    ...(config.malware?[Dnr.domainRule(['malware-site.test'],Dnr.P.malware,spared.length?{excludedRequestDomains:spared}:{})]:[]),
+    ...(config.malware?[Dnr.domainRule(['malware-site.test'],Dnr.P.files,spared.length?{excludedRequestDomains:spared}:{})]:[]),
     ...Dnr.settings(config,{warningUrl:'chrome-extension://id/blocked.html',visits:[...visits],malware:config.malware?['malware-site.test']:[]}),...compiled('Personal',personal)];
 }
 

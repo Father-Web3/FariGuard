@@ -25,7 +25,7 @@ async function start({filters=[],settings={},off=[]}) {
   const event=()=>({addListener(){}});
   const browser={
     storage:{local:{get:async keys=>structuredClone(Object.fromEntries(Object.entries(db).filter(([k])=>[].concat(keys).includes(k)))),set:async()=>{},remove:async()=>{}}},
-    runtime:{getURL:p=>'moz-extension://test/'+p,onMessage:event()},alarms:{clear:async()=>{},create(){},onAlarm:event()},
+    runtime:{id:'test',getURL:p=>'moz-extension://test/'+p,onMessage:event()},alarms:{clear:async()=>{},create(){},onAlarm:event()},
     browserAction:{setBadgeText:async()=>{},setBadgeBackgroundColor:async()=>{}},
     webRequest:{onBeforeRedirect:event(),onBeforeRequest:{addListener:(fn,{types})=>{if(!types) ask=fn;}}},
     webNavigation:{onCommitted:event(),onCreatedNavigationTarget:event()},tabs:{onRemoved:event()}

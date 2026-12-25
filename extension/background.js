@@ -1,8 +1,8 @@
 /* Fari Guard • GPL-3.0 */
 'use strict';
 (() => {
-  const api=browser, db=api.storage.local;
-  const pages=new Map(), tests=new Map(), timers=new Map();
+  const api=browser, db=api.storage.local, session=api.storage.session;
+  const pages=new Map(), tests=new Map(), timers=new Map(), markers=new Map();
   const types=['script','sub_frame','image','media','font','xmlhttprequest','websocket','beacon','ping','object'];
   let saved={lists:{},custom:'',dates:{},off:{},links:{}}, rules=Feeds.build(saved);
   const targets=new Map(),redirects=new Map();
@@ -22,7 +22,7 @@
     return config.families[lastFamily];
   }
   // Known malware hosts: the packaged copy, or a newer download when daily
-  // checks are on. Passes from the warning page are per tab, in memory only.
+  // checks are on. Passes from the warning page are per tab, in session memory.
   let danger={set:new Set(),updated:'',source:''}, packagedDanger=danger;
   const passes=new Map();
   // ---------- Prepared lists ----------
@@ -143,7 +143,7 @@
   const tried=new Map();
   function giveUp(id,site,key) {
     if(tried.get(id)?.site!==site) tried.set(id,{site,keys:new Set()});
-    tried.get(id).keys.add(key);
+    tried.get(id).keys.add(key);persist();
   }
   function badge(id) {
     if(timers.has(id)) return;
@@ -158,7 +158,7 @@
   function begin(id,site) {
     const p={site,blocked:0,cleaned:0,popups:0,rows:new Map()};
     pages.set(id,p);
-    badge(id);return p;
+    badge(id);persist();return p;
   }
   // What blocked a request, in words for Fix this site: the kind of cause, the
   // list or setting, and the filter or domain in it. Firefox asks Fari Guard
@@ -199,7 +199,7 @@
       const mark=hit.rule||hit.reason;
       if(!row.seen.includes(mark)) {row.seen.push(mark);row.by.push(cause(hit,h));}
     }
-    badge(id);
+    badge(id);persist();
   }
   function popupHit(p,url,id,type) {
     if(!p || mode(p.site)==='off') return false;
@@ -271,8 +271,39 @@
   // whose privacy isn't known yet counts as private, so nothing optional
   // (like the DNS check) runs for it.
   const tabPrivacy=new Map();
-  api.tabs.onCreated?.addListener(t=>tabPrivacy.set(t.id,!!t.incognito));
+  api.tabs.onCreated?.addListener(t=>{tabPrivacy.set(t.id,!!t.incognito);persist();});
   api.tabs.query?.({}).then(tabs=>{for(const t of tabs) tabPrivacy.set(t.id,!!t.incognito);}).catch(()=>{});
+  // Android can stop the background process. Session storage is kept in
+  // memory until the browser closes, so the current tab can come back.
+  // Private tabs stay out of that record.
+  let saving;
+  function persist() {
+    if(!session || saving) return;
+    saving=setTimeout(()=>{
+      saving=undefined;
+      const open=id=>tabPrivacy.get(id)!==true;
+      const tabs=[...pages].filter(([id])=>open(id)).map(([id,p])=>[id,{site:p.site,blocked:p.blocked,cleaned:p.cleaned,popups:p.popups,rows:[...p.rows.values()]}]);
+      session.set({tabs,tests:[...tests].filter(([id])=>open(id)),passes:[...passes].filter(([id])=>open(id)).map(([id,set])=>[id,[...set]]),
+        markers:[...markers].filter(([id])=>open(id)),privacy:[...tabPrivacy],
+        tried:[...tried].filter(([id])=>open(id)).map(([id,t])=>[id,{site:t.site,keys:[...t.keys]}])}).catch(()=>{});
+    },300);
+  }
+  async function restoreTabs() {
+    if(!session) return;
+    const s=await session.get(['tabs','tests','passes','markers','privacy','tried']).catch(()=>({}));
+    const each=(list,put)=>{if(Array.isArray(list)) for(const x of list) try {put(x);} catch {}};
+    each(s.privacy,([id,v])=>{if(Number.isInteger(id)) tabPrivacy.set(id,!!v);});
+    const open=id=>tabPrivacy.get(id)!==true;
+    each(s.tabs,([id,p])=>{if(Number.isInteger(id) && open(id) && p && typeof p.site==='string') pages.set(id,{site:p.site,blocked:p.blocked||0,cleaned:p.cleaned||0,popups:p.popups||0,rows:new Map((p.rows||[]).map(r=>[r.key,r]))});});
+    each(s.tests,([id,t])=>{if(Number.isInteger(id) && open(id) && t && typeof t==='object') tests.set(id,t);});
+    each(s.passes,([id,list])=>{if(Number.isInteger(id) && open(id) && Array.isArray(list)) passes.set(id,new Set(list.filter(h=>typeof h==='string')));});
+    each(s.markers,([id,m])=>{if(Number.isInteger(id) && open(id) && typeof m==='string') markers.set(id,m);});
+    each(s.tried,([id,t])=>{if(Number.isInteger(id) && open(id) && t && typeof t.site==='string' && Array.isArray(t.keys)) tried.set(id,{site:t.site,keys:new Set(t.keys)});});
+  }
+  async function dnsAllowed() {
+    if(!api.permissions?.contains) return true;
+    try {return await api.permissions.contains({permissions:['dns']});} catch {return false;}
+  }
   // The registrable domain, from the public suffix list. A suffix the list
   // doesn't know follows its default rule: the last label is the suffix.
   const party=h=>{
@@ -311,7 +342,8 @@
     if(!result) {
       if(config.cname && mode(site)!=='off' && Aliases.eligible(d,site,h) &&
           !decide.permits(h,d.type,site) && currentTest(id,site)?.key!==h+'|'+d.type) {
-        return Aliases.resolve(h).then(target=>{
+        return dnsAllowed().then(ok=>ok?Aliases.resolve(h):'').then(target=>{
+          if(!target) return {};
           if(!config.cname || (p && pages.get(id)!==p) || mode(site)==='off' ||
              currentTest(id,site)?.key===h+'|'+d.type || !decide.alias(h,target,d.type,site)) return {};
           if(p) record(id,p,h,d.type,{reason:'CNAME · '+target,kind:'alias',target});
@@ -356,7 +388,7 @@
   }
   const ready=(async()=>{
     const [local,raw,suffixes,malware]=await Promise.all([readStored([0,150,600]),
-      read('light.txt'),read('public_suffix_list.dat').catch(()=>''),read('malware.txt').catch(()=>'')]);
+      read('light.txt'),read('public_suffix_list.dat').catch(()=>''),read('malware.txt').catch(()=>''),restoreTabs()]);
     // Base protection must still start if the optional suffix index is damaged.
     try {FilterSyntax.installSuffixes(suffixes);}
     catch {console.warn('Entity filters disabled. Missing public suffix data.');}
@@ -505,15 +537,15 @@
     cleaned.delete(id);targets.delete(id);redirects.delete(id);
     for(const [key,t] of targets) if(t.id===id) targets.delete(key);
     pages.delete(id);tests.delete(id);tried.delete(id);passes.delete(id);fixes.gone(id);markers.delete(id);tabPrivacy.delete(id);clearTimeout(timers.get(id));timers.delete(id);
+    persist();
   });
   // One random marker per tab. A cached injection from the previous
   // document and the fresh one inserted at commit must always agree, even
   // when the content script asks before Firefox reports the commit. Pages
   // can read it, so it is never shared between tabs or windows: a private
   // window and a normal one can't be linked through it.
-  const markers=new Map();
   function textMarker(id) {
-    if(!markers.has(id)) markers.set(id,'data-'+crypto.getRandomValues(new Uint32Array(2)).join('-'));
+    if(!markers.has(id)) {markers.set(id,'data-'+crypto.getRandomValues(new Uint32Array(2)).join('-'));persist();}
     return markers.get(id);
   }
   async function insert(id,code,frameId=0) {
@@ -890,17 +922,20 @@
   const flagKeys=['auto','clean','cosmetic','popups','fonts','badge','cname','redirects','documents','malware'];
   async function handle(m,sender) {
     await ready;
-    const internal=sender.url?.startsWith(api.runtime.getURL(''));
+    const internal=sender.id===api.runtime.id && sender.url?.startsWith(api.runtime.getURL(''));
     if(internal && unreadable) await recover();
     if(internal && m.action==='filters') return report();
     // The warning page's Continue anyway: this host, this tab, until it closes.
-    // Only the warning page itself may ask, as the page in a tab.
+    // Only the warning page itself may ask, as the page in a tab, and only
+    // for a site on the malware list or one of Fari List's scam sites.
     if(internal && m.action==='pass') {
       const tabId=sender.tab?.id, h=Engine.host(m.url), page=api.runtime.getURL('blocked.html');
       if(sender.frameId!==0 || (sender.url!==page && !sender.url.startsWith(page+'#')) || !Number.isInteger(tabId) || !h)
         throw Error('Nothing to open');
+      const set=danger.set, scams=new Set(facts?.scams||[]);
+      if(!(/^\d+(?:\.\d+){3}$/.test(h)?set.has(h):Engine.suffix(h,set)||Engine.suffix(h,scams))) throw Error('Fari Guard doesn’t warn about this site');
       if(!passes.has(tabId)) passes.set(tabId,new Set());
-      passes.get(tabId).add(h);return {ok:true};
+      passes.get(tabId).add(h);persist();return {ok:true};
     }
     if(internal && m.action==='goBack' && ['HaGeZi','malware'].includes(m.name)) return backDomains(m.name);
     if(internal && ['rules','fetchList','goBack','drop','enable','addLink','removeLink'].includes(m.action)) return changeLists(m);
@@ -914,6 +949,7 @@
       // switch keep their saved values, even if Settings hasn't loaded yet.
       if(m.action==='flag') {
         if(!flagKeys.includes(m.key) || typeof m.value!=='boolean') throw Error('Unknown setting');
+        if(m.key==='cname' && m.value && !await dnsAllowed()) throw Error('Fari Guard needs the DNS permission to check aliases');
         next[m.key]=m.value;
         await save(next);return info();
       }
@@ -1004,7 +1040,7 @@
   }
   // What the popup and Settings ask when they open, without a message. Only
   // Fari Guard's own pages can reach this.
-  globalThis.answer=m=>['read','info','filters'].includes(m.action)?handle(m,{url:api.runtime.getURL('')}).catch(e=>({error:e.message})):undefined;
+  globalThis.answer=m=>['read','info','filters'].includes(m.action)?handle(m,{id:api.runtime.id,url:api.runtime.getURL('')}).catch(e=>({error:e.message})):undefined;
   api.runtime.onMessage.addListener((m,sender)=>{
     if(m.action==='touched') {if(sender.frameId===0) touched(sender.tab?.id);return;}
     const run=()=>handle(m,sender).catch(e=>({error:e.message}));

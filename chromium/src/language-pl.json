@@ -440,5 +440,8 @@
   "For a page with a problem, press this button in the popup instead, under Fix this site. That report says what was blocked there.": "Jeśli problem dotyczy strony, użyj tego przycisku w okienku, w części „Napraw witrynę”. Tamto zgłoszenie podaje, co zostało tam zablokowane.",
   "This text opens as a new report on GitHub. GitHub gets it when the page opens, and it is public once you submit it there.": "Ten tekst otworzy się jako nowe zgłoszenie na GitHubie. GitHub otrzyma go po otwarciu strony, a publiczny stanie się, gdy go tam wyślesz.",
   "Add the address of this page": "Dodaj adres tej strony",
-  "Open on GitHub": "Otwórz na GitHubie"
+  "Open on GitHub": "Otwórz na GitHubie",
+  "This link points at a private or local address": "Ten link wskazuje prywatny lub lokalny adres",
+  "The link redirected to a private or local address": "Link przekierował na prywatny lub lokalny adres",
+  "Fari Guard needs the DNS permission to check aliases": "Fari Guard potrzebuje uprawnienia DNS, aby sprawdzać aliasy"
 }

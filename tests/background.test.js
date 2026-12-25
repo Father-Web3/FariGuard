@@ -6,7 +6,7 @@ const listeners={},db={},privateTabs=new Set();
 const event=k=>({addListener:fn=>listeners[k]=fn});
 const browser={
   storage:{local:{get:async()=>db,set:async o=>Object.assign(db,o),remove:async k=>{for(const x of [].concat(k)) delete db[x];}}},
-  runtime:{getURL:p=>'moz-extension://test/'+p,onMessage:event('message')},
+  runtime:{id:'test',getURL:p=>'moz-extension://test/'+p,onMessage:event('message')},
   alarms:{clear:async()=>{},create:()=>{},onAlarm:event('alarm')},
   browserAction:{setBadgeText:async()=>{},setBadgeBackgroundColor:async()=>{}},
   webRequest:{onBeforeRedirect:event('redirect'),onBeforeRequest:event('filter')},
@@ -27,7 +27,7 @@ const context=vm.createContext({Engine:engine,browser,console,structuredClone,se
     return {text:async()=>builtIn[path]??fs.readFileSync('extension/'+path,'utf8')};
   }});
 for (const name of ['syntax','layout','scriptlets','rules','dns','feeds','backup','cosmetics','page-fixes','fixes','background']) vm.runInContext(fs.readFileSync('extension/'+name+'.js','utf8'),context);
-const msg=(action,extra={})=>listeners.message({id:1,site:'news.test',action,...extra},{url:'moz-extension://test/popup.html'});
+const msg=(action,extra={})=>listeners.message({id:1,site:'news.test',action,...extra},{id:'test',url:'moz-extension://test/popup.html'});
 // Desktop Firefox always says whether a request is third party and private.
 const request=(extra={})=>listeners.filter({tabId:1,url:'https://ads.doubleclick.net/pixel',type:'image',thirdParty:true,incognito:false,...extra});
 test('a fresh install starts with Fari List on',async()=>{
@@ -445,7 +445,7 @@ test('private windows are protected, and nothing from them is saved',async()=>{
   const saved=JSON.stringify(db);
   const blocked=()=>request({tabId:7,incognito:true}).cancel;
   assert.ok(blocked());
-  const send=extra=>listeners.message({id:7,site:'news.test',...extra},{url:'moz-extension://test/popup.html'});
+  const send=extra=>listeners.message({id:7,site:'news.test',...extra},{id:'test',url:'moz-extension://test/popup.html'});
   const r=await send({action:'read'});
   assert.ok(!r.error,r.error);assert.equal(r.private,true);assert.equal(r.blocked,1);
   // A temporary test works there and lives only in memory.
@@ -475,15 +475,15 @@ test('a malware site gets the warning page, and Continue anyway is per tab',asyn
   const page=await listeners.message({action:'pass',url:'https://malware-site.test/get.exe'},{url:'https://news.test/',tab:{id:1},frameId:0});
   assert.equal(page,undefined);
   // Not from another Fari Guard page, and not from the warning page in a frame.
-  for(const sender of [{url:'moz-extension://test/popup.html',tab:{id:1},frameId:0},
-                       {url:'moz-extension://test/blocked.html#https://malware-site.test/',tab:{id:1},frameId:4},
-                       {url:'moz-extension://test/blocked.htmlx',tab:{id:1},frameId:0}]) {
+  for(const sender of [{id:'test',url:'moz-extension://test/popup.html',tab:{id:1},frameId:0},
+                       {id:'test',url:'moz-extension://test/blocked.html#https://malware-site.test/',tab:{id:1},frameId:4},
+                       {id:'test',url:'moz-extension://test/blocked.htmlx',tab:{id:1},frameId:0}]) {
     const refused=await listeners.message({action:'pass',url:'https://malware-site.test/get.exe'},sender);
     assert.match(refused.error,/Nothing to open/,sender.url);
     assert.equal(visit(1).redirectUrl.startsWith('moz-extension://test/blocked.html#'),true,'still warns');
   }
   const pass=await listeners.message({action:'pass',url:'https://malware-site.test/get.exe'},
-    {url:'moz-extension://test/blocked.html#'+encodeURIComponent('https://malware-site.test/get.exe'),tab:{id:1},frameId:0});
+    {id:'test',url:'moz-extension://test/blocked.html#'+encodeURIComponent('https://malware-site.test/get.exe'),tab:{id:1},frameId:0});
   assert.ok(pass.ok,pass.error);
   assert.deepEqual({...visit(1)},{});
   assert.equal(visit(2).redirectUrl.startsWith('moz-extension://test/blocked.html#'),true,'other tabs still warn');
@@ -496,6 +496,17 @@ test('a malware site gets the warning page, and Continue anyway is per tab',asyn
   await settings({malware:false});
   assert.equal(visit(1).redirectUrl,undefined);
   await settings({});
+});
+test('Continue anyway works only for sites Fari Guard warns about',async()=>{
+  await msg('forget');await settings({});
+  const refused=await listeners.message({action:'pass',url:'https://news.test/'},
+    {id:'test',url:'moz-extension://test/blocked.html#https://news.test/',tab:{id:1},frameId:0});
+  assert.match(refused.error,/doesn’t warn about this site/);
+  const nameless=await listeners.message({action:'pass',url:'https://malware-site.test/'},
+    {url:'moz-extension://test/blocked.html',tab:{id:1},frameId:0});
+  assert.equal(nameless,undefined);
+  const visit=request({tabId:1,url:'https://malware-site.test/',type:'main_frame',method:'GET'});
+  assert.ok(visit.redirectUrl);
 });
 
 test('a switch saves only itself and leaves the domain lists alone',async()=>{
@@ -559,7 +570,7 @@ test('Continue anyway skips only the warning; other protections still run',async
   try {
     await msg('forget');await settings({clean:true});
     await msg('rules',{custom:'||malware-site.test/ads/'});
-    const pass=await listeners.message({action:'pass',url:'https://malware-site.test/'},{url:'moz-extension://test/blocked.html',tab:{id:1},frameId:0});
+    const pass=await listeners.message({action:'pass',url:'https://malware-site.test/'},{id:'test',url:'moz-extension://test/blocked.html',tab:{id:1},frameId:0});
     assert.ok(pass.ok);
     // The page opens, but its tracking parameters are still cleaned.
     const visit=request({url:'https://malware-site.test/page?utm_source=mail',type:'main_frame',method:'GET',requestId:'p'});
@@ -581,7 +592,7 @@ test('Use built-in list restores the domain list only and keeps a newer malware 
     webRequest:{onBeforeRedirect:ev('redirect'),onBeforeRequest:ev('filter')},
     webNavigation:{onCommitted:ev('commit'),onCreatedNavigationTarget:ev('new')},tabs:{...browser.tabs,onRemoved:ev('closed')}};
   for (const name of ['syntax','layout','scriptlets','rules','dns','feeds','backup','cosmetics','page-fixes','fixes','background']) vm.runInContext(fs.readFileSync('extension/'+name+'.js','utf8'),ctx);
-  const page={url:'moz-extension://test/settings.html'};
+  const page={id:'test',url:'moz-extension://test/settings.html'};
   const before=await own.message({action:'info'},page);
   assert.equal(before.malware.source,'downloaded');
   const after=await own.message({action:'rollback'},page);
@@ -650,9 +661,10 @@ test('a trial that is undone is remembered for that tab and site, and forgotten 
 });
 
 test('the manifest asks for exactly these permissions',()=>{
-  const {permissions,optional_permissions}=JSON.parse(fs.readFileSync('extension/manifest.json','utf8'));
-  assert.deepEqual(permissions,['<all_urls>','webRequest','webRequestBlocking','storage','dns','alarms','webNavigation']);
-  assert.equal(optional_permissions,undefined);
+  const {permissions,optional_permissions,content_security_policy}=JSON.parse(fs.readFileSync('extension/manifest.json','utf8'));
+  assert.deepEqual(permissions,['<all_urls>','webRequest','webRequestBlocking','storage','alarms','webNavigation']);
+  assert.deepEqual(optional_permissions,['dns']);
+  assert.match(content_security_policy,/frame-ancestors 'none'/);
 });
 
 test('a frame gets the filters for its own site, once, when hiding is on for the page',async()=>{

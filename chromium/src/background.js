@@ -39,7 +39,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
   const warningUrl='chrome-extension://'+(chrome.runtime.dynamicId||api.runtime.id)+'/blocked.html';
   // Increase when dnr.js changes how rules are made: every dynamic slot is
   // then rebuilt once.
-  const COMPILER=3;
+  const COMPILER=4;
   // Chrome allows 30,000 dynamic rules, 5,000 of them redirects. A margin
   // stays free for settings and saved sites.
   const LIMIT=30000, MARGIN=1500, UNSAFE=5000, REGEX=1000;
@@ -209,21 +209,24 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
     saving=setTimeout(()=>{
       saving=undefined;
       // Only these parts of a page. Its addresses (asked) stay in memory.
-      const tabs=[...pages].map(([id,p])=>[id,{site:p.site,docId:p.docId||'',blocked:p.blocked,cleaned:p.cleaned,popups:p.popups,rows:[...p.rows.values()]}]);
-      session.set({tabs,tests:[...tests],passes:[...passes].map(([id,m])=>[id,[...m]]),markers:[...markers],
-        privacy:[...tabPrivacy],tried:[...tried].map(([id,t])=>[id,{site:t.site,keys:[...t.keys]}])}).catch(()=>{});
+      const open=id=>tabPrivacy.get(id)!==true;
+      const tabs=[...pages].filter(([id])=>open(id)).map(([id,p])=>[id,{site:p.site,docId:p.docId||'',blocked:p.blocked,cleaned:p.cleaned,popups:p.popups,rows:[...p.rows.values()]}]);
+      session.set({tabs,tests:[...tests].filter(([id])=>open(id)),passes:[...passes].filter(([id])=>open(id)).map(([id,m])=>[id,[...m]]),
+        markers:[...markers].filter(([id])=>open(id)),privacy:[...tabPrivacy],
+        tried:[...tried].filter(([id])=>open(id)).map(([id,t])=>[id,{site:t.site,keys:[...t.keys]}])}).catch(()=>{});
     },300);
   }
   // Also returns what an earlier worker of this browser session settled.
   async function restoreTabs() {
     const s=await session.get(['tabs','tests','passes','markers','privacy','settled','tried','targets']).catch(()=>({}));
     const each=(list,put)=>{if(Array.isArray(list)) for(const x of list) try {put(x);} catch {}};
-    each(s.tabs,([id,p])=>{pages.set(id,{...p,docId:p.docId||'',rows:new Map(p.rows.map(r=>[r.key,{by:[],...r}]))});rememberDoc(p.docId);});
-    each(s.tests,([id,t])=>{if(plain(t)) tests.set(id,t);});
-    each(s.passes,([id,list])=>passes.set(id,new Map(list)));
-    each(s.markers,([id,m])=>{if(typeof m==='string') markers.set(id,m);});
     each(s.privacy,([id,v])=>tabPrivacy.set(id,v));
-    each(s.tried,([id,t])=>tried.set(id,{site:t.site,keys:new Set(t.keys)}));
+    const open=id=>tabPrivacy.get(id)!==true;
+    each(s.tabs,([id,p])=>{if(!open(id)) return;pages.set(id,{...p,docId:p.docId||'',rows:new Map(p.rows.map(r=>[r.key,{by:[],...r}]))});rememberDoc(p.docId);});
+    each(s.tests,([id,t])=>{if(open(id) && plain(t)) tests.set(id,t);});
+    each(s.passes,([id,list])=>{if(open(id)) passes.set(id,new Map(list));});
+    each(s.markers,([id,m])=>{if(open(id) && typeof m==='string') markers.set(id,m);});
+    each(s.tried,([id,t])=>{if(open(id)) tried.set(id,{site:t.site,keys:new Set(t.keys)});});
     // Only for the page that opened it, while it is still there.
     each(s.targets,([id,{id:from,docId,until,own,shown}])=>{
       const page=pages.get(from);
@@ -629,8 +632,8 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
   // One list's Chrome rules. It compiles alone, with the $badfilter lines of
   // the others, so no list's rules depend on which lists come before it.
   async function slotRules(name,now,bad) {
-    if(name==='HaGeZi') return {rules:[Dnr.domainRule((await packInFull(now.pack)).set)]};
-    if(name==='Malware') return {rules:[Dnr.domainRule((await dangerInFull(now.danger)).set,Dnr.P.malware,now.spared.length?{excludedRequestDomains:now.spared}:{})]};
+    if(name==='HaGeZi') return {rules:[Dnr.domainRule((await packInFull(now.pack)).set,Dnr.P.list,{domainType:'thirdParty'})]};
+    if(name==='Malware') return {rules:[Dnr.domainRule((await dangerInFull(now.danger)).set,Dnr.P.files,now.spared.length?{excludedRequestDomains:now.spared}:{})]};
     const body=name==='Personal'?now.saved.custom:Feeds.sources(await whole(now.saved))[name];
     if(body===undefined) return {rules:[]};
     const personal=name==='Personal'?'':bad.filter(([n])=>n==='Personal').map(([,b])=>b).join('\n');
@@ -1168,7 +1171,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
   }
   async function dropPasses(id) {
     const list=passes.get(id);
-    if(list?.size) await net.updateSessionRules({removeRuleIds:[...list.values()]}).catch(()=>{});
+    if(list?.size) await net.updateSessionRules({removeRuleIds:[...list.values()].flatMap(v=>Array.isArray(v)?v:[v])}).catch(()=>{});
     passes.delete(id);
   }
 
@@ -1578,9 +1581,10 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
       const mine=passes.get(tabId), key=tabId+' '+h;
       if(!mine.has(h)) {
         if(!passing.has(key)) passing.set(key,(async()=>{
-          const rule=await sessionId();
-          await net.updateSessionRules({addRules:[{id:rule,...Dnr.pass(tabId,h)}]});
-          mine.set(h,rule);persist();
+          const rules=Dnr.pass(tabId,h), ids=[];
+          for(let i=0;i<rules.length;i++) ids.push(await sessionId());
+          await net.updateSessionRules({addRules:rules.map((rule,i)=>({id:ids[i],...rule}))});
+          mine.set(h,ids);persist();
         })().finally(()=>passing.delete(key)));
         await passing.get(key);
       }

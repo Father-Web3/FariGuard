@@ -415,5 +415,8 @@
   "For a page with a problem, press this button in the popup instead, under Fix this site. That report says what was blocked there.": "Sorun bir sayfadaysa bu düğmeye açılır pencerede, “Bu siteyi düzelt” altında basın. O bildirim orada nelerin engellendiğini söyler.",
   "This text opens as a new report on GitHub. GitHub gets it when the page opens, and it is public once you submit it there.": "Bu metin GitHub’da yeni bir bildirim olarak açılır. GitHub metni sayfa açılınca alır; siz orada gönderince herkese açık olur.",
   "Add the address of this page": "Bu sayfanın adresini ekle",
-  "Open on GitHub": "GitHub’da aç"
+  "Open on GitHub": "GitHub’da aç",
+  "This link points at a private or local address": "Bu bağlantı özel veya yerel bir adresi gösteriyor",
+  "The link redirected to a private or local address": "Bağlantı özel veya yerel bir adrese yönlendirdi",
+  "Fari Guard needs the DNS permission to check aliases": "Takma adları denetlemek için Fari Guard’ın DNS iznine ihtiyacı var"
 }

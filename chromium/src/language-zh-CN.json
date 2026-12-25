@@ -415,5 +415,8 @@
   "For a page with a problem, press this button in the popup instead, under Fix this site. That report says what was blocked there.": "如果问题出在某个页面，请改在弹出窗口的“修复此网站”中按此按钮。那份报告会写明该页面拦截了什么。",
   "This text opens as a new report on GitHub. GitHub gets it when the page opens, and it is public once you submit it there.": "这段文字会在 GitHub 上作为新报告打开。页面打开时 GitHub 就会收到它，你在那里提交后它会公开。",
   "Add the address of this page": "加上此页面的地址",
-  "Open on GitHub": "在 GitHub 上打开"
+  "Open on GitHub": "在 GitHub 上打开",
+  "This link points at a private or local address": "此链接指向专用或本地地址",
+  "The link redirected to a private or local address": "该链接重定向到了专用或本地地址",
+  "Fari Guard needs the DNS permission to check aliases": "Fari Guard 需要 DNS 权限才能检查别名"
 }

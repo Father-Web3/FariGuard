@@ -132,7 +132,12 @@ test('trials and malware passes are tab rules',()=>{
   assert.equal(t.length,2);assert.ok(t.every(r=>r.priority===Dnr.P.trial));
   assert.deepEqual(Dnr.trial(7,'news.test','live.test|websocket').map(r=>r.condition.urlFilter),['|wss://live.test^','|ws://live.test^']);
   assert.deepEqual(Dnr.trial(7,'news.test','cdn.test|popup'),[]);
-  assert.equal(Dnr.pass(7,'evil.test').priority,Dnr.P.pass);
+  const allowed=Dnr.pass(7,'evil.test');
+  assert.equal(allowed.length,2);
+  assert.equal(allowed[0].priority,Dnr.P.pass);
+  assert.deepEqual(allowed[0].condition.resourceTypes,['main_frame']);
+  assert.equal(allowed[1].priority,Dnr.P.passFiles);
+  assert.ok(Dnr.P.passFiles<Dnr.P.list && Dnr.P.files<Dnr.P.passFiles);
 });
 
 test('the build checks pass on the packaged lists',()=>{
@@ -152,6 +157,10 @@ test('the build checks pass on the packaged lists',()=>{
 test('a link must be HTTPS and point at a list',()=>{
   assert.throws(()=>Feeds.linkAddress('http://lists.test/a.txt'),/HTTPS/);
   assert.throws(()=>Feeds.linkAddress('https://me:pw@lists.test/a.txt'),/user name/);
+  assert.throws(()=>Feeds.linkAddress('https://127.0.0.1/a.txt'),/private or local/);
+  assert.throws(()=>Feeds.linkAddress('https://localhost/a.txt'),/private or local/);
+  assert.throws(()=>Feeds.linkAddress('https://192.168.1.8/a.txt'),/private or local/);
+  assert.throws(()=>Feeds.linkAddress('https://[::1]/a.txt'),/private or local/);
   assert.equal(Feeds.linkAddress(' https://lists.test/a.txt#top '),'https://lists.test/a.txt');
   assert.throws(()=>Feeds.readLink('<!doctype html><p>hi</p>','https://x.test/'),/web page/);
   assert.throws(()=>Feeds.readLink('Installation\nUsage\nLicense\n','https://x.test/readme'),/doesn’t look like a filter list/);

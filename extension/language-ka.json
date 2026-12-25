@@ -415,5 +415,8 @@
   "For a page with a problem, press this button in the popup instead, under Fix this site. That report says what was blocked there.": "თუ პრობლემა კონკრეტულ გვერდზეა, ამ ღილაკს პატარა ფანჯარაში დააჭირეთ, განყოფილებაში „საიტის გასწორება“. იმ შეტყობინებაში ეწერება, რა დაიბლოკა იქ.",
   "This text opens as a new report on GitHub. GitHub gets it when the page opens, and it is public once you submit it there.": "ეს ტექსტი GitHub-ზე ახალ შეტყობინებად გაიხსნება. GitHub მას გვერდის გახსნისთანავე მიიღებს, საჯარო კი მას შემდეგ გახდება, რაც იქ გაგზავნით.",
   "Add the address of this page": "ამ გვერდის მისამართის დამატება",
-  "Open on GitHub": "GitHub-ზე გახსნა"
+  "Open on GitHub": "GitHub-ზე გახსნა",
+  "This link points at a private or local address": "ეს ბმული პირად ან ადგილობრივ მისამართზე მიუთითებს",
+  "The link redirected to a private or local address": "ბმულმა პირად ან ადგილობრივ მისამართზე გადაამისამართა",
+  "Fari Guard needs the DNS permission to check aliases": "ალიასების შესამოწმებლად Fari Guard-ს DNS-ის ნებართვა სჭირდება"
 }

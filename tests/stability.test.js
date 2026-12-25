@@ -15,7 +15,7 @@ function start({get,set,network}={}) {
   const event=k=>({addListener:fn=>listeners[k]=fn});
   const browser={
     storage:{local:{get:get||(async()=>db),set:set||(async o=>Object.assign(db,o)),remove:async()=>{}}},
-    runtime:{getURL:p=>'moz-extension://test/'+p,onMessage:event('message')},
+    runtime:{id:'test',getURL:p=>'moz-extension://test/'+p,onMessage:event('message')},
     alarms:{clear:async()=>{},create:()=>{},onAlarm:event('alarm')},
     browserAction:{setBadgeText:async()=>{},setBadgeBackgroundColor:async()=>{}},
     webRequest:{onBeforeRedirect:event('redirect'),onBeforeRequest:event('filter')},
@@ -35,7 +35,7 @@ function start({get,set,network}={}) {
     }});
   for(const name of ['syntax','layout','scriptlets','rules','dns','feeds','backup','cosmetics','page-fixes','fixes','background'])
     vm.runInContext(fs.readFileSync('extension/'+name+'.js','utf8'),context);
-  const settingsPage={url:'moz-extension://test/settings.html'};
+  const settingsPage={id:'test',url:'moz-extension://test/settings.html'};
   const info=()=>listeners.message({action:'info'},settingsPage);
   const blocks=host=>!!listeners.filter({tabId:1,url:'https://'+host+'/x.js',type:'script',thirdParty:true,documentUrl:'https://news.test/'})?.cancel;
   const warns=host=>!!listeners.filter({tabId:1,url:'https://'+host+'/',type:'main_frame',method:'GET',requestId:'r'})?.redirectUrl;
