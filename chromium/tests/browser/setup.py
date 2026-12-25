@@ -33,10 +33,19 @@ def opened(chrome):
     return [p for p in chrome.context.pages if p.url.endswith('/setup.html')]
 
 
+def wait(page, condition, seconds=30):
+    """Page.wait_for_function runs its condition with eval, which an extension's
+    own page doesn't allow."""
+    end = time.time() + seconds
+    while not page.evaluate(condition):
+        assert time.time() < end, f'still waiting for {condition}'
+        page.wait_for_timeout(50)
+
+
 def ready(chrome):
     assert chrome.until(lambda: chrome.asking.wait_for_timeout(20) or opened(chrome), 20), 'the setup page did not open'
     page = opened(chrome)[0]
-    page.wait_for_function('!document.body.hidden')
+    wait(page, '!document.body.hidden')
     return page
 
 
@@ -45,7 +54,7 @@ saved = lambda chrome: chrome.ask("const {setup,language,filters}=await chrome.s
 
 
 def settled(page):
-    page.wait_for_function("document.body.dataset.state!=='loading'", timeout=30000)
+    wait(page, "document.body.dataset.state!=='loading'")
     return page.evaluate('document.body.dataset.state')
 
 
@@ -121,7 +130,7 @@ with start() as chrome:
     chrome.start()
     check(saved(chrome) == ['open', '', ''] and blocked(chrome) == ['ad'], f'a browser that closes during the download has saved nothing, and it still blocks: {saved(chrome)}')
     page = chrome.open('setup.html')
-    page.wait_for_function('!document.body.hidden')
+    wait(page, '!document.body.hidden')
     chrome.hits.clear()
     page.evaluate(done)
     chrome.until(lambda: chrome.asking.wait_for_timeout(20) or 'https://' + GERMAN in chrome.hits)
