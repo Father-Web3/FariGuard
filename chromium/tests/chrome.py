@@ -627,6 +627,15 @@ def main():
             return send({'action': 'info'})
 
         info = wait_rules()
+        # A new install opens the setup page, once. Closed, it changes nothing.
+        for _ in range(50):
+            setup = [p for p in ctx.pages if p.url.endswith('/setup.html')]
+            if setup:
+                break
+            settings.wait_for_timeout(100)
+        check(len(setup) == 1, f'a new install opens the setup page once ({len(setup)})')
+        for tab in setup:
+            tab.close()
         enabled = sw.evaluate('chrome.declarativeNetRequest.getEnabledRulesets()')
         check(sorted(enabled) == ['core', 'easylist', 'easyprivacy', 'georgian', 'hagezi', 'malware'], 'packaged rule sets on: ' + ', '.join(sorted(enabled)))
         dynamic = sw.evaluate('chrome.declarativeNetRequest.getDynamicRules()')

@@ -106,7 +106,9 @@ def test_copy(source, target):
                 data = data.replace(b'</body>', b'<script src="android-check.js"></script></body>')
             out.writestr(name, data)
         out.writestr('open-settings.js',
-                     'browser.runtime.onInstalled.addListener(() => browser.runtime.openOptionsPage());')
+                     'browser.runtime.onInstalled.addListener(() => browser.runtime.openOptionsPage());'
+                     # Without the page a new install opens: Settings is what this looks at.
+                     'browser.tabs.create = (create => o => o.url?.endsWith("/setup.html") ? Promise.resolve({}) : create(o))(browser.tabs.create);')
         rules = '\n'.join(['/fari-tp-check.js$script,third-party', '/fari-block-check.js$script'])
         out.writestr('android-check.js', f'''
 (async()=>{{

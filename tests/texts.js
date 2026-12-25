@@ -1,10 +1,10 @@
 'use strict';
-// Every English text people can read in the popup, Settings, the warning page
-// and the tool that hides elements, found in the source of both builds. Each
+// Every English text people can read in the popup, Settings, the setup page, the
+// warning page and the tool that hides elements, found in the source of both builds. Each
 // language-<code>.json must translate exactly these. Used by lang.test.js.
 const fs=require('node:fs');
 const builds=['extension','chromium/src'];
-const pages=['popup','settings','blocked'];
+const pages=['popup','settings','setup','blocked'];
 // Each entity once, in one pass, so what one gives is never read as another.
 const entities={'&amp;':'&','&lt;':'<','&gt;':'>','&#10;':'\n'};
 const decode=text=>text.replace(/&(?:amp|lt|gt|#10);/g,entity=>entities[entity]);
@@ -54,7 +54,7 @@ function messages(dir) {
 module.exports=()=>{
   const all=new Set();
   for(const dir of builds) for(const text of [
-    ...pages.flatMap(p=>html(dir+'/'+p+'.html')),...['popup','settings','restore','report','welcome','blocked','causes'].flatMap(f=>script(dir+'/'+f+'.js')),...messages(dir)]) all.add(text);
+    ...pages.flatMap(p=>html(dir+'/'+p+'.html')),...['popup','settings','restore','report','setup','blocked','causes'].flatMap(f=>script(dir+'/'+f+'.js')),...messages(dir)]) all.add(text);
   // Singular forms: each language keeps its forms under the plural text.
   for(const text of ['',...same,...internal,'{n} domain','{n} rule','{n} browser rule','Updated {n} list.','{n} hidden item']) all.delete(text);
   for(const text of all) if(text.endsWith('.')) all.delete(text.slice(0,-1));

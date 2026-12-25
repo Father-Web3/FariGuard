@@ -312,3 +312,4 @@ module.exports=(test,start)=>{
     assert.deepEqual(g.asked,[]);
   });
 };
+Object.assign(module.exports,{lists,all,builtIn,hostOf,packaged});

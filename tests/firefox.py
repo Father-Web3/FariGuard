@@ -110,6 +110,12 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, ThreadingHTTPServ
         xpi = shutil.copyfile('dist/FariGuard-firefox.zip', Path(td)/'test.xpi')
         addon = driver.install_addon(str(xpi), temporary=True)
         assert addon == addon_id, addon
+        # A new install opens the setup page, once. Closed, it changes nothing.
+        before = driver.current_window_handle
+        WebDriverWait(driver,10).until(lambda d: len(d.window_handles) == 2)
+        driver.switch_to.window(next(h for h in driver.window_handles if h != before))
+        driver.close()
+        driver.switch_to.window(before)
         driver.refresh()
         WebDriverWait(driver,10).until(lambda d: not d.find_element('css selector','.ad-banner').is_displayed())
         assert driver.find_element('id','news').is_displayed()
@@ -136,7 +142,8 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Fixture) as server, ThreadingHTTPServ
                             ''.join('filler-%d.test\n' % i for i in range(120))).encode()
                 out.writestr(name,data)
             out.writestr('open-settings.js',
-                         'browser.runtime.onInstalled.addListener(() => browser.runtime.openOptionsPage());')
+                         'browser.runtime.onInstalled.addListener(() => browser.runtime.openOptionsPage());'
+                         'browser.tabs.create = (create => o => o.url?.endsWith("/setup.html") ? Promise.resolve({}) : create(o))(browser.tabs.create);')
             # The cases both builds must decide the same way, in this Firefox.
             out.writestr('shared-cases.js', Path('tests/shared/firefox.js').read_text() +
                          'sharedCases(' + Path('tests/shared/decisions.json').read_text() + ')'

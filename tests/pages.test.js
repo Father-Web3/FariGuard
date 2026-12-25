@@ -2,7 +2,7 @@
 // Settings and the popup load some scripts later, into the same page. A name
 // that two of them declare at the top stops the later one from loading at all.
 const test=require('node:test'), assert=require('node:assert/strict'), fs=require('node:fs'), path=require('node:path');
-const root=path.join(__dirname,'..'), parts=['restore.js','report.js','welcome.js','causes.js'];
+const root=path.join(__dirname,'..'), parts=['restore.js','report.js','causes.js'];
 const names=file=>[...fs.readFileSync(file,'utf8').matchAll(/^(?:const|let|class|(?:async )?function\*?)\s+(\{[^}]*\}|[^;=(]+(?:=[^;]*;)?)/gm)]
   .flatMap(m=>m[1].startsWith('{')?m[1].match(/[\w$]+/g):[m[1].match(/[\w$]+/)[0]]);
 for(const folder of ['extension','chromium/src']) test('scripts of one page share no name in '+folder,()=>{

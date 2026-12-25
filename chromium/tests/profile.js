@@ -15,7 +15,7 @@ const stored=v=>Array.isArray(v)?v.map(stored):v && typeof v==='object'?Object.f
 module.exports=async function start({now,files,db={}}) {
   const g={};
   let moved=0, listeners, version=1;
-  const alarms=new Map(), asked=[], serve={}, clock=()=>now+moved, dynamic=new Map(), session=new Map(), sets=new Set(['core',...Object.keys(packagedSets)]);
+  const alarms=new Map(), asked=[], opened=[], serve={}, clock=()=>now+moved, dynamic=new Map(), session=new Map(), sets=new Set(['core',...Object.keys(packagedSets)]);
   const read=()=>Object.fromEntries(Object.entries(packagedSets).map(([set,file])=>[set,new Set(files[file].split('\n').map(l=>l.replace(/^\|\||\^$/g,'')))]));
   let lines=read();
   const event=k=>({addListener:fn=>{listeners[k]=fn;}});
@@ -36,7 +36,7 @@ module.exports=async function start({now,files,db={}}) {
     action:{setBadgeText:async()=>{},setBadgeBackgroundColor:async()=>{}},
     webRequest:{onErrorOccurred:event('error'),onBeforeRedirect:event('redirect'),onBeforeRequest:event('request'),onResponseStarted:event('response')},
     webNavigation:{onCommitted:event('commit'),onCreatedNavigationTarget:event('new')},
-    tabs:{onCreated:event('created'),onRemoved:event('closed'),get:async id=>({id,active:true,url:'https://news.test/'})},
+    tabs:{onCreated:event('created'),onRemoved:event('closed'),get:async id=>({id,active:true,url:'https://news.test/'}),create:async({url})=>{if(g.noWindow) throw Error('No current window');opened.push(url);}},
     scripting:{insertCSS:async()=>{}}
   };
   async function fetch(address) {
@@ -46,15 +46,16 @@ module.exports=async function start({now,files,db={}}) {
       return {text:async()=>files[name]??text(name)};
     }
     asked.push(address);
-    const found=serve[address]??null;
+    const kept=serve[address], found=(typeof kept==='function'?await kept():kept)??null;
     if(found===null) throw TypeError('Failed to fetch');
     return typeof found==='number'?new Response('',{status:found}):new Response(found);
   }
   const later=(fn,ms)=>{const t=setTimeout(fn,ms);t.unref();return t;};
   const settled=async()=>{for(let i=0;i<30;i++) await new Promise(done=>setImmediate(done));};
-  const send=(action,extra={})=>new Promise(done=>{
-    if(!listeners.message({action,...extra},{id:'ext',url:page+'settings.html'},r=>done(r && structuredClone(r)))) done(undefined);
+  const say=(sender,action,extra={})=>new Promise(done=>{
+    if(!listeners.message({action,...extra},{id:'ext',frameId:0,tab:{id:9},...sender},r=>done(r && structuredClone(r)))) done(undefined);
   }).then(async r=>{await settled();return r;});
+  const send=(action,extra)=>say({url:page+'settings.html'},action,extra);
   async function restart() {
     listeners={};alarms.clear();session.clear();chrome.storage.session=area({});
     const context=vm.createContext({chrome,fetch,clock,console:{...console,warn(){}},structuredClone,setTimeout:later,clearTimeout,URL,TextEncoder,TextDecoder,atob,AbortSignal,crypto:globalThis.crypto});
@@ -86,7 +87,7 @@ module.exports=async function start({now,files,db={}}) {
   await restart();
   // A newer Fari Guard with these lists takes over.
   const upgrade=next=>{files=next;lines=read();version++;return restart();};
-  Object.assign(g,{send,pass,restart,closed:ms=>{moved+=ms;return restart();},upgrade,db,serve,asked,moved:()=>moved,next:()=>Math.min(...[...alarms.values()].map(a=>a.when)),
+  Object.assign(g,{page,opened,say,install:async reason=>{await listeners.installed({reason});await settled();await send('info');},send,pass,restart,closed:ms=>{moved+=ms;return restart();},upgrade,db,serve,asked,moved:()=>moved,next:()=>Math.min(...[...alarms.values()].map(a=>a.when)),
     does,uses:host=>[...sets].some(set=>lines[set]?.has(host)) || does('https://'+host+'/x.js','script')==='block'});
   return g;
 };

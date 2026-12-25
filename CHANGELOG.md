@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A setup page after a new install.** One page, once: your language, cookie notices, social buttons and other annoyances, and the countries whose websites you visit. It starts in your browser's language. Protection works before you touch it, and closing it changes nothing. **Done** saves your choices and downloads the newest lists. If one can't be downloaded, the page says so and you can try again. An update never opens it. It replaces the question about your language in the popup and Settings.
 - **Newer Fari List built in.** Version 2026.12.24.6 comes with Fari Guard, so a new install has the latest filters for Georgian websites before its first update.
 - **On Android, a tab keeps its count and what was blocked** when Firefox stops Fari Guard in the background. That is kept in memory only, and private tabs are left out.
 - **Continue anyway** works only for sites Fari Guard warns about, and other websites can't show Fari Guard's pages inside their own.

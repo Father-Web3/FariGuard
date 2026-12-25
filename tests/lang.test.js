@@ -15,16 +15,16 @@ const forms=entry=>typeof entry==='string'?[entry]:Object.values(entry);
 // lang.js in a page: a document without text, and the files of one build.
 function page({saved,hint,offer,dir='extension',broken,kept,version='1.0'}={}) {
   const scripts=[];
-  const later=[], fetched=[], store={...(saved?{language:saved}:{}),...(offer?{offer}:{})}, local=new Map([...(hint?[['language',hint]]:[]),...(kept?[['words',kept]]:[])]);
+  const later=[], fetched=[], posted=[], store={...(saved?{language:saved}:{}),...(offer?{offer}:{})}, local=new Map([...(hint?[['language',hint]]:[]),...(kept?[['words',kept]]:[])]);
   const root={style:{},lang:'en'};
-  const context=vm.createContext({console,Intl,setTimeout:fn=>later.push(fn),location:{reload:()=>later.push('reload')},NodeFilter:{SHOW_TEXT:4},BroadcastChannel:class {postMessage() {}},...(broken?{console:{warn() {}}}:{}),
+  const context=vm.createContext({console,Intl,setTimeout:fn=>later.push(fn),location:{reload:()=>later.push('reload')},NodeFilter:{SHOW_TEXT:4},BroadcastChannel:class {postMessage(x) {posted.push(x);}},...(broken?{console:{warn() {}}}:{}),
     localStorage:{getItem:k=>local.get(k)??null,setItem:(k,v)=>local.set(k,v),removeItem:k=>local.delete(k)},
     document:{documentElement:root,createTreeWalker:()=>({nextNode:()=>false}),querySelectorAll:()=>[],getElementById:()=>null,createElement:tag=>({tag}),
       body:{matches:()=>true,append:e=>scripts.push(e.src)}},
     fetch:async name=>{fetched.push(name);if(broken) throw Error('unreadable');return {text:async()=>fs.readFileSync(dir+'/'+name,'utf8')};},
     browser:{runtime:{getManifest:()=>({version}),sendMessage:async()=>({})},storage:{local:{get:async()=>store,set:async v=>{Object.assign(store,v);}}}}});
   vm.runInContext(fs.readFileSync(dir+'/lang.js','utf8')+';globalThis.Lang=Lang;',context);
-  return {Lang:context.Lang,fetched,store,local,root,later,scripts};
+  return {Lang:context.Lang,posted,fetched,store,local,root,later,scripts};
 }
 
 test('every language translates every text, with the same values in it',()=>{
@@ -75,7 +75,7 @@ test('texts with a number have the plural forms of the language',()=>{
 test('a text that names a button or section uses its translation',()=>{
   const mentions={'Go back':['These sites show'],'Continue anyway':['These sites show','Continue anyway applies'],'Block and allow':['Off by default. Can interrupt'],
     'Apply filters':['Review your text'],Reset:['Sites with their own profile'],Off:['Nothing here stands out'],Balanced:['Balanced plus','Balanced profile'],
-    Streaming:['Streaming profile'],Strict:['Strict profile'],Maximum:['Maximum profile'],Custom:['Custom profile']};
+    Streaming:['Streaming profile'],Strict:['Strict profile'],Maximum:['Maximum profile'],Custom:['Custom profile'],Done:['When you press Done']};
   for(const code of codes) {
     const all=words(code);
     for(const [name,starts] of Object.entries(mentions)) for(const start of starts) {
@@ -171,30 +171,26 @@ test('a language that is gone, or can’t be read, leaves English',async()=>{
   assert.equal(Lang.code,'en');assert.equal(Lang.t('Remove'),'Remove');assert.equal(root.style.visibility,'','the page still shows');
 });
 
-test('only a new install where nobody chose a language is asked for one, until there is an answer',async()=>{
-  const asked=async options=>{const p=page(options);await p.Lang.ready;await new Promise(done=>setTimeout(done,2));return p;};
-  for(const options of [{},{saved:'de',offer:true},{saved:'en',offer:true},{hint:'en',offer:true},{offer:'yes'}]) assert.deepEqual((await asked(options)).scripts,[],JSON.stringify(options));
-  const p=await asked({offer:true});
-  assert.deepEqual(p.scripts,['welcome.js']);assert.equal(p.Lang.code,'en','nothing switches by itself');
-  assert.equal(p.local.get('language'),undefined,'the next page asks again');
-  await p.Lang.use('en');
-  assert.equal(p.store.language,'en');assert.equal(p.local.get('language'),'en');
-  // No language to offer: the question is settled.
-  const q=await asked({offer:true});
-  q.Lang.decide();assert.equal(q.local.get('language'),'en');assert.equal(q.store.language,undefined);
-  // A page that opens before the background has saved the question looks again.
-  for(const offer of [true,undefined]) {
-    const early=await asked({});
-    assert.equal(early.local.get('language'),undefined);
-    if(offer) early.store.offer=offer;
-    for(const look of early.later.splice(0)) await look();
+test('nobody is asked for a language, whatever an earlier version saved',async()=>{
+  for(const options of [{},{saved:'de'},{offer:true},{offer:true,hint:'en'}]) {
+    const p=page(options);
+    await p.Lang.ready;for(const look of p.later.splice(0)) await (look==='reload'?0:look());
     await new Promise(done=>setTimeout(done,2));
-    assert.deepEqual([early.scripts,early.local.get('language')],offer?[['welcome.js'],undefined]:[[],'en']);
+    assert.deepEqual([p.Lang.code,p.scripts,p.local.get('language')],[options.saved||'en',[],options.saved||'en'],JSON.stringify(options));
   }
-  // What another page chose meanwhile stays.
-  const late=await asked({});
-  late.store.language='de';late.local.set('language','de');
-  for(const look of late.later.splice(0)) await look();
-  await new Promise(done=>setTimeout(done,2));
-  assert.deepEqual([late.scripts,late.local.get('language')],[[],'de']);
+});
+
+test('the setup page shows a language without saving it, and says so once it is saved',async()=>{
+  const p=page();
+  await p.Lang.ready;
+  assert.equal(await p.Lang.show('ka'),true);
+  assert.equal(p.Lang.code,'ka');assert.equal(p.Lang.t('Remove'),words('ka').Remove);assert.equal(p.root.lang,'ka');
+  assert.deepEqual([p.store.language,p.local.get('language'),p.local.has('words'),p.posted.length],[undefined,'en',false,0],'closing the page changes nothing');
+  // The background has saved it: the next page has it at once, and open ones follow.
+  p.Lang.tell();
+  assert.equal(p.local.get('language'),'ka');assert.ok(p.local.get('words').startsWith('1.0 ka\n'));assert.equal(p.posted.length,1);
+  // Two choices one after the other: the last one stays, however long its file takes.
+  const both=await Promise.all([p.Lang.show('de'),p.Lang.show('fr')]);
+  assert.deepEqual([both,p.Lang.code],[[false,true],'fr']);
+  await p.Lang.show('nowhere');assert.equal(p.Lang.code,'en');
 });
