@@ -8,12 +8,13 @@ onto the device and changes its owner, which needs root. Run by .github/workflow
 Firefox for Android leaves thirdParty and incognito out of request details,
 so this checks Fari Guard's own third-party decision end to end: a rule
 marked $third-party must block a request to another host and leave a
-same-host request alone. It also chooses another language in Settings, which
-is a page of its own there.
+same-host request alone. It also uses the two pages that are tabs of their own
+there: the setup page, from the install to Done, and the language in Settings.
 """
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
+from urllib.parse import unquote
 import base64
 import json
 import os
@@ -27,18 +28,24 @@ import zipfile
 from selenium import webdriver
 from selenium.webdriver.firefox.options import Options
 
+sys.path.insert(0, str(Path(__file__).resolve().parent / 'shared'))
+from copies import LISTS, NAMES, copy
+from setup_page import FIT, WIDE
+
 PORT = int(os.environ.get('FARI_ANDROID_PORT', '8765'))
 PACKAGE = os.environ.get('FARI_ANDROID_PACKAGE', 'org.mozilla.firefox')
 # The emulator reaches this computer as 10.0.2.2, and as localhost through
 # adb reverse: two different hosts for the same server.
 PAGE_HOST, OTHER_HOST = f'10.0.2.2:{PORT}', f'localhost:{PORT}'
 hits = []
+GERMAN = 'raw.githubusercontent.com/AdguardTeam/FiltersRegistry/master/platforms/extension/ublock/filters/6.txt'
 
 PAGE = f'''<!doctype html><meta charset="utf-8"><title>Fari Guard Android check</title>
 <p id="state">loading</p>
 <script src="http://{PAGE_HOST}/first/fari-tp-check.js"></script>
 <script src="http://{OTHER_HOST}/third/fari-tp-check.js"></script>
 <script src="http://{PAGE_HOST}/plain/fari-block-check.js"></script>
+<script src="http://{PAGE_HOST}/plain/fari-german-check.js"></script>
 <script src="http://{PAGE_HOST}/plain/fari-allowed.js"></script>
 <script>setTimeout(()=>fetch("/page-done"),500)</script>'''
 
@@ -84,6 +91,44 @@ LANGUAGE = '''(async()=>{
 })().catch(e=>String(e.message).replace(/[^\\w-]+/g,'-'))'''
 
 
+# From the page that opened by itself to Done: it fits, in every language, on
+# phones 360 and 320 px wide, also with wide letters. Then German is chosen, and
+# Done pressed, without a connection to the lists and with one. The emulator
+# never shows this tab, so its size comes from frames.
+SETUP = f'''(async()=>{{
+  if(top!==window) return;
+  const tell=what=>fetch('http://{PAGE_HOST}/setup-'+encodeURIComponent(what));
+  const until=async(what,test)=>{{for(let i=0;i<300;i++) {{if(await test()) return;await new Promise(done=>setTimeout(done,100));}} throw Error(what+', state '+state);}};
+  try {{
+    await until('not shown',()=>!document.body.hidden && language.options.length===12);
+    await tell('opened');
+    for(const [width,wide] of [[360],[320],[320,true]]) {{
+      const frame=document.createElement('iframe');
+      frame.style.cssText='position:fixed;left:0;top:0;border:0;height:740px;width:'+width+'px';frame.src='setup.html';document.body.append(frame);
+      await new Promise(done=>frame.onload=done);
+      const view=frame.contentWindow, low=false, show=view.show;
+      await until('no frame',()=>!view.document.body.hidden);
+      if(view.innerWidth!==width) throw Error('the frame is '+view.innerWidth+' px wide, not '+width);
+      if(wide) {{{WIDE}}}
+      const bad=await (async()=>{{{FIT}}})();
+      frame.remove();
+      await tell((bad.length?'bad ':'fits ')+width+(wide?' wide letters':'')+' '+bad.slice(0,6).join(' | '));
+    }}
+    const german=document.querySelector('[value=German]'), go=document.querySelector('.go');
+    german.click();go.click();
+    await until('Done without lists',()=>state==='error');
+    const {{setup:open}}=await browser.storage.local.get('setup');
+    await tell('error '+(open==='open' && german.checked && !document.getElementById('problem').hidden));
+    (await browser.runtime.getBackgroundPage()).connected=true;
+    go.click();
+    await until('Try again',()=>state==='done');
+    const saved=await browser.storage.local.get(['setup','language','filters']);
+    await tell('done '+(saved.setup==='done' && saved.language===Lang.code && 'German' in saved.filters.lists && !document.getElementById('ready').hidden));
+  }} catch(e) {{await tell('failed '+e.message);}}
+  await browser.runtime.openOptionsPage();
+}})();'''
+
+
 def wait(predicate, seconds, what):
     end = time.time() + seconds
     while time.time() < end:
@@ -94,21 +139,32 @@ def wait(predicate, seconds, what):
 
 
 def test_copy(source, target):
-    """The release ZIP plus a settings-page check that sets the test rules."""
+    """The release ZIP plus a check in the setup page, which then opens Settings,
+    and one in Settings, which sets the test rules."""
     with zipfile.ZipFile(source) as src, zipfile.ZipFile(target, 'w') as out:
         for name in src.namelist():
             data = src.read(name)
             if name == 'manifest.json':
                 manifest = json.loads(data)
-                manifest['background']['scripts'].append('open-settings.js')
+                manifest['background']['scripts'].append('local-lists.js')
                 data = json.dumps(manifest).encode()
             if name == 'settings.html':
                 data = data.replace(b'</body>', b'<script src="android-check.js"></script></body>')
+            if name == 'setup.html':
+                data = data.replace(b'</body>', b'<script src="android-setup.js" defer></script></body>')
             out.writestr(name, data)
-        out.writestr('open-settings.js',
-                     'browser.runtime.onInstalled.addListener(() => browser.runtime.openOptionsPage());'
-                     # Without the page a new install opens: Settings is what this looks at.
-                     'browser.tabs.create = (create => o => o.url?.endsWith("/setup.html") ? Promise.resolve({}) : create(o))(browser.tabs.create);')
+        out.writestr('android-setup.js', SETUP)
+        # Newer copies of the lists, as their publishers would send them. There is
+        # no connection to them until the check of the setup page says so.
+        then = time.strftime('%Y-%m-%dT%H:%M:%S+00:00', time.gmtime(time.time() - 3600))
+        out.writestr('lists/' + GERMAN, f'[Adblock Plus 2.0]\n! Title: AdGuard German filter\n! TimeUpdated: {then}\n/fari-german-check.js$script\n' + ''.join(f'||filler-{n}.test^\n' for n in range(900)))
+        for name in NAMES:
+            out.writestr('lists/' + LISTS[name][1], copy(source, name, 'newest'))
+        out.writestr('local-lists.js', '''globalThis.fetch=(get=>async(url,options)=>{
+          if(!String(url).startsWith('https://')) return get(url,options);
+          if(!globalThis.connected) throw TypeError('no connection');
+          return new Response(await (await get(browser.runtime.getURL('lists/'+url.slice(8)))).blob());
+        })(fetch);''')
         rules = '\n'.join(['/fari-tp-check.js$script,third-party', '/fari-block-check.js$script'])
         out.writestr('android-check.js', f'''
 (async()=>{{
@@ -171,7 +227,8 @@ def main():
         driver, process = start_driver(options)
         try:
             driver.execute('INSTALL_ADDON', {'addon': base64.b64encode(xpi.read_bytes()).decode(), 'temporary': True})
-            wait(lambda: any(h.startswith('/rules-') for h in hits), 90, 'the extension to start and set rules')
+            wait(lambda: '/setup-opened' in hits, 90, 'the setup page to open')
+            wait(lambda: any(h.startswith('/rules-') for h in hits), 240, 'the setup page to finish and Settings to set rules')
             result = next(h for h in hits if h.startswith('/rules-'))
             assert result == '/rules-set-android', f'Rules not set: {result}'
             print('Fari Guard started on Android and loaded the test rules.')
@@ -181,11 +238,18 @@ def main():
             wait(lambda: '/page-done' in hits, 60, 'the test page')
             time.sleep(1)
             requested = set(hits)
+            setup = [unquote(h[7:]) for h in hits if h.startswith('/setup-')]
+            print('Setup page:', *setup, sep='\n  ')
             checks = {
                 'same-host request is not third party, loads': '/first/fari-tp-check.js' in requested,
                 'other-host request is third party, blocked': '/third/fari-tp-check.js' not in requested,
                 'list rule blocks a script': '/plain/fari-block-check.js' not in requested,
                 'an ordinary script loads': '/plain/fari-allowed.js' in requested,
+                'a new install opens the setup page, once': setup.count('opened') == 1,
+                'it fits a phone 360 and 320 px wide in every language': [s[:5] for s in setup[1:4]] == ['fits '] * 3,
+                'without a connection Done says so, and nothing is lost': 'error true' in setup,
+                'then Try again saves everything': 'done true' in setup,
+                'and the list that was chosen blocks': '/plain/fari-german-check.js' not in requested,
                 f'the language menu changes Settings and saves the choice ({language[10:]})': language.startswith('/language-ok'),
             }
             for name, ok in checks.items():

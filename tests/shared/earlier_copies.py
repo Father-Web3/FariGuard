@@ -21,7 +21,8 @@ update_button = lambda name: "document.getElementById('update')" if name in BACK
 
 
 def judge(check, package, run, asked, daily, web, stored, limit, again):
-    texts = {(n, x): copy(package, n, x, NOW - timedelta(minutes=m)) for n in NAMES for x, m in (('a', 30), ('b', 20), ('c', 10), ('d', 0))}
+    # From now on, because the packaged lists can be a few minutes old.
+    texts = {(n, x): copy(package, n, x, NOW + timedelta(minutes=m)) for n in NAMES for x, m in (('a', 1), ('b', 10), ('c', 20), ('d', 30))}
 
     def publish(x, names=NAMES):
         for n in names:
