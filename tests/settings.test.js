@@ -18,7 +18,7 @@ function start({db={},broken={read:false,write:false}}={}) {
       get:async()=>{if(broken.read) throw Error('storage broken');return structuredClone(db);},
       set:async o=>{if(broken.write) throw Error('disk full');Object.assign(db,structuredClone(o));},
       remove:async()=>{}}},
-    runtime:{getURL:p=>'moz-extension://test/'+p,onMessage:event('message'),sendMessage:async m=>{told.push(m.changed);}},
+    runtime:{id:'test',getURL:p=>'moz-extension://test/'+p,onMessage:event('message'),sendMessage:async m=>{told.push(m.changed);}},
     alarms:{clear:async()=>{},create:name=>alarms.push(name),onAlarm:event('alarm')},
     browserAction:{setBadgeText:async()=>{},setBadgeBackgroundColor:async()=>{}},
     webRequest:{onBeforeRedirect:event('redirect'),onBeforeRequest:event('filter')},
@@ -35,7 +35,7 @@ function start({db={},broken={read:false,write:false}}={}) {
     }});
   for(const name of ['syntax','layout','scriptlets','rules','dns','feeds','backup','cosmetics','page-fixes','fixes','background'])
     vm.runInContext(fs.readFileSync('extension/'+name+'.js','utf8'),context);
-  const send=(action,extra={})=>listeners.message({action,...extra},{url:'moz-extension://test/settings.html'});
+  const send=(action,extra={})=>listeners.message({action,...extra},{id:'test',url:'moz-extension://test/settings.html'});
   const blocks=host=>!!listeners.filter({tabId:1,url:'https://'+host+'/x.js',type:'script',thirdParty:true,documentUrl:'https://news.test/'})?.cancel;
   return {db,broken,listeners,alarms,downloads,told,send,blocks};
 }

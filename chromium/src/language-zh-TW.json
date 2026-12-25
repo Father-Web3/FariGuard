@@ -415,5 +415,6 @@
   "For a page with a problem, press this button in the popup instead, under Fix this site. That report says what was blocked there.": "如果問題出在某個頁面，請改在彈出視窗的「修復此網站」中按此按鈕。那份回報會寫明該頁面封鎖了什麼。",
   "This text opens as a new report on GitHub. GitHub gets it when the page opens, and it is public once you submit it there.": "這段文字會在 GitHub 上以新回報開啟。頁面開啟時 GitHub 就會收到它，你在那裡送出後它會公開。",
   "Add the address of this page": "加上此頁面的網址",
-  "Open on GitHub": "在 GitHub 上開啟"
+  "Open on GitHub": "在 GitHub 上開啟",
+  "The link redirected to a private or local address": "該連結重新導向到私人或本機位址"
 }

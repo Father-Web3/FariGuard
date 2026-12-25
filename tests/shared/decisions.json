@@ -10,7 +10,7 @@
   "causes: rows of Fix this site as host, type, count, kind of cause and filter, and which row comes first. null: none stands out."
 ],
 "differences": {
-  "own-host": "A page's own exact host: Firefox leaves it to filter lists. Chrome also applies Fari Guard's ad domains and HaGeZi to it.",
+  "own-host": "A page's own exact host: Firefox leaves it to filter lists. Chrome also applies the ad and tracker domains that are below another site to it.",
   "frame": "Inside a frame, domain= and first or third party mean the page in the address bar on Firefox, and the frame on Chrome.",
   "subdomains": "A site's own profile and saved choices also cover its subdomains on Chrome, unless they have their own.",
   "any-ending": "A filter for sites under any ending (domain=name.*) is skipped on Chrome, which has no condition for it.",
@@ -37,7 +37,9 @@
   {"url": "https://notdoubleclick.net.test/x.js", "type": "script", "expect": "allow"},
   {"url": "https://doubleclick.net.evil.test/x.js", "type": "script", "expect": "allow"},
   {"url": "https://doubleclick.net/", "type": "main_frame", "expect": "allow"},
-  {"url": "https://doubleclick.net/logo.gif", "type": "image", "page": "https://doubleclick.net/", "expect": {"firefox": "allow", "chromium": "block"}, "difference": "own-host"},
+  {"url": "https://doubleclick.net/logo.gif", "type": "image", "page": "https://doubleclick.net/", "expect": "allow"},
+  {"url": "https://pixel.facebook.com/pixel.gif", "type": "image", "page": "https://www.facebook.com/", "expect": "block"},
+  {"url": "https://pixel.facebook.com/logo.gif", "type": "image", "page": "https://pixel.facebook.com/", "expect": {"firefox": "allow", "chromium": "block"}, "difference": "own-host"},
   {"url": "https://cdn.plain.test/app.js", "type": "script", "expect": "allow"},
   {"url": "https://news.test/app.js", "type": "script", "expect": "allow"},
   {"url": "https://www.google-analytics.com/analytics.js", "type": "script", "expect": "replace"},

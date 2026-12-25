@@ -440,5 +440,6 @@
   "For a page with a problem, press this button in the popup instead, under Fix this site. That report says what was blocked there.": "Если проблема на странице, нажмите эту кнопку в окошке расширения, в разделе «Исправить сайт». В том отчёте будет сказано, что там заблокировано.",
   "This text opens as a new report on GitHub. GitHub gets it when the page opens, and it is public once you submit it there.": "Этот текст откроется как новое сообщение на GitHub. GitHub получит его, когда откроется страница, а публичным он станет, когда вы отправите его там.",
   "Add the address of this page": "Добавить адрес этой страницы",
-  "Open on GitHub": "Открыть на GitHub"
+  "Open on GitHub": "Открыть на GitHub",
+  "The link redirected to a private or local address": "Ссылка перенаправила на частный или локальный адрес"
 }

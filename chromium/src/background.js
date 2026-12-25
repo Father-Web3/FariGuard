@@ -39,7 +39,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
   const warningUrl='chrome-extension://'+(chrome.runtime.dynamicId||api.runtime.id)+'/blocked.html';
   // Increase when dnr.js changes how rules are made: every dynamic slot is
   // then rebuilt once.
-  const COMPILER=3;
+  const COMPILER=4;
   // Chrome allows 30,000 dynamic rules, 5,000 of them redirects. A margin
   // stays free for settings and saved sites.
   const LIMIT=30000, MARGIN=1500, UNSAFE=5000, REGEX=1000;
@@ -629,7 +629,7 @@ importScripts('compat.js','stand-ins.js','engine.js','syntax.js','layout.js','sc
   // One list's Chrome rules. It compiles alone, with the $badfilter lines of
   // the others, so no list's rules depend on which lists come before it.
   async function slotRules(name,now,bad) {
-    if(name==='HaGeZi') return {rules:[Dnr.domainRule((await packInFull(now.pack)).set)]};
+    if(name==='HaGeZi') return {rules:Dnr.trackerRules((await packInFull(now.pack)).set)};
     if(name==='Malware') return {rules:[Dnr.domainRule((await dangerInFull(now.danger)).set,Dnr.P.malware,now.spared.length?{excludedRequestDomains:now.spared}:{})]};
     const body=name==='Personal'?now.saved.custom:Feeds.sources(await whole(now.saved))[name];
     if(body===undefined) return {rules:[]};

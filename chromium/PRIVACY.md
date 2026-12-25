@@ -18,7 +18,7 @@ The browser blocks requests itself, from rules Fari Guard gives it. Built-in rul
 The domain list, EasyList, EasyPrivacy, Fari List and the malware list come inside the extension, so protection works without contacting anyone.
 
 - **Daily list checks** are on by default. About once a day Fari Guard downloads the lists that are on from their publishers: easylist.to (EasyList, EasyPrivacy), raw.githubusercontent.com (HaGeZi, Fari List and AdGuard's lists, including AdGuard's copies of Peter Lowe's and Fanboy's lists), secure.fanboy.co.nz (EasyList Cookie List) and malware-filter.gitlab.io (the malware list, unless malware protection is off). Turn off **Check daily for list updates** in Settings to contact no one. Lists already downloaded stay in use at the copy they have, and the rest use the built-in one. **Check for updates** and **Update all lists** then run only when you press them.
-- **Lists added by link** download from the address you enter, when you add them, when you press Update and with the daily check. Only HTTPS addresses are accepted.
+- **Lists added by link** download from the address you enter, when you add them, when you press Update and with the daily check. Only HTTPS addresses are accepted, also after a redirect. A list from the internet can't redirect to an address on your computer or your own network.
 - These downloads carry no cookies, no referrer, no page addresses, no browsing history and no settings. The list host sees normal connection details, such as your IP address.
 - Filter lists are data. Fari Guard reads them with its own parser and never installs or runs code from them. A list can only pick one of the small functions inside Fari Guard and give it checked values.
 

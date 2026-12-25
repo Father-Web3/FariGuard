@@ -430,5 +430,6 @@
   "For a page with a problem, press this button in the popup instead, under Fix this site. That report says what was blocked there.": "Si el problema está en una página, pulsa mejor este botón en la ventana emergente, en «Arreglar este sitio». Ese informe dice qué se bloqueó allí.",
   "This text opens as a new report on GitHub. GitHub gets it when the page opens, and it is public once you submit it there.": "Este texto se abre como un informe nuevo en GitHub. GitHub lo recibe al abrirse la página, y será público cuando lo envíes allí.",
   "Add the address of this page": "Añadir la dirección de esta página",
-  "Open on GitHub": "Abrir en GitHub"
+  "Open on GitHub": "Abrir en GitHub",
+  "The link redirected to a private or local address": "El enlace redirigió a una dirección privada o local"
 }

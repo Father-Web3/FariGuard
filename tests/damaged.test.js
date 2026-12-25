@@ -19,7 +19,7 @@ function start(db) {
   const browser={
     storage:{local:{get:async keys=>structuredClone(Object.fromEntries(Object.entries(db).filter(([k])=>[].concat(keys).includes(k)))),
       set:async o=>{Object.assign(db,structuredClone(o));},remove:async k=>{for(const x of [].concat(k)) delete db[x];}}},
-    runtime:{getURL:p=>'moz-extension://test/'+p,getManifest:()=>({version:'1.0'}),onMessage:event('message'),onInstalled:event('installed'),sendMessage:async()=>{}},
+    runtime:{id:'test',getURL:p=>'moz-extension://test/'+p,getManifest:()=>({version:'1.0'}),onMessage:event('message'),onInstalled:event('installed'),sendMessage:async()=>{}},
     alarms:{clear:async()=>{},create:()=>{},onAlarm:event('alarm')},
     browserAction:{setBadgeText:async()=>{},setBadgeBackgroundColor:async()=>{}},
     webRequest:{onBeforeRedirect:event('redirect'),onBeforeRequest:event('filter')},
@@ -29,7 +29,7 @@ function start(db) {
   const context=vm.createContext({Engine,browser,console:{log(){},warn(){},error(){}},structuredClone,setTimeout:(f,ms)=>setTimeout(f,ms>=1000?0:ms),clearTimeout,URL,
     crypto:globalThis.crypto,AbortSignal,TextDecoder,Response,fetch:async url=>{if(url.startsWith('https:')) asked.push(url);return {text:async()=>files[new URL(url).pathname.slice(1)]};}});
   for(const script of scripts) script.runInContext(context);
-  const send=(action,extra={})=>listeners.message[0]({action,...extra},{url:'moz-extension://test/settings.html'});
+  const send=(action,extra={})=>listeners.message[0]({action,...extra},{id:'test',url:'moz-extension://test/settings.html'});
   const blocks=async host=>!!(await listeners.filter.at(-1)({tabId:1,type:'script',thirdParty:true,incognito:false,documentUrl:'https://news.test/',url:'https://'+host+'/x.js'})).cancel;
   const settled=async()=>{for(let i=0;i<30;i++) await new Promise(done=>setImmediate(done));};
   return {send,blocks,settled,asked,listeners};
@@ -66,7 +66,7 @@ async function problems(damage,lost=[]) {
   const s=start(db), found=[];
   const works=async(label,job)=>{try {const why=await job();if(why) found.push(label+(why===true?'':': '+why));} catch(e) {found.push(label+': '+e.message);}};
   const blocked=async hosts=>{const missed=[];for(const h of hosts) if(!await s.blocks(h)) missed.push(h);return missed.join(' ');};
-  await works('not blocked',()=>blocked(['bundled-ad.test','bundled-tracker.test','asvla.com','malware-site.test','mine.test','my-block.test','linked.test'].filter(h=>!lost.includes(h))));
+  await works('not blocked',()=>blocked(['bundled-ad.test','bundled-tracker.test','luugy.com','malware-site.test','mine.test','my-block.test','linked.test'].filter(h=>!lost.includes(h))));
   await works('info',async()=>{const {error,config}=await s.send('info');return error || (!strings(config.block) || !strings(config.allow)) && 'unusable domain lists' ||
     (Object.values(config.families).some(f=>!f?.mode)) && 'a family without a profile';});
   await works('lists',async()=>{

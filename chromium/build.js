@@ -44,14 +44,14 @@ const Feeds=need('feeds.js'), hostList=Feeds.readMalware(text('malware.txt')), m
 const standIns=StandIns.keys().map(key=>({...Dnr.standIn(key),source:StandIns.source(key)}));
 
 const sets={
-  core:[Dnr.domainRule(Engine.builtin),Dnr.adPaths,...standIns.map(s=>s.rule)],
+  core:[...Dnr.trackerRules(Engine.builtin),Dnr.adPaths,...standIns.map(s=>s.rule)],
   easylist:main.lists.EasyList.rules,
   'easylist-documents':main.lists.EasyList.documents,
   easyprivacy:main.lists.EasyPrivacy.rules,
   'easyprivacy-documents':main.lists.EasyPrivacy.documents,
   georgian:georgian.lists.Georgian.rules,
   'georgian-documents':georgian.lists.Georgian.documents,
-  hagezi:[Dnr.domainRule(light.set)],
+  hagezi:Dnr.trackerRules(light.set),
   malware:[Dnr.domainRule(malware,Dnr.P.malware)]
 };
 const declared=manifest.declarative_net_request.rule_resources;

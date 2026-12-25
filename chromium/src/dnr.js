@@ -166,6 +166,20 @@ const Dnr=(()=>{
   // A plain domain list (HaGeZi, malware hosts, Fari Guard's own ad domains).
   const domainRule=(domains,priority=P.list,extra={})=>({priority,action:{type:'block'},
     condition:{requestDomains:[...domains].map(d=>d.toLowerCase()).sort(),...extra}});
+  // The ad and tracker domains. One that belongs to a company of its own, such
+  // as doubleclick.net, isn't blocked on that company's own site. One below
+  // another site, such as metrics.shop.com, is blocked there too. Without the
+  // suffix data the two can't be told apart, and all are blocked everywhere.
+  // An ending the data doesn't know counts as one label.
+  function trackerRules(domains) {
+    const whole=[], below=[];
+    for(const d of domains) {
+      const host=d.toLowerCase();
+      const own=FilterSyntax.ready && (FilterSyntax.entity(host)?FilterSyntax.registrable(host)===host:host.split('.').length===2);
+      (own?whole:below).push(host);
+    }
+    return [...(whole.length?[domainRule(whole,P.list,{domainType:'thirdParty'})]:[]),...(below.length?[domainRule(below)]:[])];
+  }
   const adPaths={priority:P.list,action:{type:'block'},condition:{
     regexFilter:'^https?://[^/]+/(pagead/|gampad/ads([?]|$)|(adsbygoogle|prebid([.]min)?)[.]js([^a-z0-9_]|$))',isUrlFilterCaseSensitive:false}};
 
@@ -398,7 +412,7 @@ const Dnr=(()=>{
   // How many dynamic rules a slot uses and which are unsafe (redirects).
   const unsafe=rules=>rules.filter(r=>!['block','allow','allowAllRequests'].includes(r.action.type)).length;
 
-  return {P,SLOT,ALL,fromFilter,group,compileLists,resourceFiles,domainRule,adPaths,standIn,settings,trial,pass,number,unsafe,
+  return {P,SLOT,ALL,fromFilter,group,compileLists,resourceFiles,domainRule,trackerRules,adPaths,standIn,settings,trial,pass,number,unsafe,
     isHost,isSite,names,governing,slimLine,slimList,trustedDomains,badfilters,ids,hashText,describe,indexKey,slimSources};
 })();
 if(typeof module!=='undefined') module.exports=Dnr;

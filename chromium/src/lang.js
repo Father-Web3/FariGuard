@@ -191,7 +191,7 @@ const Lang=(()=>{
   if(!Object.hasOwn(names,hint||'')) hint='';
   const root=document.documentElement, early=hint && hint!=='en'?kept(hint):null;
   if(early) put(hint,early);
-  else if(hint && hint!=='en') root.style.visibility='hidden';
+  else if(hint!=='en') root.style.visibility='hidden';
   const ready=(hint==='en' || early?Promise.resolve():hint?load(hint):first().then(load)).catch(failed).finally(()=>{root.style.visibility='';});
   if(hint) setTimeout(()=>saved().then(next=>{if(next===hint || next===code) return;
     // Settings shows it in place, so unsaved text stays.
