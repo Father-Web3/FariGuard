@@ -47,7 +47,10 @@ def main(folder):
     notes = ['| Browser | File | How to install |', '| --- | --- | --- |',
              f'| Firefox {firefox} or later | `FariGuard-firefox.zip` | Keep it zipped. Open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on…** and pick the ZIP. |',
              f'| Chrome, Edge, Brave, Opera and Vivaldi {oldest} or later | `FariGuard-chromium.zip` | Unzip it. Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and pick the folder. |',
-             '', 'Once Fari Guard is in your browser’s store, install it from there and it updates itself.', '']
+             '', 'Easier: add Fari Guard from [Mozilla Add-ons](https://addons.mozilla.org/firefox/addon/fari-guard/), the '
+             '[Chrome Web Store](https://chromewebstore.google.com/detail/fari-guard/dhigjpnlbjaneajhlljolphkpphgnemp) or '
+             '[Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/clekopgjebkpclhhkaclcjpbjgleijgf). '
+             'Installed from there, it updates itself. A new version can take a few days to arrive.', '']
     for title, entries in parts:
         if entries:
             notes += [f'### {title}', '', listed(entries), '']
