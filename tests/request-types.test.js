@@ -32,7 +32,7 @@ async function start({filters=[],config={}}={}) {
   await send('info');
   const stopped=r=>!!(r.cancel || r.redirectUrl);
   return {db,send,
-    page(next) {site=next;on.commit({tabId:1,frameId:0,url:'https://'+site+'/'});},
+    page(next,tabId=1) {site=next;on.commit({tabId,frameId:0,url:'https://'+site+'/'});},
     ask:async(url,type,extra={})=>stopped(await on.request({requestId:'r',tabId:1,frameId:0,parentFrameId:-1,url,type,method:'GET',
       thirdParty:!new URL(url).hostname.endsWith(site),incognito:false,documentUrl:'https://'+site+'/',...extra}))};
 }
@@ -129,6 +129,22 @@ test('what a worker asks for shows in the tabs of its site, where it can be trie
   assert.equal(await again('other.test'),true);
   assert.ok((await send('keep')).ok);
   assert.equal(await again(),false,'kept');
+});
+test('a request without a site is stopped only when each open page would stop it',async()=>{
+  const {ask,page,send}=await start({filters:['||mine.test^','||some.test^$domain=news.test'],config:{sites:{'off.test':{mode:'off',types:[],rules:{}},'kept.test':{rules:{'mine.test|script':'allow'}}}}});
+  const none=(host,type='script',extra)=>ask('https://'+host+'/a',type,{tabId:-1,frameId:-1,documentUrl:undefined,originUrl:undefined,...extra});
+  assert.equal(await none('mine.test'),false,'no page is open');
+  page('news.test');
+  assert.equal(await none('mine.test'),true);assert.equal(await none('some.test'),true);
+  assert.equal(await none('cdn.test'),false);assert.equal(await none('mine.test','other'),false);
+  assert.equal(await none('mine.test','script',{incognito:true}),false,'a private window, without pages');
+  assert.deepEqual(Array.from((await send('read')).rows,r=>r.key).sort(),['mine.test|script','some.test|script']);
+  page('other.test',2);
+  assert.equal(await none('mine.test'),true);assert.equal(await none('some.test'),false,'for one of the two');
+  page('kept.test',2);
+  assert.equal(await none('mine.test'),false,'kept on one');assert.equal(await none('mine.test','xmlhttprequest'),true);
+  page('off.test',2);
+  assert.equal(await none('mine.test','xmlhttprequest'),false,'off on one');
 });
 test('requests of the browser and of extensions stay as they are',async()=>{
   const {ask}=await start({filters:['||mine.test^']});

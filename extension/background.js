@@ -348,16 +348,26 @@
   const workerTypes=new Set(['script','xmlhttprequest','websocket','beacon','ping']);
   function fromWorker(d) {
     if(!workerTypes.has(d.type)) return {};
-    const h=Engine.host(d.url), site=Engine.host(d.documentUrl||d.originUrl);
-    if(!h || !site || mode(site)==='off' || through.has(passing(site,d.url))) return {};
+    const h=Engine.host(d.url), from=d.documentUrl||d.originUrl, site=Engine.host(from);
+    if(!h || from && !site) return {};
+    const open=[...pages].filter(([id,p])=>!!tabPrivacy.get(id)===!!d.incognito && (p.site===site || !from));
+    // A request without a site of its own can belong to any page that is open,
+    // so each of them has to agree.
+    const results=(from?[site]:[...new Set(open.map(([,p])=>p.site))]).map(s=>workerAnswer(d,s,h));
+    const [result]=results;
+    if(!result || results.includes(null)) return {};
+    if(from || results.length===1) for(const [id,p] of open) record(id,p,h,d.type,result);
+    return result.redirectUrl && from?{redirectUrl:result.redirectUrl}:{cancel:true};
+  }
+  function workerAnswer(d,site,h) {
+    if(mode(site)==='off' || through.has(passing(site,d.url))) return null;
     // Under a frame of another site Firefox calls all of them third party.
     d=complete({...d,thirdParty:undefined},site,h);
     const result=decide(d,site,mode(site),h,[...passes.values()].some(hosts=>hosts.has(h)));
-    if(!result) return {};
+    if(!result) return null;
     const key=h+'|'+d.type;
-    for(const id of tests.keys()) if(currentTest(id,site)?.key===key) return {};
-    for(const [id,p] of pages) if(p.site===site && !!tabPrivacy.get(id)===d.incognito) record(id,p,h,d.type,result);
-    return result.redirectUrl?{redirectUrl:result.redirectUrl}:{cancel:true};
+    for(const id of tests.keys()) if(currentTest(id,site)?.key===key) return null;
+    return result;
   }
   // asked: popupRequest has let this one through.
   function filter(d,asked) {
